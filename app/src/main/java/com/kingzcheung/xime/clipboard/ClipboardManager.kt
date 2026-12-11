@@ -90,13 +90,14 @@ class ClipboardManager private constructor(private val context: Context) {
             now - timestamp < windowMs
 
         /**
-         * 弹出键盘时只补读没读过的、还会显示出来的那一条：图片、链接等非纯文字、短信验证码，或 30 秒内复制的文字。
+         * 弹出键盘时只补读没读过的、还会显示出来的那一条：图片、链接等非纯文字、短信验证码，或 30 秒内复制的文字；
+         * 用户主动点开剪贴板面板（[boardOpened]）时放行补读当前未读过的系统剪贴板，避免超过 30 秒后系统长按能粘贴但面板里不保存。
          * [missed]：键盘一直在监听，复制时却没读到（有的系统在短信弹窗等界面盖住键盘时不给输入法读），
          * 这一条不管多久前复制的都补读一次。
          */
         internal fun shouldReadOnOpen(timestamp: Long, lastRead: Long, now: Long, smsCode: Boolean, plainText: Boolean,
-            missed: Boolean = false): Boolean =
-            timestamp != lastRead && (smsCode || missed || !plainText || now - timestamp < RECENT_CLIP_ON_OPEN_MS)
+            missed: Boolean = false, boardOpened: Boolean = false): Boolean =
+            timestamp != lastRead && (boardOpened || smsCode || missed || !plainText || now - timestamp < RECENT_CLIP_ON_OPEN_MS)
 
         /**
          * 一条复制里记进历史的文字：按顺序找第一项不空的文字、链接、intent，都没有再让系统转成文字。
@@ -427,7 +428,7 @@ class ClipboardManager private constructor(private val context: Context) {
         }
         if (shouldReadOnOpen(timestamp, lastReadClipTimestamp, System.currentTimeMillis(),
                 smsCode = description.label == VerificationCodeSmsReceiver.CLIP_LABEL, plainText = plainText,
-                missed = timestamp >= listeningSince)
+                missed = timestamp >= listeningSince, boardOpened = boardOpened)
         ) {
             openTries++
             readClipboard(retries = 0, live = false)
