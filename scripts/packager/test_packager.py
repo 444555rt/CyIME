@@ -299,6 +299,28 @@ class P0GateTest(unittest.TestCase):
             cp.Packager.p0_safety_gate(me)
             self.assertEqual(len(calls), 2)  # re-runs when commit changes
 
+    def test_classify_release_blast_radius_tiers_low_medium_high(self):
+        low = cp.classify_release_blast_radius([
+            "app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt",
+            "app/src/test/java/com/kingzcheung/xime/ui/render/ExtremeGeometryFuzzTest.kt",
+        ])
+        self.assertEqual(low["tier"], "LOW")
+        self.assertEqual(low["coreFiles"], 1)
+        self.assertEqual(low["arteries"], ["keyboard_ui"])
+
+        med = cp.classify_release_blast_radius([
+            "app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyButton.kt",
+            "app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt",
+        ])
+        self.assertEqual(med["tier"], "MEDIUM")
+
+        high = cp.classify_release_blast_radius(
+            [f"app/src/main/java/com/kingzcheung/xime/ui/keyboard/F{i}.kt" for i in range(15)]
+            + [f"app/src/main/java/com/kingzcheung/xime/service/S{i}.kt" for i in range(10)]
+        )
+        self.assertEqual(high["tier"], "HIGH")
+        self.assertEqual(high["coreFiles"], 25)
+
 
 if __name__ == "__main__":
     unittest.main()

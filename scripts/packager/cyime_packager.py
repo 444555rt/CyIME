@@ -629,6 +629,53 @@ P0_SAFETY_TEST_CLASSES = (
     "com.kingzcheung.xime.platform.PlatformApiGuardTest",
 )
 
+P1_REGRESSION_TEST_CLASSES = (
+    "com.kingzcheung.xime.settings.LayoutCheckGuardTest",
+    "com.kingzcheung.xime.settings.LayoutFeatureMatrixTest",
+    "com.kingzcheung.xime.ui.keyboard.KeyButtonCrossLayoutSwipeTest",
+    "com.kingzcheung.xime.ui.keyboard.CustomMergedSwipeTest",
+    "com.kingzcheung.xime.rime.AuxCodeSessionTest",
+    "com.kingzcheung.xime.service.DirectAuxCodeTest",
+    "com.kingzcheung.xime.settings.AuxCodeTablesTest",
+    "com.kingzcheung.xime.service.HardwareCandidateNavigationTest",
+    "com.kingzcheung.xime.service.HardwareGamePassthroughTest",
+    "com.kingzcheung.xime.service.InlineSuggestionLifecycleTest",
+    "com.kingzcheung.xime.ui.keyboard.AutofillPagesTest",
+    "com.kingzcheung.xime.settings.BackupManagerTest",
+    "com.kingzcheung.xime.settings.KeySettingsBackupTest",
+    "com.kingzcheung.xime.settings.StorageStatsTest",
+    "com.kingzcheung.xime.clipboard.ClipboardGroupKeepTest",
+    "com.kingzcheung.xime.ui.menubar.ClipboardCardLinesTest",
+    "com.kingzcheung.xime.model.CandidateModelInstallationTest",
+    "com.kingzcheung.xime.ui.settings.SettingsSearchCoverageTest",
+)
+
+CRITICAL_RELEASE_ARTERIES = {
+    "keyboard_ui": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/",
+    "ime_service": "app/src/main/java/com/kingzcheung/xime/service/",
+    "native_engine": "app/src/main/jni/",
+    "rime_assets": "app/src/main/assets/",
+    "backup_storage": "app/src/main/java/com/kingzcheung/xime/settings/Backup",
+    "glide_decoder": "app/src/main/java/com/kingzcheung/xime/glide/",
+    "speech_asr": "app/src/main/java/com/kingzcheung/xime/speech/",
+}
+
+
+def classify_release_blast_radius(changed_files: list[str]) -> dict:
+    """Risk-tier a release by changed production files & touched critical subsystems (LOW / MEDIUM / HIGH)."""
+    prod = sorted({f.strip() for f in changed_files if f.strip().startswith("app/src/main/")})
+    arteries = sorted(
+        name for name, prefix in CRITICAL_RELEASE_ARTERIES.items() if any(f.startswith(prefix) for f in prod)
+    )
+    n = len(prod)
+    if n > 30 or (n > 20 and len(arteries) >= 2):
+        tier = "HIGH"
+    elif n > 15 or len(arteries) >= 2:
+        tier = "MEDIUM"
+    else:
+        tier = "LOW"
+    return {"tier": tier, "coreFiles": n, "arteries": arteries}
+
 
 def parse_dexdump_registers(dexdump_output: str) -> tuple[int, list[str], list[str]]:
     """Scan dexdump output for parameterized methods (ins > 0) whose total registers exceed 256 (R8 VerifyError P0)."""
@@ -967,34 +1014,53 @@ class Packager(ad.Delivery):
         return f"手写训练题库已放到设备 {target}：" + "、".join(f.name for f in files)
 
     # -- publication -----------------------------------------------------
-    def p0_safety_gate(self):
+    def release_blast_radius(self) -> dict:
+        try:
+            tags = [t.strip() for t in self.git("tag", "--sort=-creatordate").splitlines() if t.strip() and t.strip() != self.version]
+        except DeliveryError:
+            tags = []
+        base_tag = tags[0] if tags else None
+        if not base_tag:
+            return {"baseTag": None, **classify_release_blast_radius([])}
+        diff = self.git("diff", "--name-only", f"{base_tag}..HEAD", "--", "app/src/main")
+        return {"baseTag": base_tag, **classify_release_blast_radius(diff.splitlines())}
+
+    def p0_safety_gate(self, tier: str = "p1"):
+        suite = P0_SAFETY_TEST_CLASSES + (P1_REGRESSION_TEST_CLASSES if tier == "p1" else ())
         gate_file = self.work / "p0-safety-gate.json"
         if gate_file.is_file():
             try:
                 recorded = ad.read_json(gate_file)
             except (OSError, ValueError):
                 recorded = {}
-            if recorded.get("commit") == self.commit and recorded.get("passed") is True:
-                say(f"[PUBLISH] P0 事前安全门禁回执已就绪（commit {self.commit[:8]}）。")
+            if (recorded.get("commit") == self.commit
+                    and recorded.get("passed") is True
+                    and (recorded.get("tier") == "p1" or recorded.get("tier") == tier)):
+                say(f"[PUBLISH] P0/P1 发布质量门禁回执已就绪（tier={recorded.get('tier', 'p0')}，commit {self.commit[:8]}）。")
                 return
-        say("[PUBLISH] 正在执行公开发版前强制 P0 事前安全单测门禁…")
+        say(f"[PUBLISH] 正在执行公开发版前强制 {tier.upper()} 事前安全与回归单测门禁（共 {len(suite)} 个核心测试类）…")
         gradlew = self.root / ("gradlew.bat" if os.name == "nt" else "gradlew")
         cmd = [str(gradlew), ":app:testDebugUnitTest", "--no-daemon", "--max-workers=2"]
-        for cls in P0_SAFETY_TEST_CLASSES:
+        for cls in suite:
             cmd.extend(["--tests", cls])
-        self.r.run(cmd, timeout=1200, live=True)
+        self.r.run(cmd, timeout=1800, live=True)
         self.work.mkdir(parents=True, exist_ok=True)
-        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "passed": True})
-        say(f"[PUBLISH] P0 事前安全单测门禁全部通过（commit {self.commit[:8]}）。")
+        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "tier": tier, "passed": True})
+        say(f"[PUBLISH] {tier.upper()} 事前安全与回归单测门禁全部通过（commit {self.commit[:8]}）。")
 
     def publication_gate(self, editions):
         super().publication_gate(editions)
+        blast = self.release_blast_radius()
+        artery_note = "、".join(blast["arteries"]) if blast["arteries"] else "无核心动脉变更"
+        say(f"[RISK-TIER: {blast['tier']}] 相对 {blast['baseTag'] or '初始'} 改动生产文件 {blast['coreFiles']} 个（触及：{artery_note}）。")
+        if blast["tier"] == "HIGH" and not self.p.prerelease:
+            say("[MANDATE] 高风险变更规模（HIGH）：发布 Latest 前请确认已完成只读 GPT 红队挑刺及测试包/Pre-release 真机缓冲验证。")
         for edition in editions:
             receipt = ad.read_json(self.receipt_path(edition))
             max_reg = receipt.get("r8MaxParamRegisters")
             if not isinstance(max_reg, int) or max_reg > 256:
                 raise DeliveryError(f"{edition} 构建回执缺少有效的 R8 寄存器门禁记录（r8MaxParamRegisters={max_reg}）。")
-        self.p0_safety_gate()
+        self.p0_safety_gate(tier="p1")
 
     def publish(self, artifacts):
         self.stage("PUBLISH")
