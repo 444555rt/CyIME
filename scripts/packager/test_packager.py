@@ -227,5 +227,78 @@ class ArgsTest(unittest.TestCase):
         self.assertFalse(opts.install)
 
 
+class P0GateTest(unittest.TestCase):
+    def test_parse_dexdump_registers_blocks_257_param_method_and_ignores_zero_arg(self):
+        sample = """
+  Class descriptor  : 'Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;'
+    #0              : (in Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;)
+      name          : '<clinit>'
+      registers     : 310
+      ins           : 0
+    #1              : (in Lcom/kingzcheung/xime/ui/keyboard/KeyboardCallbacks;)
+      name          : 'invoke'
+      registers     : 253
+      ins           : 4
+"""
+        max_reg, fatals, warns = cp.parse_dexdump_registers(sample)
+        self.assertEqual(max_reg, 253)
+        self.assertEqual(fatals, [])
+        self.assertEqual(len(warns), 1)
+
+        bad = sample + """
+  Class descriptor  : 'Lcom/kingzcheung/xime/ui/keyboard/BrokenLambda;'
+    #0              : (in Lcom/kingzcheung/xime/ui/keyboard/BrokenLambda;)
+      name          : 'invoke'
+      registers     : 257
+      ins           : 2
+"""
+        max_reg2, fatals2, _ = cp.parse_dexdump_registers(bad)
+        self.assertEqual(max_reg2, 257)
+        self.assertEqual(len(fatals2), 1)
+        self.assertIn("BrokenLambda;.invoke (registers=257, ins=2)", fatals2[0])
+
+    def test_check_apk_r8_registers_extracts_dex_and_raises_on_overflow(self):
+        with tempfile.TemporaryDirectory() as d:
+            apk = Path(d) / "CyIME-test-arm64-v8a.apk"
+            with ZipFile(apk, "w") as zf:
+                zf.writestr("classes.dex", b"fake-dex-1")
+                zf.writestr("classes2.dex", b"fake-dex-2")
+            outputs = [
+                "Class descriptor : 'LA;'\n  name : 'ok'\n  registers : 240\n  ins : 3\n",
+                "Class descriptor : 'LB;'\n  name : 'boom'\n  registers : 258\n  ins : 1\n",
+            ]
+            idx = 0
+            def fake_run(cmd, **_):
+                nonlocal idx
+                out = outputs[idx]
+                idx += 1
+                return out
+            runner = type("R", (), {"run": staticmethod(fake_run)})()
+            with self.assertRaises(cp.DeliveryError):
+                cp.check_apk_r8_registers(Path("dexdump"), apk, runner)
+
+    def test_p0_safety_gate_records_commit_receipt_and_reuses_same_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / ".gradle/packager"
+            calls = []
+            def fake_run(cmd, **_):
+                calls.append(cmd)
+                return "BUILD SUCCESSFUL"
+            me = type("P", (), {
+                "work": work,
+                "root": Path(d),
+                "commit": "abcdef1234567890",
+                "version": "1.16.11",
+                "r": type("R", (), {"run": staticmethod(fake_run)})(),
+            })()
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 1)
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 1)  # reused for identical commit
+            me.commit = "1111111122222222"
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 2)  # re-runs when commit changes
+
+
 if __name__ == "__main__":
     unittest.main()

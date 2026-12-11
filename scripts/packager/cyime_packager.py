@@ -622,6 +622,79 @@ def public_violations(names: list[str], texts: dict[str, bytes]) -> list[str]:
     return problems
 
 
+P0_SAFETY_TEST_CLASSES = (
+    "com.kingzcheung.xime.safety.P0SafetyAuditTest",
+    "com.kingzcheung.xime.ui.render.ExtremeGeometryFuzzTest",
+    "com.kingzcheung.xime.ui.render.OneHandedSideRailRenderTest",
+    "com.kingzcheung.xime.platform.PlatformApiGuardTest",
+)
+
+
+def parse_dexdump_registers(dexdump_output: str) -> tuple[int, list[str], list[str]]:
+    """Scan dexdump output for parameterized methods (ins > 0) whose total registers exceed 256 (R8 VerifyError P0)."""
+    max_param_reg = 0
+    fatals: list[str] = []
+    warns: list[str] = []
+    cls_desc = ""
+    method_name = ""
+    registers = -1
+    for line in dexdump_output.splitlines():
+        s = line.strip()
+        if s.startswith("Class descriptor"):
+            cls_desc = s.split(":", 1)[1].strip().strip("'")
+        elif s.startswith("name") and ":" in s:
+            method_name = s.split(":", 1)[1].strip().strip("'")
+        elif s.startswith("registers") and ":" in s:
+            try:
+                registers = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                registers = -1
+        elif s.startswith("ins") and ":" in s and registers >= 0:
+            try:
+                ins = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                ins = 0
+            if ins > 0:
+                if registers > max_param_reg:
+                    max_param_reg = registers
+                label = f"{cls_desc}.{method_name} (registers={registers}, ins={ins})"
+                if registers > 256:
+                    fatals.append(label)
+                elif registers >= 248:
+                    warns.append(label)
+            registers = -1
+    return max_param_reg, fatals, warns
+
+
+def check_apk_r8_registers(dexdump: Path, apk_path: Path, runner) -> tuple[int, list[str]]:
+    """Extract classes*.dex from a Release APK and enforce parameterized method registers <= 256."""
+    import tempfile
+    import zipfile
+
+    max_param_reg = 0
+    fatals: list[str] = []
+    warns: list[str] = []
+    with zipfile.ZipFile(apk_path) as zf, tempfile.TemporaryDirectory(prefix="cyime-dexcheck-") as tmp:
+        dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+        if not dex_names:
+            raise DeliveryError(f"{apk_path.name} 中未找到 classes*.dex。")
+        for dex_name in dex_names:
+            dex_file = Path(tmp) / dex_name
+            dex_file.write_bytes(zf.read(dex_name))
+            out = runner.run([str(dexdump), str(dex_file)], timeout=180)
+            m_reg, f_list, w_list = parse_dexdump_registers(out)
+            if m_reg > max_param_reg:
+                max_param_reg = m_reg
+            fatals.extend(f_list)
+            warns.extend(w_list)
+    if fatals:
+        raise DeliveryError(
+            "R8 寄存器门禁阻断：带参方法总寄存器超过 256（正式包运行必触发 VerifyError 崩溃）：\n  "
+            + "\n  ".join(fatals[:10])
+        )
+    return max_param_reg, warns
+
+
 class Packager(ad.Delivery):
     def __init__(self, root: Path, opts: BuildOptions, runner=None, config=None):
         self.p = opts
@@ -859,6 +932,18 @@ class Packager(ad.Delivery):
         receipt_path = self.receipt_path(self.edition)
         receipt = ad.read_json(receipt_path)
         receipt["inputData"] = data
+        if self.kind == "release":
+            exe_name = "dexdump.exe" if os.name == "nt" else "dexdump"
+            dexdump = Path(self.aapt).parent / exe_name
+            if not dexdump.is_file():
+                found = shutil.which(exe_name)
+                dexdump = Path(found) if found else dexdump
+            if not dexdump.is_file():
+                raise DeliveryError("SDK build-tools 缺少 dexdump，无法执行正式包 R8 寄存器门禁。")
+            max_reg, warns = check_apk_r8_registers(dexdump, Path(path), self.r)
+            receipt["r8MaxParamRegisters"] = max_reg
+            warn_note = f"（高水位 >=248：{len(warns)} 个）" if warns else ""
+            say(f"[VERIFY] R8 寄存器门禁通过：带参方法峰值寄存器 {max_reg} <= 256{warn_note}。")
         ad.write_json(receipt_path, receipt)
         say(f"[VERIFY] 九键模型：{self.model.name if self.model else '无'}；私人释义：{'有' if self.gloss else '无'}；"
             f"中文联想：公共基础表，分类词库 {len(data['builtinCellDictionaries'])} 个。"
@@ -882,6 +967,35 @@ class Packager(ad.Delivery):
         return f"手写训练题库已放到设备 {target}：" + "、".join(f.name for f in files)
 
     # -- publication -----------------------------------------------------
+    def p0_safety_gate(self):
+        gate_file = self.work / "p0-safety-gate.json"
+        if gate_file.is_file():
+            try:
+                recorded = ad.read_json(gate_file)
+            except (OSError, ValueError):
+                recorded = {}
+            if recorded.get("commit") == self.commit and recorded.get("passed") is True:
+                say(f"[PUBLISH] P0 事前安全门禁回执已就绪（commit {self.commit[:8]}）。")
+                return
+        say("[PUBLISH] 正在执行公开发版前强制 P0 事前安全单测门禁…")
+        gradlew = self.root / ("gradlew.bat" if os.name == "nt" else "gradlew")
+        cmd = [str(gradlew), ":app:testDebugUnitTest", "--no-daemon", "--max-workers=2"]
+        for cls in P0_SAFETY_TEST_CLASSES:
+            cmd.extend(["--tests", cls])
+        self.r.run(cmd, timeout=1200, live=True)
+        self.work.mkdir(parents=True, exist_ok=True)
+        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "passed": True})
+        say(f"[PUBLISH] P0 事前安全单测门禁全部通过（commit {self.commit[:8]}）。")
+
+    def publication_gate(self, editions):
+        super().publication_gate(editions)
+        for edition in editions:
+            receipt = ad.read_json(self.receipt_path(edition))
+            max_reg = receipt.get("r8MaxParamRegisters")
+            if not isinstance(max_reg, int) or max_reg > 256:
+                raise DeliveryError(f"{edition} 构建回执缺少有效的 R8 寄存器门禁记录（r8MaxParamRegisters={max_reg}）。")
+        self.p0_safety_gate()
+
     def publish(self, artifacts):
         self.stage("PUBLISH")
         self.publication_gate([a["edition"] for a in artifacts])
