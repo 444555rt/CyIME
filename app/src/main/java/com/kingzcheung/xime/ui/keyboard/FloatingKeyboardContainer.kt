@@ -395,8 +395,8 @@ internal fun FloatingKeyboardContainer(
                         OneHandedSideRail(
                             sideState = lastLeftRail,
                             sidesFilled = effectiveSidesFilled,
-                            onSwitchSide = onOneHandedSwitchSide!!,
-                            onExpand = onOneHandedExpand!!,
+                            onSwitchSide = onOneHandedSwitchSide ?: {},
+                            onExpand = onOneHandedExpand ?: {},
                             onResize = onOneHandedResize ?: {},
                             onHapticFeedback = onOneHandedHaptic,
                             onBoundsPositioned = { rects ->
@@ -412,8 +412,8 @@ internal fun FloatingKeyboardContainer(
                         OneHandedSideRail(
                             sideState = lastRightRail,
                             sidesFilled = effectiveSidesFilled,
-                            onSwitchSide = onOneHandedSwitchSide!!,
-                            onExpand = onOneHandedExpand!!,
+                            onSwitchSide = onOneHandedSwitchSide ?: {},
+                            onExpand = onOneHandedExpand ?: {},
                             onResize = onOneHandedResize ?: {},
                             onHapticFeedback = onOneHandedHaptic,
                             onBoundsPositioned = { rects ->
