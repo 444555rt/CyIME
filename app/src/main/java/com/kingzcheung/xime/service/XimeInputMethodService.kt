@@ -1618,6 +1618,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
     
     private var rimeInitializationJob: kotlinx.coroutines.Job? = null
+    private var rimeInitConsecutiveFailures = 0
 
     /** [languagesOnly]：设置里只改了启用的语言。方案已部署好时静默刷新语言列表，不弹「正在准备」遮罩；
      * 真要部署（新开的语言带方案）时由 prepareAutomatically 报出在准备哪种语言。 */
@@ -1708,32 +1709,24 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             withContext(Dispatchers.IO) { schemaController.applyPageSizeSetting(savedSchema) }
                             FileLogger.w(TAG, "initRimeEngine: kept live schema $savedSchema")
                         }
-                        savedSchema in availableSchemas -> {
-                            // 即使 savedSchema == currentSchema 也要调用 switchSchema，
-                            // 因为 nativeCreateSession 后 schema 的 processor/translator 等
-                            // 可能未完全初始化，switchSchema 会触发完整的初始化流程
-                            Log.d(TAG, "initRimeEngine: Switching to saved schema: $savedSchema")
-                            withContext(Dispatchers.IO) {
-                                schemaController.applyPageSizeSetting(savedSchema)
-                                check(rimeEngine.switchSchema(savedSchema)) { "输入方案加载失败" }
+                        savedSchema in availableSchemas || SchemaManager.isSchemaCompiled(this@XimeInputMethodService, savedSchema) ||
+                            availableSchemas.isNotEmpty() -> {
+                            val preferred = when {
+                                savedSchema in availableSchemas -> savedSchema
+                                SchemaManager.isSchemaCompiled(this@XimeInputMethodService, savedSchema) -> savedSchema
+                                else -> availableSchemas.first()
                             }
-                        }
-                        SchemaManager.isSchemaCompiled(this@XimeInputMethodService, savedSchema) -> {
-                            Log.d(TAG, "initRimeEngine: Schema compiled but not in get_schema_list, switching anyway")
-                            withContext(Dispatchers.IO) {
-                                schemaController.applyPageSizeSetting(savedSchema)
-                                check(rimeEngine.switchSchema(savedSchema)) { "输入方案加载失败" }
+                            Log.d(TAG, "initRimeEngine: Activating schema (preferred=$preferred, saved=$savedSchema)")
+                            val activated = withContext(Dispatchers.IO) {
+                                RimeInitRecoveryPolicy.switchWithFallback(preferred, availableSchemas.toList()) { candidate ->
+                                    schemaController.applyPageSizeSetting(candidate)
+                                    rimeEngine.switchSchema(candidate)
+                                } ?: error("输入方案加载失败")
                             }
-                        }
-                        availableSchemas.isNotEmpty() -> {
-                            // savedSchema 不可用且未编译，退而求其次用第一个可用方案
-                            val fallbackSchema = availableSchemas.first()
-                            Log.d(TAG, "initRimeEngine: savedSchema '$savedSchema' not available, falling back to '$fallbackSchema'")
-                            withContext(Dispatchers.IO) {
-                                schemaController.applyPageSizeSetting(fallbackSchema)
-                                check(rimeEngine.switchSchema(fallbackSchema)) { "输入方案加载失败" }
+                            if (activated != savedSchema) {
+                                FileLogger.w(TAG, "initRimeEngine: schema '$savedSchema' unavailable/failed, fell back to '$activated'")
+                                SettingsPreferences.setCurrentSchema(this@XimeInputMethodService, activated)
                             }
-                            SettingsPreferences.setCurrentSchema(this@XimeInputMethodService, fallbackSchema)
                         }
                     }
                     
@@ -1746,6 +1739,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     keyboardViewModel.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(
                         ascii, rimeEngine.getCurrentSchema()))
                     updateUI()
+                    rimeInitConsecutiveFailures = 0
                     inputReadiness.completeStartup()
                     uiState.value = uiState.value.copy(isDeploying = false, deploymentMessage = "")
                     // 部署期间点了还没编译好的方案：现在换上（用户 11-23）。
@@ -1761,10 +1755,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                FileLogger.e(TAG, "initRimeEngine: Failed to initialize Rime engine", e)
-                notifyDeploymentStatus(true, "输入准备未完成，3 秒后自动重试")
-                delay(3_000)
-                withContext(Dispatchers.Main) { rimeInitializationJob = null; initRimeEngine() }
+                FileLogger.e(TAG, "initRimeEngine: Failed to initialize Rime engine (failures=$rimeInitConsecutiveFailures)", e)
+                when (val decision = RimeInitRecoveryPolicy.decideOnFailure(rimeInitConsecutiveFailures, e.message ?: e.javaClass.simpleName)) {
+                    is RimeInitRecoveryPolicy.RetryDecision.Retry -> {
+                        rimeInitConsecutiveFailures = decision.attempt
+                        if (decision.forceRedeployRepair) {
+                            runCatching { SettingsPreferences.setDeploymentDone(this@XimeInputMethodService, false) }
+                        }
+                        notifyDeploymentStatus(true, decision.statusMessage)
+                        delay(decision.delayMs)
+                        withContext(Dispatchers.Main) { rimeInitializationJob = null; initRimeEngine() }
+                    }
+                    is RimeInitRecoveryPolicy.RetryDecision.Halt -> {
+                        notifyDeploymentStatus(true, decision.statusMessage)
+                        withContext(Dispatchers.Main) { rimeInitializationJob = null }
+                    }
+                }
             }
         }
         
