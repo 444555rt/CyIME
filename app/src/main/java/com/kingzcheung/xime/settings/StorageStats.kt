@@ -49,13 +49,17 @@ object StorageStats {
         ID_DEV_EXPORTS,
     )
 
-    private val DEDICATED_EXTERNAL_DIRS = setOf(
-        "speech_tuning",
-        "handwriting_models",
-        "handwriting_training",
-        Environment.DIRECTORY_DOWNLOADS,
-    )
+    /** 外部私有根目录中明确属于开发/诊断导出与临时产物的允许名单（未知目录和文件一律保留，严禁按排除名单误删）。 */
+    private val KNOWN_EXTERNAL_EXPORT_DIRS = setOf("cyime-dev")
+    private val KNOWN_EXTERNAL_EXPORT_FILES = setOf("learn.tsv", "unlearn.tsv")
     private const val CAPTION_FEED_FILE = "caption-feed.wav"
+
+    internal fun isKnownExternalExportChild(child: File): Boolean =
+        (child.isDirectory && child.name in KNOWN_EXTERNAL_EXPORT_DIRS) ||
+            (child.isFile && (child.name in KNOWN_EXTERNAL_EXPORT_FILES || child.name.endsWith(".tmp")))
+
+    internal fun externalExportTargets(extRoot: File?): List<File> =
+        extRoot?.takeIf { it.exists() }?.listFiles().orEmpty().filter(::isKnownExternalExportChild)
 
     /** 统计类目（只读信息；清除能力见 [clearCategory]）。 */
     data class Category(
@@ -151,8 +155,8 @@ object StorageStats {
         val personalHandwritingSize = personalHandwritingDirs(context).sumOf { counter.count(it) }
         val handwritingSamplesSize = handwritingSampleDirs(context).sumOf { counter.count(it) }
         val savedCaptionsSize = counter.count(savedCaptionsDir(context))
-        val devExportsSize = counter.count(context.getExternalFilesDir(null))
-        val otherSize = counter.count(context.dataDir)
+        val devExportsSize = externalExportTargets(context.getExternalFilesDir(null)).sumOf { counter.count(it) }
+        val otherSize = counter.count(context.dataDir) + counter.count(context.getExternalFilesDir(null))
 
         return filterVisibleCategories(
             listOf(
@@ -322,11 +326,9 @@ object StorageStats {
     }
 
     internal fun clearRemainingExternalFiles(extRoot: File?): Boolean {
-        if (extRoot == null || !extRoot.exists()) return true
         var ok = true
-        extRoot.listFiles()?.forEach { child ->
-            if (child.name in DEDICATED_EXTERNAL_DIRS || child.name == CAPTION_FEED_FILE) return@forEach
-            if (!child.deleteRecursively()) ok = false
+        for (exportTarget in externalExportTargets(extRoot)) {
+            if (exportTarget.exists() && !exportTarget.deleteRecursively()) ok = false
         }
         return ok
     }

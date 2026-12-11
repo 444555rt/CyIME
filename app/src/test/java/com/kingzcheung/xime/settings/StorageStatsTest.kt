@@ -99,21 +99,29 @@ class StorageStatsTest {
     }
 
     @Test
-    fun `清理外部临时数据仅删除未归属专类的快照和临时文件`() {
+    fun `清理外部临时数据严格按允许名单仅删除已知导出快照且保留未知用户目录与文件`() {
         val ext = tmp.newFolder("ext")
         val speech = File(ext, "speech_tuning").apply { mkdirs(); File(this, "a.pcm").writeText("123") }
         val hw = File(ext, "handwriting_models").apply { mkdirs(); File(this, "m.onnx").writeText("456") }
         val dev = File(ext, "cyime-dev").apply { mkdirs(); File(this, "snap.tsv").writeText("789") }
         val learn = File(ext, "learn.tsv").apply { writeText("abc") }
+        val tempExport = File(ext, "export-staging.tmp").apply { writeText("tmp") }
+        // 未知目录与本机性能标定文件绝不能被误删（R03 允许名单门禁）
+        val userCustomDir = File(ext, "user_custom_dicts").apply { mkdirs(); File(this, "my.dict.yaml").writeText("keep") }
+        val perfFile = File(ext, PerformanceCosts.LOCAL_FILE).apply { writeText("{}") }
 
         assertTrue(StorageStats.clearRemainingExternalFiles(ext))
         assertFalse(dev.exists())
         assertFalse(learn.exists())
+        assertFalse(tempExport.exists())
         assertTrue(File(speech, "a.pcm").exists())
         assertTrue(File(hw, "m.onnx").exists())
+        assertTrue(File(userCustomDir, "my.dict.yaml").exists())
+        assertTrue(perfFile.exists())
 
         assertTrue(StorageStats.clearFileTargets(listOf(speech, hw)))
-        assertEquals(0L, StorageStats.directorySize(ext))
+        assertTrue(File(userCustomDir, "my.dict.yaml").exists())
+        assertTrue(perfFile.exists())
     }
 
     private fun category(size: Long, clearable: Boolean = true) = StorageStats.Category(
