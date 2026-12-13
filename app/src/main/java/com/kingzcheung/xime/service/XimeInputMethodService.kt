@@ -2462,6 +2462,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             enterKeyText = if (focused) "完成" else editorEnterKeyText(),
         )
         if (focused) liveToolBar.enter() else liveToolBar.leave()
+        voiceFollowFocus()
+    }
+
+    /**
+     * 听写中换了打字的框（点了翻译栏、点回应用输入框、开着语音打开翻译栏）：已经写出去的字留在原来的框，
+     * 之后说的话跟着焦点写进新框（12-13 群友：开着连续语音点了翻译栏，字还是进应用输入框）。
+     */
+    internal fun voiceFollowFocus() {
+        if (!(uiState.value.isVoiceMode || voiceRecordingStarted)) return
+        voiceRecognitionHandler.retarget { voiceTarget.follow() }
     }
 
     /**
@@ -5028,6 +5038,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         applyCompactMode()
         requestHardwareCursorUpdates()
         if (!voiceThroughRestart) noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_TO_OTHER_FIELD)
+        // 应用重设了同一个输入框（setText 会重启输入；聊天软件点发送清空就是这样）：翻译栏还管着这个框，
+        // 新的输入会话里照旧往里写，不当作换了输入框把栏关掉（12-13 群友：每发一条翻译就自己关了）。
+        val liveBarKeepsField = sameField && uiState.value.toolPanelVisible &&
+            uiState.value.toolPanelDisplay == ToolResult.LIVE.name && toolPanelEditorStillCurrent()
         newInputGeneration(keepVoice = voiceThroughRestart)
         if (!voiceThroughRestart && (uiState.value.isVoiceMode || voiceRecordingStarted)) {
             voiceRecognitionHandler.abandonSession()
@@ -5086,9 +5100,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             clipboardImagesExpanded = false,
             isSttEnabled = SettingsPreferences.isSttEnabled(this@XimeInputMethodService),
         )
-        // 听写接上新的输入会话；文字或光标对不上时照旧结束听写。说进翻译栏这类键盘自己的框时，宿主重启后结束听写，
-        // 不拿宿主的光标去对键盘里的框。
-        if (voiceThroughRestart && (voiceTarget.internal || !voiceRecognitionHandler.continueAfterHostRestart(hostCaretsBeforeRestart))) {
+        // 听写接上新的输入会话；文字或光标对不上时照旧结束听写。说进翻译栏这类键盘自己的框时不拿宿主的光标去对：
+        // 框还开着，应用重设自己的输入框（发送清空）碍不着那个框，听写接着写（12-13）；框没了才结束。
+        val voiceGoesOn = voiceThroughRestart && (if (voiceTarget.internal)
+            voiceTarget.editor === uiState.value.inputTarget.editText() && voiceRecognitionHandler.continueInOwnField()
+        else voiceRecognitionHandler.continueAfterHostRestart(hostCaretsBeforeRestart))
+        if (voiceThroughRestart && !voiceGoesOn) {
             noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_TO_OTHER_FIELD)
             // 宿主为发送清空重启了同一个输入框（荣耀等）：重启后框是空的才算发送，收尾完在这里接着听。
             if (voiceFieldHadText && !voiceStopRequested) voiceRelistenField = relistenFieldAfterSend(voiceFieldText())
@@ -5097,6 +5114,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         voiceHostCaretBefore = -1
         voiceHostCaret = attribute?.takeIf { it.initialSelStart >= 0 && it.initialSelStart == it.initialSelEnd }?.initialSelStart ?: -1
+        if (liveBarKeepsField) {
+            toolPanelAdmission = inputReadiness.ticket()
+            liveToolBar.hostRestarted(hostFieldEmpty())
+        }
 
         // Show the existing layout immediately. Native preparation is queued below,
         // before the first key, rather than loading translators on this callback.
@@ -5445,7 +5466,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 }
             }
         }
-        if (uiState.value.isVoiceMode && uiState.value.voiceSticky && !voiceStopRequested) {
+        // 说进翻译栏时应用输入框里是译文：它被发送清空不是这次听写的框，听写照旧（12-13）。
+        if (uiState.value.isVoiceMode && uiState.value.voiceSticky && !voiceStopRequested && !voiceTarget.internal) {
             // 听写中输入框从有字变成空：多半是点了发送，听写结束。
             val text = voiceFieldText()
             if (voiceFieldCleared(voiceFieldHadText, text)) {

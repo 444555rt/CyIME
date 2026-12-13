@@ -814,6 +814,37 @@ class VoiceRecognitionHandler(
         return true
     }
 
+    /**
+     * 宿主重启了应用的输入框，可这次听写写的是键盘自己的框（翻译栏），框还开着：听写不受影响，接上新的输入会话。
+     * 正在收尾或会话已作废时返回 false，由调用方照旧结束听写。
+     */
+    fun continueInOwnField(): Boolean {
+        if (!::speechRecognitionManager.isInitialized || inputSession == null || sessionAbandoned || finishing ||
+            suppressDuplicateFinal || remoteSink != null) return false
+        inputSession = getState().inputSessionId
+        return true
+    }
+
+    /**
+     * 工具栏听写（点麦克风、长按空格锁定）中焦点换了框：已经写出去的字留在原来的框，之后的字写进 [switch] 换到的框。
+     * 按住说话、收尾中、隔空输入时不换（手指按着键、字在等最终结果或发去电脑）。
+     */
+    fun retarget(switch: () -> Boolean) {
+        if (!::speechRecognitionManager.isInitialized || inputSession == null || sessionAbandoned || finishing ||
+            suppressDuplicateFinal || !toolbarSession || remoteSink != null) return
+        if (!switch()) return
+        toolbarText.detach()
+        // 宿主重启后接着写、上滑取消要删的字都只认新框里的。
+        recentDictation = ""
+        dictationCaret = null
+        val ic = getInputConnection()
+        textBeforeVoiceInput = ic?.getTextBeforeCursor(1000, 0)?.toString() ?: ""
+        textLengthBeforeVoiceInput = textBeforeVoiceInput.length
+        voiceStartCursor = cursorOf(ic)
+        lastKnownHostCaret = voiceStartCursor
+        FileLogger.i(TAG, "dictation target changed mid-session")
+    }
+
     private fun normalizeResult(text: String, parts: List<SpeechSegment>?, isFinal: Boolean = false): String {
         val language = normalizationLanguage ?: getState().inputProfile.language
         val segments = parts ?: listOf(SpeechSegment(text, inputLanguage ?: language, false))

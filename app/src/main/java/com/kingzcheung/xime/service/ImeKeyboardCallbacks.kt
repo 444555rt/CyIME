@@ -660,6 +660,8 @@ internal fun rememberImeKeyboardCallbacks(
                     } else {
                         service.uiState.value = ui.copy(toolPanelInputFocused = ui.toolPanelFocusAfter(focused))
                     }
+                    // 开着语音点进面板的框（刚打开的翻译栏自己拿到焦点也算）：之后说的话写进这个框。
+                    service.voiceFollowFocus()
                 },
                 onShowQuickSendForm = {
                     // 从 Overlay 页面（剪贴板面板）打开表单时必须退出 Overlay：
