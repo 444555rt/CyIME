@@ -25,6 +25,11 @@ internal interface LocalSpeechEngine : AutoCloseable {
     fun accept(samples: FloatArray): String
     fun finishStream(): String
     fun refine(samples: FloatArray): String
+    /**
+     * 第二遍与首遍 [first] 逐处裁决后的文字（[AcousticFusion]）；[punctuated] 同 [refinePunctuated]。
+     * 引擎做不了（没有每帧概率、不是中文、交给 X-ASR 定稿）时返回 null。
+     */
+    fun refineAgainst(samples: FloatArray, first: String, punctuated: Boolean): String? = null
     /** 整句定稿：同 [refine]，但保留模型的句末、逗号、问号等标点。 */
     fun refinePunctuated(samples: FloatArray): String = refine(samples)
     /** Captions keep punctuation and the event label; dictation keeps using [refine]. */
@@ -186,6 +191,8 @@ internal class LocalSpeechSession(
     private var sessionSamples = 0
     private var sessionOverflow = false
     private val sessionPauses = mutableListOf<Int>()
+    /** 整句定稿：每段流式预览结束时的位置（样本数）和原文，整段重识别时按块拼出该块的首遍（[AcousticFusion]）。 */
+    private val previewEnds = mutableListOf<Pair<Int, String>>()
     /** VAD 至少打开过一段。一段都没有时多半没说话：SenseVoice 在近乎静音上会编出「我。」。 */
     @Volatile private var heardSpeech = false
     /** VAD 没开段时的后备：整次输入够响才整段重识别（[SpeechLift]，平板上的短句 VAD 会漏）。 */
@@ -278,6 +285,7 @@ internal class LocalSpeechSession(
         previewAudio.clear()
         val preview = if (engine.isStreaming) engine.finishStream() else ""
         if (engine.isStreaming) synchronized(outputLock) { previews.update(id, preview, boundary) }
+        if (wholeSentenceActive && engine.isStreaming) previewEnds.add(sessionSamples to preview)
         if (engine.isStreaming) publish(id, preview, boundary, confirmed = !engine.hasRefinement)
         // 整句定稿: the end-of-input re-read covers the last sentence, so the stop region is not decoded twice
         // (saves up to one 30 s decode of waiting). If the re-read is cancelled or over budget, its preview stays.
@@ -291,7 +299,10 @@ internal class LocalSpeechSession(
                     if (abandoned.get()) return@execute
                     try {
                         check(System.nanoTime() < deadline) { "离线识别积压" }
-                        val second = guarded(preview, keepChinese(preview, if (wholeSentenceActive) engine.refinePunctuated(samples) else engine.refine(samples), engine.lockedChinese))
+                        val fused = if (engine.isStreaming && engine.lockedChinese && preview.isNotBlank())
+                            engine.refineAgainst(samples, preview, wholeSentenceActive) else null
+                        val refined = fused ?: if (wholeSentenceActive) engine.refinePunctuated(samples) else engine.refine(samples)
+                        val second = guarded(preview, keepChinese(preview, refined, engine.lockedChinese), fused != null)
                         val text = if (engine.isStreaming && secondPassLostText(preview, second)) preview else second
                         check(System.nanoTime() < deadline) { "离线识别超时" }
                         synchronized(outputLock) {
@@ -312,10 +323,22 @@ internal class LocalSpeechSession(
         }
     }
 
-    /** 第二遍文字过把关；没有流式预览、不是中文或把关出错时原样采用第二遍。 */
-    private fun guarded(first: String, second: String): String {
+    /**
+     * 第二遍文字过把关；没有流式预览、不是中文或把关出错时原样采用第二遍。[fused]：第二遍已按声音逐处裁决过
+     * （[LocalSpeechEngine.refineAgainst]），把关只做英文保护，不再用词组模型。
+     */
+    private fun guarded(first: String, second: String, fused: Boolean = false): String {
         if (gate == null || !engine.isStreaming || !engine.lockedChinese) return second
-        return try { gate.merge(first, second) } catch (_: Exception) { second }
+        return try { gate.merge(first, second, useLm = !fused) } catch (_: Exception) { second }
+    }
+
+    /** 整段重识别的一块 [start, end) 对应的首遍原文：预览结束位置落在块里的各段，按顺序拼起来。 */
+    private fun previewFor(start: Int, end: Int): String = buildString {
+        for ((at, text) in previewEnds) {
+            if (at <= start || at > end || text.isBlank()) continue
+            if (isNotEmpty() && last().isLetterOrDigit() && last().code < 128 && text.first().code < 128) append(' ')
+            append(text.trim())
+        }
     }
 
     private fun publish(id: Long, text: String, boundary: SpeechBoundary? = null, confirmed: Boolean = false) = synchronized(outputLock) {
@@ -357,16 +380,22 @@ internal class LocalSpeechSession(
         val budgetEnd = minOf(deadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(wholeSessionBudgetMs))
         val whole = SpeechTranscript(keepMarks = true)
         var id = 0L
+        val canFuse = engine.isStreaming && engine.lockedChinese
+        var allFused = canFuse
         for ((start, end) in wholeSessionChunks(sessionSamples, sessionPauses)) {
             if (abandoned.get() || failed.get() || System.nanoTime() > budgetEnd)
                 return skip(if (System.nanoTime() > budgetEnd) "over-budget(${sessionSamples / 16000}s audio)" else "cancelled")
-            val part = engine.refinePunctuated(pcm.copyOfRange(start, end))
+            val chunk = pcm.copyOfRange(start, end)
+            val chunkFirst = if (canFuse) previewFor(start, end) else ""
+            val fused = if (chunkFirst.isNotBlank()) engine.refineAgainst(chunk, chunkFirst, punctuated = true) else null
+            if (fused == null) allFused = false
+            val part = fused ?: engine.refinePunctuated(chunk)
             if (engine.lockedChinese && hasForeignScript(part)) return skip("foreign-script")
             whole.update(++id, part, wholeSessionBoundary(end, sessionSamples, sessionPauses))
         }
         if (abandoned.get() || System.nanoTime() > budgetEnd) return skip("over-budget(${sessionSamples / 16000}s audio)")
         val (first, shown) = synchronized(outputLock) { previews.text() to transcript.text() }
-        val merged = guarded(first, whole.text())
+        val merged = guarded(first, whole.text(), fused = allFused)
         // 整段重识别的字数不到已显示的一半（噪音里常见）：保留按停顿定稿和预览的文字。
         if (secondPassLostText(shown, merged)) return skip("lost-text")
         if (merged.isEmpty()) return skip("empty")

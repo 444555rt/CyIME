@@ -20,7 +20,9 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
      * 不加词时与 sherpa-onnx 字错率相同（9.92 / 9.85，对照 6.08 / 5.97，差别是 onnxruntime 版本间的近似平局）。
      */
     private val ctcSenseVoice = selection.recognitionLanguage == "zh" && selection.secondDir != null &&
-        !SpeechModelCatalog.isJapaneseZipformer(selection.mode) && VoiceWords.forFiles(filesDir).isNotEmpty()
+        !SpeechModelCatalog.isJapaneseZipformer(selection.mode) &&
+        // 有流式首遍时也走这条路：二次校正要每帧概率逐处裁决（[AcousticFusion]，voice-fusion-1213）。
+        (selection.first != null || VoiceWords.forFiles(filesDir).isNotEmpty())
     private var senseVoiceCtc: SenseVoiceCtc? = null
     private var ctcWords: List<VoiceWords.Word>? = null
     private var ctcSearch: CtcHotwordSearch? = null
@@ -273,6 +275,42 @@ internal class SherpaSpeechEngine(context: Context, val selection: AsrModelManag
             hotwordsScore = VoiceWords.CELL_SCORE))
     }
     private fun ctc(): SenseVoiceCtc = senseVoiceCtc ?: SenseVoiceCtc(checkNotNull(selection.secondDir)).also { senseVoiceCtc = it }
+
+    /**
+     * 二次校正逐处裁决（[AcousticFusion]）：第二遍照常解码（有用户词时给用户词加分），再和首遍 [first] 逐处比，
+     * 声音上拿不准的改字、删字留首遍。只在中文、有流式首遍、SenseVoice 由 onnxruntime 跑时可用；
+     * 整句定稿交给 X-ASR 时（[punctuated] 且已下载）不适用，返回 null，调用方照旧 [refine] / [refinePunctuated]。
+     */
+    override fun refineAgainst(samples: FloatArray, first: String, punctuated: Boolean): String? {
+        if (japanese || !ctcSenseVoice || online == null) return null
+        if (punctuated && selection.finalizerDir != null) return null
+        val sv = ctc()
+        val r = sv.run(samples)
+        val words = VoiceWords.forFiles(filesDir)
+        val ids = if (words.isEmpty()) greedy(r.frames) else {
+            val search = ctcSearch?.takeIf { ctcWords === words } ?: CtcHotwordSearch(words.mapNotNull { w ->
+                sv.encode(w.text)?.let { it to if (w.user) VoiceWords.SV_USER_LAMBDA else VoiceWords.SV_CELL_LAMBDA }
+            }).also { ctcSearch = it; ctcWords = words }
+            search.search(r.frames, SenseVoiceCtc.BLANK)
+        }
+        val second = sv.text(ids)
+        // 用户词是有意加分认出来的，那几个字不换回首遍。
+        val guarded = words.flatMap { w ->
+            generateSequence(second.indexOf(w.text)) { at -> second.indexOf(w.text, at + 1).takeIf { it >= 0 } }
+                .takeWhile { it >= 0 }.map { it until it + w.text.length }.toList()
+        }
+        val startedAt = System.nanoTime()
+        val decision = AcousticFusion.fuse(first, second, r.frames, sv::encodeText, guarded)
+        android.util.Log.i("CyIME-AsrFusion", "regions=${decision.regions} keptFirst=${decision.keptFirst} " +
+            "frames=${r.frames.size} ms=${(System.nanoTime() - startedAt) / 1_000_000}")
+        return cleanSenseVoiceText(decision.text, r.lang, keepMarks = punctuated)
+    }
+
+    private fun greedy(frames: List<CtcHotwordSearch.Frame>): IntArray {
+        val ids = ArrayList<Int>(); var prev = -1
+        for (f in frames) { val id = f.ids[0]; if (id != prev && id != SenseVoiceCtc.BLANK) ids.add(id); prev = id }
+        return ids.toIntArray()
+    }
 
     /** [words]：给用户词加分（听写）；false 为贪心（字幕），与 sherpa-onnx 的 SenseVoice 输出同形：文字、语种、事件、token 与起始秒数。 */
     private fun decodeCtc(samples: FloatArray, words: Boolean): RichTranscript {

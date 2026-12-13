@@ -18,19 +18,22 @@ internal class SecondPassGate(
     private val enWords: Set<String> = emptySet(),
     private val userWords: () -> Collection<String> = { emptyList() },
 ) {
-    /** 第二遍文字，被否决的改动换回第一遍的字。 */
-    fun merge(first: String, second: String): String {
+    /**
+     * 第二遍文字，被否决的改动换回第一遍的字。[useLm] = false：第二遍已按声音逐处裁决过（[AcousticFusion]），
+     * 这里只做英文保护，不再用词组模型打分（2026-12-13 公开 8,923 句：词组模型分不出口语分歧哪边对）。
+     */
+    fun merge(first: String, second: String, useLm: Boolean = true): String {
         if (first.isBlank() || second.isBlank()) return second
-        val f = units(first); val s = units(second)
+        val f = speechUnits(first); val s = speechUnits(second)
         val changes = diffRegions(f.keys, s.keys)
         if (changes.isEmpty()) return second
         val words by lazy(LazyThreadSafetyMode.NONE) { userWords() }
-        val keepFirst = changes.filter { r -> !acceptSecond(f, s, r, words) }
+        val keepFirst = changes.filter { r -> !acceptSecond(f, s, r, words, useLm) }
         if (keepFirst.isEmpty()) return second
         val out = StringBuilder(); var pos = 0
         for (r in keepFirst) {
             val (a0, a1) = if (r.s1 > r.s0) s.start[r.s0] to s.end[r.s1 - 1]
-                else (if (r.s0 < s.start.size) s.start[r.s0] else trailingMarks(second)).let { it to it }
+                else (if (r.s0 < s.start.size) s.start[r.s0] else trailingMarkStart(second)).let { it to it }
             out.append(second, pos, a0)
             if (r.f1 > r.f0) {
                 val replacement = first.substring(f.start[r.f0], f.end[r.f1 - 1])
@@ -48,7 +51,7 @@ internal class SecondPassGate(
         return out.toString()
     }
 
-    private fun acceptSecond(f: Units, s: Units, r: Region, words: Collection<String>): Boolean {
+    private fun acceptSecond(f: SpeechUnits, s: SpeechUnits, r: Region, words: Collection<String>, useLm: Boolean): Boolean {
         val firstSpan = f.keys.subList(r.f0, r.f1); val secondSpan = s.keys.subList(r.s0, r.s1)
         if ((firstSpan + secondSpan).any(::isLatinWord)) {
             if (!acceptEnglishSpan(firstSpan, secondSpan, s.raw.subList(r.s0, r.s1))) return false
@@ -57,7 +60,7 @@ internal class SecondPassGate(
         if ((firstSpan + secondSpan).any { !isHan(it) }) return true
         // 增字、漏字：字数听第二遍的（离线模型数字数比流式准；只比同样字数的写法）。
         if (firstSpan.size != secondSpan.size) return true
-        val lm = model ?: return true
+        val lm = (if (useLm) model else null) ?: return true
         val left = s.keys.subList(maxOf(0, r.s0 - CONTEXT), r.s0).filter(::isHan).joinToString("")
         val right = s.keys.subList(r.s1, minOf(s.keys.size, r.s1 + CONTEXT)).filter(::isHan).joinToString("")
         val second = left + secondSpan.joinToString("") + right
@@ -224,11 +227,11 @@ internal class SecondPassGate(
 }
 
 /** Letters/digits of [text] (NFKC, lower case; ASCII English words kept atomic) with their [start, end) slice in [text]. */
-private class Units(val keys: List<String>, val start: IntArray, val end: IntArray, val raw: List<String>)
+internal class SpeechUnits(val keys: List<String>, val start: IntArray, val end: IntArray, val raw: List<String>)
 
 private fun isAsciiAlpha(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z'
 
-private fun units(text: String): Units {
+internal fun speechUnits(text: String): SpeechUnits {
     val keys = ArrayList<String>(text.length)
     val start = ArrayList<Int>(text.length)
     val end = ArrayList<Int>(text.length)
@@ -258,7 +261,7 @@ private fun units(text: String): Units {
         }
         i += width
     }
-    return Units(keys, start.toIntArray(), end.toIntArray(), raw)
+    return SpeechUnits(keys, start.toIntArray(), end.toIntArray(), raw)
 }
 
 private fun isHan(unit: String): Boolean = unit.length == 1 && unit[0] in '㐀'..'鿿'
@@ -274,7 +277,7 @@ private fun dedupAdjacent(list: List<String>): List<String> {
 }
 
 /** Index of the first trailing sentence mark, so an insertion at the very end goes before 「。」. */
-private fun trailingMarks(text: String): Int {
+internal fun trailingMarkStart(text: String): Int {
     var end = text.length
     while (end > 0 && (text[end - 1] in "，。？！、；：,.?!;: ")) end--
     return end
