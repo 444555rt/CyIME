@@ -49,17 +49,15 @@ object StorageStats {
         ID_DEV_EXPORTS,
     )
 
-    /** 外部私有根目录中明确属于开发/诊断导出与临时产物的允许名单（未知目录和文件一律保留，严禁按排除名单误删）。 */
-    private val KNOWN_EXTERNAL_EXPORT_DIRS = setOf("cyime-dev")
-    private val KNOWN_EXTERNAL_EXPORT_FILES = setOf("learn.tsv", "unlearn.tsv")
     private const val CAPTION_FEED_FILE = "caption-feed.wav"
 
-    internal fun isKnownExternalExportChild(child: File): Boolean =
-        (child.isDirectory && child.name in KNOWN_EXTERNAL_EXPORT_DIRS) ||
-            (child.isFile && (child.name in KNOWN_EXTERNAL_EXPORT_FILES || child.name.endsWith(".tmp")))
-
-    internal fun externalExportTargets(extRoot: File?): List<File> =
-        extRoot?.takeIf { it.exists() }?.listFiles().orEmpty().filter(::isKnownExternalExportChild)
+    /**
+     * 「导出快照与临时数据」只删这里写明的东西（外部私有目录 Android/data/<包名>/files/ 下）：开发用的词库快照、
+     * 触控统计（cyime-dev/），adb 推进来学/忘的词表（learn.tsv / unlearn.tsv）。
+     * 以前反过来写「除了几个专类目录，别的全删」：本机实测代价表 perf-costs.json、以后新加的目录也会被递归删掉（12-13 P0 排查 R03）。
+     * 没写在这里的一律不删；新加一种可清的临时文件，在这里加一行并在 StorageStatsTest 里加一条。
+     */
+    internal val DEV_EXPORT_ENTRIES = setOf("cyime-dev", "learn.tsv", "unlearn.tsv")
 
     /** 统计类目（只读信息；清除能力见 [clearCategory]）。 */
     data class Category(
@@ -155,8 +153,8 @@ object StorageStats {
         val personalHandwritingSize = personalHandwritingDirs(context).sumOf { counter.count(it) }
         val handwritingSamplesSize = handwritingSampleDirs(context).sumOf { counter.count(it) }
         val savedCaptionsSize = counter.count(savedCaptionsDir(context))
-        val devExportsSize = externalExportTargets(context.getExternalFilesDir(null)).sumOf { counter.count(it) }
-        val otherSize = counter.count(context.dataDir) + counter.count(context.getExternalFilesDir(null))
+        val devExportsSize = devExportTargets(context.getExternalFilesDir(null)).sumOf { counter.count(it) }
+        val otherSize = counter.count(context.dataDir)
 
         return filterVisibleCategories(
             listOf(
@@ -310,7 +308,7 @@ object StorageStats {
             ID_PERSONAL_HANDWRITING -> clearFileTargets(personalHandwritingDirs(context))
             ID_HANDWRITING_SAMPLES -> clearFileTargets(handwritingSampleDirs(context))
             ID_SAVED_CAPTIONS -> savedCaptionsDir(context)?.let(::deleteContents) ?: true
-            ID_DEV_EXPORTS -> clearRemainingExternalFiles(context.getExternalFilesDir(null))
+            ID_DEV_EXPORTS -> clearDevExports(context.getExternalFilesDir(null))
             else -> false
         }
     }
@@ -325,10 +323,15 @@ object StorageStats {
         return ok
     }
 
-    internal fun clearRemainingExternalFiles(extRoot: File?): Boolean {
+    /** [extRoot] 下「导出快照与临时数据」认得的那几样（[DEV_EXPORT_ENTRIES]），只列存在的。 */
+    internal fun devExportTargets(extRoot: File?): List<File> =
+        if (extRoot == null) emptyList() else DEV_EXPORT_ENTRIES.map { File(extRoot, it) }.filter { it.exists() }
+
+    /** 只删 [DEV_EXPORT_ENTRIES] 里写明的；外部目录里别的（专类目录、实测代价表、不认识的）一律留着。 */
+    internal fun clearDevExports(extRoot: File?): Boolean {
         var ok = true
-        for (exportTarget in externalExportTargets(extRoot)) {
-            if (exportTarget.exists() && !exportTarget.deleteRecursively()) ok = false
+        for (target in devExportTargets(extRoot)) {
+            if (!target.deleteRecursively()) ok = false
         }
         return ok
     }
