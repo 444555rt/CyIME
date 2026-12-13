@@ -585,7 +585,9 @@ data class KeyboardInputPreferences(
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
                 PEN_AUTO_HANDWRITING_KEY, STYLUS_FIELD_HANDWRITING_KEY, PEN_KEYBOARD_INK_KEY,
-                "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
+                "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter",
+                // [read] 按主题调玻璃按键的可读性（legibleForTheme）：换主题后要重读，不然玻璃键面还按旧主题算（12-13 设置生效排查）。
+                "keyboard_theme") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
 
