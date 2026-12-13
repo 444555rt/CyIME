@@ -218,6 +218,44 @@ internal fun oneHandedMenuActive(
         .mode != OneHandedEmptySideMode.NONE
 }
 
+/**
+ * 键盘调节面板里的预览矩形（宿主 px）是不是单手停靠：和菜单「单手模式」、侧栏按钮同一条规则
+ * （[resolveOneHandedSideState]），差不到 1dp 的整宽不算。
+ */
+internal fun isOneHandedResizeRect(
+    rect: ResizeRect,
+    hostWidthPx: Float,
+    density: Float,
+    fold: KeyboardFold? = KeyboardFoldState.fold,
+): Boolean {
+    if (hostWidthPx <= 0f || density <= 0f || rect.width >= hostWidthPx - density) return false
+    return resolveOneHandedSideState(hostWidthPx / density, rect.left / density, rect.right / density, fold = fold)
+        .mode != OneHandedEmptySideMode.NONE
+}
+
+/**
+ * 键盘调节面板的「单手」按钮（他 12-13「单手按钮加上吧」）：预览已是单手就回到整宽；否则和菜单「单手模式」
+ * 一样，按上次调好的单手宽度（[rememberedWidthDp]，0 = 没调过）贴 [side] 停靠，放不下时用默认单手宽度。
+ * 只改左右，高度和底边不动；点「确认」后由调节确认记下停靠侧和单手宽度。连默认单手宽度都放不下时返回 null。
+ */
+internal fun oneHandedResizeToggleRect(
+    current: ResizeRect,
+    hostWidthPx: Float,
+    density: Float,
+    rememberedWidthDp: Int,
+    side: OneHandedSide,
+    fold: KeyboardFold? = KeyboardFoldState.fold,
+): ResizeRect? {
+    if (hostWidthPx <= 0f || density <= 0f) return null
+    if (isOneHandedResizeRect(current, hostWidthPx, density, fold)) return current.copy(left = 0f, right = hostWidthPx)
+    val hostDp = (hostWidthPx / density).roundToInt().coerceAtLeast(1)
+    val target = rememberedOneHandedTarget(hostDp, rememberedWidthDp, side, fold)
+        ?: computeOneHandedTarget(hostDp, side, fold = fold) ?: return null
+    val width = (target.widthDp * density).coerceAtMost(hostWidthPx)
+    val left = (hostWidthPx / 2f + target.offsetXDp * density - width / 2f).coerceIn(0f, hostWidthPx - width)
+    return current.copy(left = left, right = left + width)
+}
+
 /** 镜像切换左右停靠偏移，返回新的 `(offsetXDp, newDockedSide)`。 */
 internal fun mirroredOneHandedOffsetX(
     availableWidthDp: Int,

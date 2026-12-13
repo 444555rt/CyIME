@@ -160,4 +160,27 @@ class OneHandedKeyboardTest {
         assertEquals(412f, rightSnapped.right, 0.001f)
         assertEquals(82f, rightSnapped.left, 0.001f)
     }
+
+    /** 12-13 他「单手按钮加上吧」：调节面板「单手」按钮和菜单同一个宽度、同一侧；再点回整宽；高度、底边不动。 */
+    @Test fun resizePanelOneHandedButtonDocksAndRestores() {
+        val d = 2f
+        val full = ResizeRect(0f, 500f, 824f, 1100f)
+        assertFalse(isOneHandedResizeRect(full, 824f, d, fold = null))
+
+        val docked = oneHandedResizeToggleRect(full, 824f, d, rememberedWidthDp = 300, side = OneHandedSide.RIGHT, fold = null)!!
+        assertEquals(600f, docked.width, 0.5f)
+        assertEquals(824f, docked.right, 0.5f)
+        assertEquals(full.top, docked.top, 0f)
+        assertEquals(full.bottom, docked.bottom, 0f)
+        assertTrue(isOneHandedResizeRect(docked, 824f, d, fold = null))
+
+        val back = oneHandedResizeToggleRect(docked, 824f, d, 300, OneHandedSide.RIGHT, fold = null)!!
+        assertEquals(full, back)
+
+        // 没调过单手宽度：用默认单手宽度，贴左边。
+        val byDefault = oneHandedResizeToggleRect(full, 824f, d, 0, OneHandedSide.LEFT, fold = null)!!
+        assertEquals(0f, byDefault.left, 0.5f)
+        assertTrue(byDefault.width < 824f)
+        assertTrue(isOneHandedResizeRect(byDefault, 824f, d, fold = null))
+    }
 }

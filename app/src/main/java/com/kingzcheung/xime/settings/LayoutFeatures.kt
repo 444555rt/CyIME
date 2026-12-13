@@ -53,6 +53,11 @@ enum class LayoutFeature(
      * 开关在 KeyboardView 读这里（KeyboardInputPreferences.spaceNameFade）。
      */
     SPACE_NAME_FADE("空格上的布局名换布局后淡出", ALL_SCHEMES, emptySet()),
+    /**
+     * 键盘调节面板里的「单手」按钮（他 12-13「单手按钮加上吧」）：和菜单「单手模式」同一个开关，调节面板是整块键盘共用的，
+     * 什么都不要求，所有布局都开。
+     */
+    ONE_HANDED_RESIZE_BUTTON("键盘调节里的单手按钮", ALL_SCHEMES, emptySet()),
 }
 
 private val PINYIN_FAMILY: Set<InputScheme> get() = setOf(InputScheme.PINYIN, InputScheme.DOUBLE_PINYIN)

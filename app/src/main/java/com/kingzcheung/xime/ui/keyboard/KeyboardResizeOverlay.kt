@@ -156,6 +156,11 @@ internal fun KeyboardResizeOverlay(
     onRotationConfirm: ((Float) -> Unit)? = null,
     defaultBottomPaddingDp: Int = 0,
     onPreviewControlsPositioned: ((android.graphics.Rect) -> Unit)? = null,
+    /**
+     * 「单手」按钮（他 12-13）：给当前预览矩形和宿主宽（px），返回点一下后的矩形（已是单手回整宽，否则贴边停靠）；
+     * null 表示放不下。为空时不显示这个按钮。见 [oneHandedResizeToggleRect]。
+     */
+    oneHandedToggle: ((current: ResizeRect, hostWidthPx: Float) -> ResizeRect?)? = null,
 ) {
     val density = LocalDensity.current
     val hostView = LocalView.current
@@ -939,8 +944,10 @@ internal fun KeyboardResizeOverlay(
         val labelHeight = with(density) { (18.sp * controlScale).toDp() }
         val sliderSlack = ((opacityHeight - maxOf(18.dp * controlScale, labelHeight)) / 2).coerceAtLeast(0.dp)
         val controlIconSize = 18.dp * controlScale
+        // 多一个「单手」按钮时按五个算，字放不下就只留图标。
+        val buttonCountScale = if (oneHandedToggle != null) 1.25f else 1f
         val showButtonLabels = panelWidth - panelInset * 2 >=
-            (140f + 120f * density.fontScale).dp * controlScale
+            (140f + 120f * density.fontScale).dp * controlScale * buttonCountScale
         // 按钮和键盘上的键同一个圆角；面板圆角 = 按键圆角 + 边距，和按钮同心；直角按键时面板也是直角。
         val panelRadius = if (keyRadius > 0.dp) keyRadius + panelInset else 0.dp
         val toolShape = RoundedCornerShape(panelRadius)
@@ -990,6 +997,19 @@ internal fun KeyboardResizeOverlay(
                     floatingEnabled = onFloatingModeChange != null,
                     splitMode = splitMode,
                     splitSupported = onSplitKeyboardChange != null && splitKeyboardSupported,
+                    oneHandedShown = oneHandedToggle != null,
+                    oneHandedMode = !floatingMode && !splitMode &&
+                        isOneHandedResizeRect(frame, viewRect.width, density.density),
+                    onToggleOneHanded = {
+                        if (!floatingMode) {
+                            val pending = joinMotion.active
+                            pending?.contact { finishJoin(pending) }
+                            joinMotion.active = null
+                            if (splitMode) closeSplit(joinedRect(currentPreviewRect ?: frame))
+                            val current = currentPreviewRect ?: frame
+                            oneHandedToggle?.invoke(current, currentViewRect.width)?.let { currentOnPreviewRectChange(it) }
+                        }
+                    },
                     onExitOpacityEdit = { editingOpacity = false },
                     onConfirm = ::confirmResize,
                     onReset = {
@@ -1280,6 +1300,9 @@ private fun ResizeActionButtonsRow(
     floatingEnabled: Boolean,
     splitMode: Boolean,
     splitSupported: Boolean,
+    oneHandedShown: Boolean,
+    oneHandedMode: Boolean,
+    onToggleOneHanded: () -> Unit,
     onExitOpacityEdit: () -> Unit,
     onConfirm: () -> Unit,
     onReset: () -> Unit,
@@ -1385,6 +1408,16 @@ private fun ResizeActionButtonsRow(
             selected = splitMode,
             icon = { Icon(Icons.Default.VerticalSplit, contentDescription = null, modifier = Modifier.size(controlIconSize)) },
             onClick = onToggleSplit,
+        )
+        // 单手（他 12-13 加回调节面板）：和菜单「单手模式」同一条停靠规则；悬浮时先在上面「悬浮」切回固定。
+        if (oneHandedShown) EqualActionButton(
+            modifier = Modifier.weight(1f).testTag("keyboard-resize-one-handed-button"),
+            enabled = !floatingMode,
+            text = "单手",
+            description = "单手模式",
+            selected = oneHandedMode,
+            icon = { Icon(Icons.TwoTone.Smartphone, contentDescription = null, modifier = Modifier.size(controlIconSize)) },
+            onClick = onToggleOneHanded,
         )
         EqualActionButton(
             modifier = Modifier.weight(1f),
