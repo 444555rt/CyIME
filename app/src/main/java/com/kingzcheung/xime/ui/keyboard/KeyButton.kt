@@ -307,6 +307,7 @@ fun SwipeableKeyButton(
     followSymbolSwipeDirection: Boolean = true,
     /** 角标固定上滑且长按也输入（「底排标点固定上滑」）；不跟全局「长按输入/滑动输入」走。 */
     keepSymbolSwipeOnLongPress: Boolean = false,
+    symbolLongPressOnly: Boolean = false,
     /** 长按先出 [longPressItems] 的菜单，不让「长按输入角标」顶掉（注音逗号键的标点菜单）；角标照旧能滑出来。 */
     longPressMenuFirst: Boolean = false,
     /** Literal upper-hint input, independent of whether its visual hint is enabled. */
@@ -381,7 +382,7 @@ fun SwipeableKeyButton(
     val strokeSlideOwnsDrag = if (liveStrokeSlide != null) (liveStrokeSlide && isTypingKey)
         else (inputPreferences.strokeAssistSlideActive && !inputActions.englishLetters && !mergedLetterSwipeActive && isTypingKey)
     val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag
-    val symbolInputMode = if (nonCornerSlide && !t9GlideOwnsDrag) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
+    val symbolInputMode = if (symbolLongPressOnly || (nonCornerSlide && !t9GlideOwnsDrag)) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
     val letters = fourteenKeyLetters(letterGroup, mergedLetterSwipeActive && onLetterSelection != null)
     var isPressed by remember { mutableStateOf(false) }
     val release = keyReleaseOrShared(onRelease, onPress != null)
@@ -557,6 +558,7 @@ fun SwipeableKeyButton(
         longPressTimeoutMillis = longPressTimeoutMillis,
         bubbleTimeoutMillis = inputPreferences.scaledLongPressMs(LETTER_BUBBLE_LONG_PRESS_MS),
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
+        onLongPressStepFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) },
     ).let { rawActions ->
         val rawBindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
         val canBindLetterSwipes = rawBindings.isNotEmpty() && !letterSwipeLayout &&
@@ -779,7 +781,7 @@ fun SwipeableKeyButton(
             .keyGlow(Modifier.then(shadowModifier)
             .clip(keyClipShape)
             .pressableKeyFill(resolvedBackground, if (frostedGlass.enabled) textColor else resolvedText, isHighlighted) {
-                shiftHovered || slideHovered || (isPressed && shiftTargets?.sliding != true)
+                shiftHovered || slideHovered || (isPressed && !longPressShown && shiftTargets?.sliding != true)
             },
                 // 键缝动效的长按进度：按这个键实际生效的那套手势算（角标长按、长按菜单、九键数字），没有长按就不画。
                 gapLightHoldMillis = effectiveActions.longPressDelayMillis(

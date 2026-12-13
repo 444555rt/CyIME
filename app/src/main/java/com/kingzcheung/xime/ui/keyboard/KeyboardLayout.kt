@@ -719,7 +719,8 @@ fun KeyboardLayout(
     ) {
         // 最先画 = 在所有键帽底下，只从键缝里露出来。
         KeyGapLightLayer(gapLight, Modifier.matchParentSize())
-        KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBgColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
+        KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBgColor, keyTextColor,
+            KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), keyboardBounds.width)
         if (glideEnabled) GlideTrailOverlay(glideTrail,
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme),
             Modifier.matchParentSize().zIndex(1f))
@@ -1212,11 +1213,18 @@ fun KeyboardLayout(
                     }
                     // 逗号键分词：有逗号键放逗号键左下角，只开句号键放句号键。
                     val (leftSplit, rightSplit) = syllableSplitOnPunctuation(syllableSplit || apostropheKey, leftPunctuation, rightPunctuation)
-                    // 注音键盘长按逗号出配置里的标点气泡；气泡里写什么就原样上屏什么。
+                    // 注音键盘长按逗号出配置里的标点气泡；其余所有字母/合并键盘的底排逗号、句号键长按弹出快捷标点条（收口 D25）。
                     val commaLongPress = zhuyinCommaLongPressItems(zhuyin, isAsciiMode, KeysConfigHelper.getKeyGesture("'", isAsciiMode))
+                    val directEnglishPunct = isAsciiMode || uiState.inputProfile.language.typesLettersDirectly
                     @Composable
-                    fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false,
-                        longPress: List<String>? = null) =
+                    fun RowScope.PunctuationKey(
+                        key: SpacePunctuationKey,
+                        tag: String,
+                        split: Boolean = false,
+                        longPress: List<String>? = null,
+                        longPressCenter: List<String> = emptyList(),
+                        longPressFixed: Boolean = false,
+                    ) =
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
                         CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
                         SwipeableKeyButton(
@@ -1240,10 +1248,14 @@ fun KeyboardLayout(
                             onPress = { onKeyPressDown?.invoke(key.primary) },
                             onRelease = { onKeyRelease?.invoke(key.primary) },
                             onLongPressSelect = if (longPress == null) null else { label ->
-                                (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(label)
+                                if (zhuyin) (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(label)
+                                else commitPunctuation(label)
                             },
                             longPressItems = longPress,
+                            longPressCenterItems = longPressCenter,
+                            longPressFixedOrder = longPressFixed,
                             longPressMenuFirst = longPress != null,
+                            longPressTimeoutMillis = bottomPrefs.symbolLongPressMs,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
@@ -1281,7 +1293,26 @@ fun KeyboardLayout(
                                 )
                             }
 
-                            if (leftPunctuation != null) PunctuationKey(leftPunctuation, "qwerty-punctuation-key", leftSplit, commaLongPress)
+                            if (leftPunctuation != null) {
+                                if (commaLongPress != null) {
+                                    PunctuationKey(leftPunctuation, "qwerty-punctuation-key", leftSplit, commaLongPress)
+                                } else {
+                                    val leftMenu = KeyLongPressCatalog.bottomPunctuationMenu(
+                                        primary = leftPunctuation.primary,
+                                        alternate = leftPunctuation.alternate,
+                                        rightSide = false,
+                                        asciiMode = directEnglishPunct,
+                                    )
+                                    PunctuationKey(
+                                        leftPunctuation,
+                                        "qwerty-punctuation-key",
+                                        leftSplit,
+                                        longPress = leftMenu.items,
+                                        longPressCenter = leftMenu.centerItems,
+                                        longPressFixed = true,
+                                    )
+                                }
+                            }
                             else if (commaOnLeft) {
                             // 逗号 — 从配置读取 "'"
                             val k2KeyGesture = KeysConfigHelper.getKeyGesture("'", isAsciiMode)
@@ -1425,7 +1456,22 @@ fun KeyboardLayout(
                             if (isVoiceMode && !isVoiceSticky) DummyKeyButton(
                                 backgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
-                            ) else PunctuationKey(rightPunctuation, "qwerty-period-key", rightSplit)
+                            ) else {
+                                val rightMenu = KeyLongPressCatalog.bottomPunctuationMenu(
+                                    primary = rightPunctuation.primary,
+                                    alternate = rightPunctuation.alternate,
+                                    rightSide = true,
+                                    asciiMode = directEnglishPunct,
+                                )
+                                PunctuationKey(
+                                    rightPunctuation,
+                                    "qwerty-period-key",
+                                    rightSplit,
+                                    longPress = rightMenu.items,
+                                    longPressCenter = rightMenu.centerItems,
+                                    longPressFixed = true,
+                                )
+                            }
                         }
 
                         // 注音对齐排列的 ㄦ 和删除键：同 Gboard 直线型，排在空格右边。

@@ -2177,6 +2177,10 @@ Ctrl(左下角 !@# 键)	Ctrl (the !@# key at bottom left)
 其他按键	Other keys
 {0}字母键	{0} a letter key
 输入键上方的角标；{0}输入下方的角标。	types the top hint; {0} types the bottom hint.
+长按数字键	Hold a digit key
+原地松手输入上标（¹～⁹、⁰），左右滑动输入对应分数。	Release in place for superscripts (¹–⁹, ⁰), or slide left/right for fractions.
+长按逗号 / 句号键	Hold comma / period key
+弹出常用标点快捷条，左右滑动松手直接上屏。	Opens quick punctuation; slide left/right and release to insert.
 长按空格左右拖	Hold space and drag left/right
 移动光标。	Moves the cursor.
 删除键{0}	Delete key {0}
