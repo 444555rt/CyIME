@@ -313,7 +313,8 @@ object SpellingPatches {
         }
         for (id in doublePinyinK14Schemas(context) + doublePinyinLayoutVariants(rimeDir)) {
             changed = write(rimeDir, id) { schema ->
-                listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null)
+                listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null,
+                    Part(LEAD_BIAS, leadLines(schema, lead)))
             } || changed
         }
         // 笔画：开着（默认）时编码换成 一丨丿丶乛；关掉时什么都不写，方案自己显示 h s p n z。
@@ -374,11 +375,22 @@ object SpellingPatches {
     }
 
     /**
-     * 邻键纠错的强度（[TypoStrength.Lead]）：和出厂方案里的一样（默认档）时不写、不读方案文件；方案里没有这个键的
-     * （14 键等不纠错的方案）不写。
+     * 邻键纠错的强度（[TypoStrength.Lead]）：和出厂方案里的一样（默认档）时不写、不读方案文件。
+     * 方案里写了 correction_lead_bias 的（26 键全拼）写这一档的值；没写这个键、但有纠错门槛 slip/tail_correction_margin 的
+     * （14 键全拼、14 键双拼：引擎同样把 bias 加在这两道门槛上）写和默认档的差，默认档就是方案原样。
+     * 12-14 审计：以前没这个键就不写，滑条在 14 键上拖到哪一档都没用。两种都没有的方案（不纠错）不写。
      */
-    internal fun leadLines(schema: () -> String, lead: TypoStrength.Lead): List<String> =
-        if (lead == TypoStrength.LEAD_DEFAULT || !hasKey(schema(), LEAD_BIAS)) emptyList() else listOf("\"$LEAD_BIAS\": ${lead.bias}")
+    internal fun leadLines(schema: () -> String, lead: TypoStrength.Lead): List<String> {
+        if (lead == TypoStrength.LEAD_DEFAULT) return emptyList()
+        val text = schema()
+        val bias = when {
+            hasKey(text, LEAD_BIAS) -> lead.bias
+            hasKey(text, SLIP_MARGIN) || hasKey(text, TAIL_MARGIN) ->
+                Math.round((lead.bias - TypoStrength.LEAD_DEFAULT.bias) * 100) / 100.0
+            else -> return emptyList()
+        }
+        return listOf("\"$LEAD_BIAS\": $bias")
+    }
 
     /** 九键停一下后数字纠错的门槛（[TypoStrength.Digit]），规则同 [leadLines]。 */
     internal fun digitLines(schema: () -> String, digit: TypoStrength.Digit): List<String> =
@@ -395,6 +407,8 @@ object SpellingPatches {
         Regex("(?m)^\\s*" + Regex.escape(key.substringAfterLast('/')) + ":[ \\t]*\\S").containsMatchIn(schema)
 
     private const val LEAD_BIAS = "t9/correction_lead_bias"
+    private const val SLIP_MARGIN = "t9/slip_correction_margin"
+    private const val TAIL_MARGIN = "t9/tail_correction_margin"
     private const val DIGIT_MARGIN = "t9/digit_edit_margin"
     private const val FUZZY_LEAD_MARGIN = "translator/cyime_fuzzy_lead_margin"
     private const val TRANSPOSITION = "translator/cyime_transposition_correction"
