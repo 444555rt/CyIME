@@ -1306,6 +1306,10 @@ fun KeyboardView(
                         viewModel.closeOverlay()
                         callbacks.onFloatingModeChange?.invoke(!state.isFloatingMode)
                     })
+                    ToolbarButton.ONE_HANDED -> ({
+                        viewModel.closeOverlay()
+                        callbacks.onOneHandedToggle?.invoke()
+                    })
                     ToolbarButton.GLASS -> ({
                         val glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.read(quickContext)
                         com.kingzcheung.xime.settings.FrostedGlassPreferences.save(quickContext, glass.copy(enabled = !glass.enabled))
@@ -1403,6 +1407,8 @@ fun KeyboardView(
                 ToolbarButton.VOICE -> state.voiceSticky
                 ToolbarButton.SOUND -> quickToggles.sound || quickToggles.vibration
                 ToolbarButton.FLOATING -> state.isFloatingMode
+                ToolbarButton.ONE_HANDED -> oneHandedMenuActive(state, screenW, inputPreferences.splitKeyboardEnabled &&
+                    splitsFullWidth(state.currentSchemaId, state.isAsciiMode, state.isFloatingMode))
                 ToolbarButton.GLASS -> inputPreferences.frostedGlass.enabled
                 ToolbarButton.DAY_NIGHT -> state.isDarkTheme
                 ToolbarButton.INCOGNITO -> quickToggles.incognito

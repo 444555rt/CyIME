@@ -231,6 +231,7 @@ data class KeyboardCallbacks(
     val onFloatingKeyboardDragEnd: (() -> Unit)? get() = floating.onFloatingKeyboardDragEnd
     val onFloatingKeyboardRotate: ((degrees: Float) -> Unit)? get() = floating.onFloatingKeyboardRotate
     val onFloatingKeyboardResize: ((widthDp: Int, heightDp: Int, offsetXDp: Int, bottomOffsetDp: Int) -> Unit)? get() = floating.onFloatingKeyboardResize
+    val onOneHandedToggle: (() -> Unit)? get() = floating.onOneHandedToggle
     val onOneHandedSwitchSide: (() -> Unit)? get() = floating.onOneHandedSwitchSide
     val onOneHandedExpand: (() -> Unit)? get() = floating.onOneHandedExpand
 }
@@ -489,6 +490,7 @@ data class FloatingCallbacks(
     val onFloatingKeyboardRotate: ((degrees: Float) -> Unit)? = null,
     /** 普通悬浮态拖四角角标松手：保存新的悬浮宽高与位置（不经过调节界面）。 */
     val onFloatingKeyboardResize: ((widthDp: Int, heightDp: Int, offsetXDp: Int, bottomOffsetDp: Int) -> Unit)? = null,
+    val onOneHandedToggle: (() -> Unit)? = null,
     val onOneHandedSwitchSide: (() -> Unit)? = null,
     val onOneHandedExpand: (() -> Unit)? = null,
 )

@@ -178,6 +178,46 @@ internal fun computeOneHandedTarget(
     return OneHandedTarget(targetW, offsetX, preferredSide, mode)
 }
 
+/**
+ * 菜单「单手模式」打开时优先回到上次调好的单手宽度（[rememberedWidthDp]，0 = 没调过）：
+ * 宽度仍在本窗口的合法范围（不小于最小键宽、另一侧至少留出侧栏宽）时贴 [side] 停靠；否则返回 null，
+ * 交给 [computeOneHandedTarget] 按默认宽度算（转屏、换窗口大小后记的宽度放不下时不硬塞）。
+ */
+internal fun rememberedOneHandedTarget(
+    availableWidthDp: Int,
+    rememberedWidthDp: Int,
+    side: OneHandedSide,
+    fold: KeyboardFold? = null,
+): OneHandedTarget? {
+    if (availableWidthDp <= 0 || rememberedWidthDp <= 0) return null
+    val minW = keyboardWidthBounds(availableWidthDp).first
+    val maxW = (availableWidthDp - ONE_HANDED_MIN_SIDE_RAIL_DP).toInt()
+    if (rememberedWidthDp < minW || rememberedWidthDp > maxW) return null
+    val travel = ((availableWidthDp - rememberedWidthDp) / 2f).roundToInt().coerceAtLeast(0)
+    val offsetX = if (side == OneHandedSide.RIGHT) travel else -travel
+    val cardLeft = travel + offsetX.toFloat()
+    val state = resolveOneHandedSideState(availableWidthDp.toFloat(), cardLeft, cardLeft + rememberedWidthDp, fold = fold)
+    if (state.mode == OneHandedEmptySideMode.NONE) return null
+    return OneHandedTarget(rememberedWidthDp, offsetX, side, state.mode)
+}
+
+/**
+ * 菜单「单手模式」开关亮不亮：固定键盘（非悬浮、非分体、非全屏手写）贴着一侧停靠、另一侧空出来时算开着，
+ * 和侧栏按钮出不出、服务里 toggleOneHandedMode 判断「已是单手」同一条规则（[resolveOneHandedSideState]）。
+ */
+internal fun oneHandedMenuActive(
+    state: com.kingzcheung.xime.viewmodel.KeyboardUiState,
+    hostWidthDp: Int,
+    splitActive: Boolean,
+): Boolean {
+    if (state.isFloatingMode || splitActive || state.handwritingExpanded || hostWidthDp <= 0) return false
+    val w = state.keyboardWidthDp.takeIf { it > 0 } ?: resolvedFixedKeyboardWidth(hostWidthDp, state.fixedWidthDp)
+    val travel = ((hostWidthDp - w) / 2f).coerceAtLeast(0f)
+    val cardLeft = travel + state.fixedOffsetX.toFloat().coerceIn(-travel, travel)
+    return resolveOneHandedSideState(hostWidthDp.toFloat(), cardLeft, cardLeft + w, fold = KeyboardFoldState.fold)
+        .mode != OneHandedEmptySideMode.NONE
+}
+
 /** 镜像切换左右停靠偏移，返回新的 `(offsetXDp, newDockedSide)`。 */
 internal fun mirroredOneHandedOffsetX(
     availableWidthDp: Int,

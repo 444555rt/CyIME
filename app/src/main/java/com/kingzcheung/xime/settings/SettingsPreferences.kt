@@ -385,6 +385,9 @@ object SettingsPreferences {
         // 深色模式（12-08）：已保存过的菜单也放进去一次，紧跟玻璃；之后拿掉就不再放回。
         insertMenuItemOnce(context, toolbar, com.kingzcheung.xime.keyboard.ToolbarButton.DAY_NIGHT.id,
             "quick_actions_day_night_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.GLASS.id)
+        // 单手模式（12-12 加回）：12-11 版拿掉过这一项，已保存过的菜单再放回一次，紧跟悬浮；之后拿掉就不再放回。
+        insertMenuItemOnce(context, toolbar, com.kingzcheung.xime.keyboard.ToolbarButton.ONE_HANDED.id,
+            "quick_actions_one_handed_restored_1212", com.kingzcheung.xime.keyboard.ToolbarButton.FLOATING.id)
         val raw = getPrefs(context).getString(KEY_MENU_BUTTONS, null)
         val menu = raw?.split(",")?.filter { it.isNotEmpty() }
             ?: com.kingzcheung.xime.keyboard.QuickActionLayout.defaultMenu(toolbar)
@@ -2032,6 +2035,18 @@ object SettingsPreferences {
             .remove("pre_one_handed_width_dp$suffix")
             .remove("pre_one_handed_offset_x$suffix")
             .apply()
+    }
+
+    /**
+     * 上次调好的单手宽度（dp，横竖屏分开记；0 = 没调过）。点菜单「单手模式」打开时回到这个宽度，
+     * 不再每次回到默认宽度（用户 12-12）。调节键盘确认成单手、点侧栏「恢复全宽」或菜单关掉单手时都记一次。
+     */
+    fun getLastOneHandedWidthDp(context: Context, landscape: Boolean): Int =
+        getPrefs(context).getInt("last_one_handed_width_dp" + if (landscape) "_landscape" else "", 0)
+
+    fun setLastOneHandedWidthDp(context: Context, landscape: Boolean, widthDp: Int) {
+        if (widthDp <= 0) return
+        getPrefs(context).edit().putInt("last_one_handed_width_dp" + if (landscape) "_landscape" else "", widthDp).apply()
     }
 
     fun getPageSize(context: Context): Int {

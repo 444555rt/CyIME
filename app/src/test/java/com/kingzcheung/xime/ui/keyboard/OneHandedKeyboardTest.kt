@@ -106,20 +106,44 @@ class OneHandedKeyboardTest {
         assertEquals(OneHandedSide.RIGHT, rightSide)
     }
 
-    @Test fun manualOneHandedToolbarButtonIsRemovedAndStrippedFromSavedMenus() {
-        assertNull(ToolbarButton.fromId("one_handed"))
+    /** 12-12：菜单「单手模式」加回，默认紧跟悬浮；12-11 版拿掉过的已保存菜单再放回一次。 */
+    @Test fun oneHandedMenuEntryIsBackAfterFloatingAndRestoredIntoSavedMenus() {
+        assertEquals(ToolbarButton.ONE_HANDED, ToolbarButton.fromId("one_handed"))
+        assertTrue(ToolbarButton.ONE_HANDED in ToolbarButton.TOGGLES)
         val defaultMenu = QuickActionLayout.defaultMenu(emptyList())
-        assertFalse("one_handed" in defaultMenu)
+        assertEquals(defaultMenu.indexOf("floating") + 1, defaultMenu.indexOf("one_handed"))
 
-        SettingsPreferences.setQuickActions(
-            app,
-            QuickActionLayout(
-                listOf("voice", "one_handed"),
-                listOf("settings", "floating", "one_handed", "sound", "arrange"),
-            ),
-        )
-        assertFalse("one_handed" in SettingsPreferences.getToolbarButtons(app))
+        SettingsPreferences.setQuickActions(app, QuickActionLayout(listOf("voice"), listOf("settings", "floating", "sound", "arrange")))
+        val menu = SettingsPreferences.getMenuButtons(app)
+        assertEquals(menu.indexOf("floating") + 1, menu.indexOf("one_handed"))
+        // 用户再拿掉就不再放回。
+        SettingsPreferences.setQuickActions(app, QuickActionLayout(listOf("voice"), menu - "one_handed"))
         assertFalse("one_handed" in SettingsPreferences.getMenuButtons(app))
+    }
+
+    /** 12-12：单手模式回到上次调好的宽度；放不下（转屏、窗口变窄）时交给默认宽度。 */
+    @Test fun rememberedOneHandedWidthIsReusedWhenItStillFits() {
+        val right = rememberedOneHandedTarget(availableWidthDp = 412, rememberedWidthDp = 300, side = OneHandedSide.RIGHT)
+        assertNotNull(right)
+        assertEquals(300, right!!.widthDp)
+        assertEquals(56, right.offsetXDp)
+        assertEquals(OneHandedEmptySideMode.SIDE_CONTROLS, right.mode)
+
+        val left = rememberedOneHandedTarget(412, 300, OneHandedSide.LEFT)
+        assertEquals(-56, left!!.offsetXDp)
+        assertEquals(OneHandedSide.LEFT, left.dockedSide)
+
+        assertNull("没调过", rememberedOneHandedTarget(412, 0, OneHandedSide.RIGHT))
+        assertNull("另一侧放不下侧栏", rememberedOneHandedTarget(412, 400, OneHandedSide.RIGHT))
+        assertNull("比最小键宽还窄", rememberedOneHandedTarget(412, 80, OneHandedSide.RIGHT))
+    }
+
+    @Test fun lastOneHandedWidthIsStoredPerOrientation() {
+        assertEquals(0, SettingsPreferences.getLastOneHandedWidthDp(app, landscape = false))
+        SettingsPreferences.setLastOneHandedWidthDp(app, landscape = false, widthDp = 310)
+        SettingsPreferences.setLastOneHandedWidthDp(app, landscape = true, widthDp = 520)
+        assertEquals(310, SettingsPreferences.getLastOneHandedWidthDp(app, landscape = false))
+        assertEquals(520, SettingsPreferences.getLastOneHandedWidthDp(app, landscape = true))
     }
 
     @Test fun fixedMoveSnapsNarrowKeyboardToLeftAndRightEdges() {
