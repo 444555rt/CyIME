@@ -31,6 +31,8 @@ class SpeechModelPickerTest {
     @Test fun providerPresetIsEditableAndDoesNotTransferAnotherProvidersKey() {
         val api = com.kingzcheung.xime.speech.OnlineSpeechApi
         val context = rule.activity
+        // 在线语音一节 11-24 起要列出已装的语音插件（ExtensionManager → PluginManager），应用里由 Application 初始化。
+        com.kingzcheung.xime.plugin.core.runtime.PluginManager.initialize(context.application)
         api.save(context, com.kingzcheung.xime.speech.OnlineSpeechApi.Config(api.DEFAULT_BASE_URL, "synthetic-key", api.DEFAULT_MODEL))
         rule.setContent {
             XimeTheme(darkTheme = true) { com.kingzcheung.xime.ui.settings.OnlineSpeechApiSection() }
