@@ -4561,7 +4561,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK &&
-            (keyboardViewModel.page.value is KeyboardPage.Overlay || keyboardCallbacks?.onDismissPreeditEditor != null ||
+            (com.kingzcheung.xime.ui.keyboard.KeyboardPopupBack.hasOpen ||
+                keyboardViewModel.page.value is KeyboardPage.Overlay || keyboardCallbacks?.onDismissPreeditEditor != null ||
                 keyboardViewModel.candidatePageExpanded.value ||
                 uiState.value.showKeyboardResize || uiState.value.handwritingExpanded || uiState.value.clipboardSearchVisible ||
                 (hasHardwareKeyboard && hardwareKeyboardDisplay.screenKeyboardRequested))) {
@@ -4768,6 +4769,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (hardwareGamePassthrough || hardwareNoEditorPassthrough) return super.onKeyUp(keyCode, event)
         event?.let { hardwareCapsLockState.value = it.isCapsLockOn }
         if (uiState.value.showQuickSendForm && keyCode in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) return true
+        // 键盘上开着弹出列表（工具栏按住「翻译」的列表、翻译栏的语言列表）：返回只收起它，什么都不选，键盘留着（12-14）。
+        if (keyCode == KeyEvent.KEYCODE_BACK && com.kingzcheung.xime.ui.keyboard.KeyboardPopupBack.hasOpen) {
+            if (event?.isCanceled != true) com.kingzcheung.xime.ui.keyboard.KeyboardPopupBack.dismissTop()
+            return true
+        }
         if (uiState.value.showQuickSendForm && keyCode in listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE)) {
             if (event?.isCanceled != true) keyboardCallbacks?.onHideQuickSendForm?.invoke()
             return true

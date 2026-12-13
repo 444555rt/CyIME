@@ -112,6 +112,7 @@ import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.keyboard.QuickActionLayout
 import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
+import com.kingzcheung.xime.keyboard.holdOpensList
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.highlightedCandidateIndex
@@ -1375,37 +1376,14 @@ fun KeyboardView(
                 callbacks.onSettingsPage?.invoke(entry.target)
                 viewModel.closeOverlay()
             } }
-            // 插件按钮（翻译）：工具栏上长按弹出插件给的列表，滑到一项松手就选
-            val pluginMenu = (item as? ToolbarButtonItem.Plugin)?.takeIf { it.action == "open_panel" }?.let { plugin ->
+            // 工具栏长按只有两种（12-14，他：「我之前不是长按是拖动顺序吗」）：插件自己要的列表（翻译选目标语言，他 11-14 要的），
+            // 其余按钮按满两秒拖动排序。内置按钮不弹任何列表，见 ToolbarButtonItem.holdOpensList。
+            val pressMenu = (item as? ToolbarButtonItem.Plugin)?.takeIf { it.holdOpensList() }?.let { plugin ->
                 val load = callbacks.onToolPanelQuickOptions ?: return@let null
                 val choose = callbacks.onToolPanelQuickSelect ?: return@let null
                 com.kingzcheung.xime.keyboard.ToolbarPressMenu(load = { load(plugin.pluginId) },
                     onChoose = { key, option -> toolbarFeedback(); choose(plugin.pluginId, key, option) })
             }
-            // 内置按钮（12-07）：长按也弹列表，「输入方式」换布局、「表情」最近几个，最后一格都是「设置」（同菜单里长按）。
-            val builtinMenu = (item as? ToolbarButtonItem.Builtin)?.takeIf {
-                com.kingzcheung.xime.settings.LayoutFeatures.supports(com.kingzcheung.xime.settings.LayoutFeature.TOOLBAR_QUICK_MENU, state.inputProfile)
-            }?.let { builtin ->
-                val title = builtin.button.label
-                when (builtin.button) {
-                    ToolbarButton.SCHEMA -> ToolbarQuickMenus.menu(title, openSettings) {
-                        ToolbarQuickMenus.layoutEntries(quickContext, state.schemas, state.currentSchemaId, state.isAsciiMode) { schemaId ->
-                            toolbarFeedback()
-                            viewModel.closeOverlay()
-                            (callbacks.onSwitchSchemaForLayout ?: callbacks.onSwitchSchema)?.invoke(schemaId)
-                        }
-                    }
-                    ToolbarButton.EMOJI -> ToolbarQuickMenus.menu(title, openSettings) {
-                        val commit = callbacks.onCommitExactText ?: callbacks.onCommitText
-                        (if (commit == null) emptyList() else ToolbarQuickMenus.recentEmojiEntries(quickContext) { emoji ->
-                            toolbarFeedback()
-                            commit(emoji)
-                        }) to null
-                    }
-                    else -> ToolbarQuickMenus.menu(title, openSettings)
-                }
-            }
-            val pressMenu = pluginMenu ?: builtinMenu
             return ToolbarAction(item, onLongClick = openSettings, pressMenu = pressMenu, active = if (item is ToolbarButtonItem.Plugin)
                 item.action == "open_panel" && toolPanelOpenFor(state.toolPanelVisible, state.toolPanelPluginId, item.pluginId)
                 else item is ToolbarButtonItem.Builtin && when (item.button) {

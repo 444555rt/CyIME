@@ -46,8 +46,6 @@ enum class LayoutFeature(
     HELD_DELETE_UNDO("按住删除连删后下滑撤回", ALL_SCHEMES, emptySet()),
     /** 长按删除候选以后键盘顶上 3 秒「撤销」（12-07 长按优化）。候选栏各布局共用。 */
     FORGET_UNDO("删除候选后撤销", ALL_SCHEMES, emptySet()),
-    /** 工具栏按钮长按出快捷选项：输入方式换布局、表情最近几个、其余进设置（12-07 长按优化）。工具栏各布局共用。 */
-    TOOLBAR_QUICK_MENU("工具栏按钮长按快捷选项", ALL_SCHEMES, emptySet()),
     /**
      * 记住上次停在的数字/符号页（群友 12-13）：数字键盘、符号面板是各布局共用的同一块，记的是页不是键，
      * 什么都不要求，所有布局都开（手写、笔画上进的数字页也记）。开关在 XimeInputMethodService.keyboardPageMemoryOn 读这里。
