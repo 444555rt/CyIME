@@ -221,7 +221,7 @@ class ClipboardPanelExpansionTest {
             CoroutineScope(backgroundScope.coroutineContext + clock)) {}
         assertFalse(panel.isInMotion)
         panel.beginDrag(700f)
-        panel.dragTo(400f)
+        panel.dragTo(450f) // 停在中途（拉满 500 就没有吸附动画可查）
         assertTrue(panel.isInMotion)
         assertEquals("fixed-card sizes stay at the old endpoint while dragging", 200, panel.contentHeight)
         // 停在松手处（12-13）时没有收拢动画；这里查的是「收拢途中不解冻」，走吸附那条路。
