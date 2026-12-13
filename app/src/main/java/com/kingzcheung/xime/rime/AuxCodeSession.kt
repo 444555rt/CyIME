@@ -129,6 +129,9 @@ internal class AuxCodeSession {
         return true
     }
 
+    /** 开着的那条还没补任何码。 */
+    fun openCodesEmpty(): Boolean = openOffset?.let { codesAt(it).isEmpty() } ?: false
+
     fun shapeCount(): Int = openOffset?.let { o -> codesAt(o).count(::isShape) } ?: 0
 
     fun shapeCountAtEnd(input: String): Int =

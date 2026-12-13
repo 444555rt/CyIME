@@ -313,14 +313,33 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         if (session.isEmpty && !open) return false
         var consumed = false
         val result = service.rimeEngine.editAuxCode { input ->
+            session.prune(input)
+            // 九键删拼音不经 onResult：上一下删掉拼音后，小键盘这条在这里挪到新的结尾。
+            if (reopenPad && !session.isOpen && input.isNotEmpty()) session.toggle(input)
+            reopenPad = false
+            // 小键盘开着、这个字的码已经删空（12-13 平板走查 N3）：不收小键盘，这一下照常删拼音。
+            // 以前删空后再按一下就收起小键盘，手指下一下落在主键盘的字母上（26 键是 o），连点删除一定会误打字母。
+            // 「删除只有一种」：先删辅助码，删完删拼音，小键盘一直留着，点「完成」/「辅」/上屏才收。
+            if (padOpen && session.openCodesEmpty() && input.isNotEmpty()) {
+                reopenPad = true
+                return@editAuxCode null
+            }
             consumed = session.backspace(input)
             if (consumed) session.spec(::allowed) else null
         }
-        if (consumed) {
-            refreshState()
-            publish(result)
-        }
+        if (consumed || shownStale()) refreshState()
+        if (consumed) publish(result)
         return consumed
+    }
+
+    /** 小键盘开着时删掉了一个拼音字母：等这一下的结果出来，在新的结尾重新开这一条（小键盘不收）。 */
+    private var reopenPad = false
+
+    /** 显示的「辅 …」、小键盘开没开和会话对不上（上屏、清空、换键盘时会话已经清了，候选栏还留着旧标签，N1）。 */
+    private fun shownStale(): Boolean {
+        val shown = service.candidateState.value
+        return label != session.label() || open != session.isOpen ||
+            shown.auxCodeLabel != label || shown.auxCodeOpen != open || (!session.isOpen && padOpen)
     }
 
     /**
@@ -355,7 +374,11 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
             if (!session.isEmpty || open || padOpen) reset()
             if (!usable) return ownKey
         }
-        if (!hasActiveOrQueuedComposition() && session.isEmpty) return ownKey
+        if (!hasActiveOrQueuedComposition() && session.isEmpty) {
+            if (shownStale()) refreshState()
+            return ownKey
+        }
+        val wasActive = !session.isEmpty
         var consumed = false
         var closeAfter = false
         val result = service.rimeEngine.editAuxCode { input ->
@@ -367,7 +390,9 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
             }
             session.spec(::allowed)
         }
-        if (consumed || closeAfter) refreshState()
+        if (wasActive && session.isEmpty && !consumed) service.rimeEngine.clearAuxCode()
+        // 上屏、清空后打的第一个键：会话在上面 prune 里清了，标签要跟着去掉（N1：旧「辅 丿ˋ」一直挂着，候选其实没筛）。
+        if (consumed || closeAfter || shownStale()) refreshState()
         if (consumed) publish(result)
         return consumed
     }
@@ -498,6 +523,8 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         val state = service.uiState.value
         if (!available() && (!session.isEmpty || open || padOpen)) reset()
         val schema = if (state.isAsciiMode) "" else state.currentSchemaId
+        // 换方案、换键盘、中英切换：上一个键盘的辅助码不带过来（N1：26 键的「辅 一」跟到 14 键、小鹤）。
+        if (directSchema != null && schema != directSchema) reset()
         if (!refresh && schema == directSchema) return
         val want = if (schema.isNotEmpty() && directEnabled(prefs()))
             DirectAuxLayout.resolve(state.inputProfile, directShapeSchema(state.inputProfile)) else null
@@ -544,15 +571,26 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
     fun onResult(result: RimeProcessResult) {
         if (result.inputText.length == 1) prepareDirect(refresh = true)
         flushPendingDirectTable(waitIfReady = result.inputText.length >= 2)
-        if (session.isEmpty) {
-            if (!warmed && directLayout == null && result.inputText.isNotEmpty()) warm()
+        if (reopenPad) {
+            reopenPad = false
+            session.prune(result.inputText)
+            if (result.inputText.isNotEmpty() && !session.isOpen) session.toggle(result.inputText)
+            refreshState()
             return
         }
-        if (session.prune(result.inputText)) refreshState()
+        if (session.isEmpty) {
+            if (!warmed && directLayout == null && result.inputText.isNotEmpty()) warm()
+            // 会话空了但候选栏还挂着旧标签（上屏、清空走的路不经这里时），这一次结果顺手去掉。只比几个字段。
+            if (label.isNotEmpty() || open || padOpen || service.candidateState.value.auxCodeLabel.isNotEmpty()) refreshState()
+            return
+        }
+        if (session.prune(result.inputText) || shownStale()) refreshState()
     }
 
     fun reset() {
-        if (session.isEmpty && label.isEmpty() && !open) return
+        if (session.isEmpty && label.isEmpty() && !open && !padOpen && !reopenPad &&
+            service.candidateState.value.auxCodeLabel.isEmpty()) return
+        reopenPad = false
         session.reset()
         service.rimeEngine.clearAuxCode()
         refreshState()

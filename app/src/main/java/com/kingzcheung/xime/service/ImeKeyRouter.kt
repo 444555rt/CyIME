@@ -3989,6 +3989,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 打开「退格不删建议条」后：上滑清空、清空编码只清输入内容，候选栏上的建议条留着（#929）。
         val strip = if (com.kingzcheung.xime.clipboard.clipboardBarKeepsOnDelete(service))
             clipboardStripOnly(service.candidateState.value) else CandidateState()
+        // 清空拼音时辅助码一起清：「辅」引导/小键盘收起，旧标签不留到下一个词（12-13 走查 N1、N5）。
+        auxCode.reset()
         service.predictionManager.invalidatePendingPredictions()
         service.calculatorEngine.clear()
         updateCalculatorCandidates()

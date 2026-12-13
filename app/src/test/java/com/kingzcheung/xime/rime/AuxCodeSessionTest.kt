@@ -51,6 +51,29 @@ class AuxCodeSessionTest {
         assertEquals(listOf(AuxCodeSession.Condition(3, "N")), open.conditions())
     }
 
+    @Test fun padStaysOpenAcrossDeletingPinyin() {
+        // 12-13 走查 N3：小键盘删空码后不收，删拼音后在新的结尾重开（控制器按 openCodesEmpty 决定，prune+toggle 挪位置）。
+        val s = AuxCodeSession()
+        assertTrue(s.toggle("shi"))
+        assertTrue(s.openCodesEmpty())
+        assertTrue(s.add('P'))
+        assertFalse(s.openCodesEmpty())
+        assertTrue(s.backspace("shi"))
+        assertTrue(s.isOpen)
+        assertTrue(s.openCodesEmpty())
+        assertEquals("辅 _", s.label())
+        // 控制器把这一下交给拼音：删成 sh，条件位置够不着，收起；再在新结尾开。
+        assertTrue(s.prune("sh"))
+        assertFalse(s.isOpen)
+        assertFalse(s.openCodesEmpty())
+        assertTrue(s.toggle("sh"))
+        assertEquals(2, s.openOffset)
+        // 上屏后（输入为空）全部清掉，标签为空。
+        assertTrue(s.prune(""))
+        assertTrue(s.isEmpty)
+        assertEquals("", s.label())
+    }
+
     @Test fun backspacePastTheConditionDropsIt() {
         val s = AuxCodeSession()
         s.toggle(upToZai); s.add('4'); s.close()
