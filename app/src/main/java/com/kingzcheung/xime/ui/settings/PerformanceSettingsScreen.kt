@@ -175,7 +175,8 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     val speech = remember { SettingsPreferences.isSttEnabled(context) }
     // 二次校正只有「两遍识别」的语音模型才有（SherpaSpeechEngine.hasRefinement）；所有语言都只用一个模型时
     // 这一项不起作用，就不显示（用户 11-01），存的值不变。读不出来时照常显示。
-    val hasSecondPass = speech && remember {
+    // remember 不放在 && 短路后面（1.16.11 手写闪退同类），先无条件算，再和 speech 相与。
+    val anyTwoPassModel = remember {
         runCatching {
             val models = com.kingzcheung.xime.speech.AsrModelManager(context)
             com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
@@ -184,6 +185,7 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
             }
         }.getOrDefault(true)
     }
+    val hasSecondPass = speech && anyTwoPassModel
     val current = PerformanceProfile.matching(settings)
     val costSource = rememberPerformanceCostSource()
     val facts by produceState<CostFacts?>(null, version) {
