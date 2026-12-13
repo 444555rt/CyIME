@@ -4563,6 +4563,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             1 -> "已忘记「$text」，词库里已有的字词仍可输入"
             3 -> "已忘记「$text」，以后再选会重新学习"
             4 -> "「$text」以后排到后面，再选它就回到原位"
+            com.kingzcheung.xime.rime.FORGET_SENTENCE_BLOCKED -> "这串编码不再首选这条整句「$text」，手选一次就回到原位"
             2 -> if (sentence) "「$text」为即时组句（无个人词频），可按数字或长按拆词分段重选"
                 else "「$text」没有学习记录，排序不变"
             else -> "「$text」没有学习记录，排序不变"

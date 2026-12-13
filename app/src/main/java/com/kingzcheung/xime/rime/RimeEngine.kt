@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.rime
 
 import com.kingzcheung.xime.settings.EnglishWordMemory
+import com.kingzcheung.xime.settings.SentenceBlockList
 import com.kingzcheung.xime.util.FileLogger
 import android.util.Log
 import java.io.File
@@ -1355,6 +1356,8 @@ class RimeEngine {
     private fun noteCommit(text: String) {
         if (text.isEmpty()) return
         rejectedCommit.committed(text, learned = !learningOff)
+        // 手选上屏了挪下去的整句：回到原位（12-12）。无痕模式不写盘。
+        if (!learningOff && userDataDir.isNotEmpty()) runCatching { SentenceBlockList.unblockCommitted(File(userDataDir), text) }
         if (typoTracking) synchronized(typoLock) {
             typoCommit = TypoKeys(text, typoInput, typoShown)
             typoInput = ""
@@ -2210,6 +2213,8 @@ class RimeEngine {
     /** 已在锁里核对过原文和版本：真正忘掉。 */
     private fun forgetValidated(index: Int, expectedText: String, global: Boolean,
         forgetTypedEnglish: Boolean, demoteDictionaryEnglish: Boolean): Int {
+        // 引擎现拼的整句（两个词以上）：忘不掉什么，忘完还在就记进 cyime_sentence_block.txt，同一串编码不再排它第一（12-12）。
+        val sentenceCode = composedSentenceCode(expectedText)
         candidateRevision.incrementAndGet()
         // 回车记过的英文词由 Lua 从文件给出。忘掉后如果词库也有，照原规则一次就把它排到后面。
         val typed = forgetTypedEnglish && EnglishWordMemory.forget(File(userDataDir), expectedText)
@@ -2222,7 +2227,21 @@ class RimeEngine {
             nativeRefreshComposition()
             return 4
         }
+        if ((result == 1 || result == 2) && sentenceCode != null &&
+            SentenceBlockList.block(File(userDataDir), sentenceCode, expectedText)) {
+            nativeRefreshComposition()
+            return FORGET_SENTENCE_BLOCKED
+        }
         return result
+    }
+
+    /** [text] 是引擎前几个候选里现拼的整句时，它盖住的那段编码（去掉分隔符）；不是整句或对不上时 null。须在锁内调用。 */
+    private fun composedSentenceCode(text: String): String? {
+        if (userDataDir.isEmpty() || nativeIsAsciiMode()) return null
+        val row = nativeInspectCandidates(SENTENCE_ROW_SEARCH).firstOrNull {
+            it.getOrNull(0) == text && splitSentenceWords(text, it.getOrNull(9).orEmpty()) != null
+        } ?: return null
+        return candidateRowCode(row)?.let(SentenceBlockList::normalizeCode)?.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -2257,7 +2276,8 @@ class RimeEngine {
             snapshotFile.delete()
             if (!nativeExportUserDictForUndo(snapshotFile.path)) return@runCatching null
             val dir = File(userDataDir)
-            val english = listOf(EnglishWordMemory.FILE_NAME, EnglishWordMemory.DEMOTED_FILE_NAME).associateWith { name ->
+            val english = listOf(EnglishWordMemory.FILE_NAME, EnglishWordMemory.DEMOTED_FILE_NAME,
+                SentenceBlockList.FILE_NAME).associateWith { name ->
                 File(dir, name).takeIf { it.isFile }?.readBytes()
             }
             val pin = nativeCandidatePinInfo(expectedText)?.takeIf { it.getOrNull(0) == 1 }?.getOrElse(1) { 0 }
@@ -2739,8 +2759,11 @@ private const val SENTENCE_WORD_SEARCH = 200
 /** 长按拆词时在引擎前几个候选里找候选栏首选那句（见 [RimeEngine.firstSentenceWords]）。 */
 private const val SENTENCE_ROW_SEARCH = 10
 
-/** 忘掉后能撤销的结果：1 已忘掉仍有候选、3 已忘掉未再看到、4 英文词后移（2 没有学习记录、0 失败什么都没改）。 */
-internal val UNDOABLE_FORGET_RESULTS = setOf(1, 3, 4)
+/** 忘掉后能撤销的结果：1 已忘掉仍有候选、3 已忘掉未再看到、4 英文词后移、5 整句不再首选（2 没有学习记录、0 失败什么都没改）。 */
+internal val UNDOABLE_FORGET_RESULTS = setOf(1, 3, 4, FORGET_SENTENCE_BLOCKED)
+
+/** 删的是现算整句：记进 cyime_sentence_block.txt，同一串编码不再排它第一（[SentenceBlockList]）。 */
+internal const val FORGET_SENTENCE_BLOCKED = 5
 
 /** 繁体输出时将九键学习/退格减学习的词条转回简体对齐底表词库（#698）；独立纯函数便于无 JNI 单元测试覆盖。 */
 internal inline fun resolveLearnedText(text: String, learnAsSimplified: Boolean, simplify: (String) -> String): String =

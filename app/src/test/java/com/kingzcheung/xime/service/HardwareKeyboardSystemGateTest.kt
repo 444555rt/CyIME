@@ -202,6 +202,9 @@ class HardwareKeyboardSystemGateTest {
         assertTrue(idiomMsg, "没有学习记录" in idiomMsg)
         val baseWordMsg = router.forgetMessage("测试", 2)
         assertTrue("Base dict word must provide clear feedback: $baseWordMsg", "没有学习记录" in baseWordMsg)
+        // 删掉的现算整句记下来后，提示说清这串编码不再首选它、怎么恢复（12-12）。
+        val blockedMsg = router.forgetMessage("测失策失策失策是", com.kingzcheung.xime.rime.FORGET_SENTENCE_BLOCKED, sentence = true)
+        assertTrue(blockedMsg, "这串编码不再首选这条整句" in blockedMsg && "手选一次" in blockedMsg)
     }
 
     @Test
