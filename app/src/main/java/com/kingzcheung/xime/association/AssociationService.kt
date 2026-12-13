@@ -73,8 +73,32 @@ object AssociationService {
     
     internal suspend fun getEnglishKeyboardWords(
         context: Context, prefix: String, topK: Int, completeWords: Boolean = true, englishOptions: Boolean = true,
+        previousWord: (suspend () -> String?)? = null,
     ): List<String> = withContext(Dispatchers.Default) {
-        if (prefix.isEmpty()) emptyList() else getEnglishAssociations(context, prefix, topK, completeWords, englishOptions)
+        if (prefix.isEmpty()) emptyList() else getEnglishAssociations(context, prefix, topK, completeWords, englishOptions, previousWord)
+    }
+
+    /** 「拼错时给正确的词」开没开（12-14 起默认开，见 KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT）。 */
+    internal fun typoCorrectionOn(context: Context): Boolean = englishOption(context,
+        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
+        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
+
+    /** 这块键盘上量到的键距；还没量到（没显示过键盘、测试里）用 QWERTY。 */
+    internal fun keyDistance(): TypoCorrection.KeyDistance = TypoCorrection.KeyDistance { a, b ->
+        com.kingzcheung.xime.keyboard.LiveLetterKeys.distance(a, b) ?: TypoCorrection.QWERTY.distance(a, b)
+    }
+
+    private val bigramsRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** 英文双词表（滑行也用这一份）还没读时在后台读一次；这一次纠正先按词频排，读完后的下一个字母起按上文排。 */
+    private fun englishContext(context: Context): TypoCorrection.Context? {
+        val loaded = com.kingzcheung.xime.glide.GlideLexicon.loadedBigrams()
+        if (loaded != null) return TypoCorrection.Context { previous, word -> loaded.cost(previous, word) }
+        if (bigramsRequested.compareAndSet(false, true)) Thread({
+            runCatching { com.kingzcheung.xime.glide.GlideLexicon.bigrams(context) }
+                .onFailure { Log.w(TAG, "English bigrams could not load", it) }
+        }, "cyime-en-bigrams").apply { isDaemon = true }.start()
+        return null
     }
 
     private suspend fun getEnglishAssociations(
@@ -83,13 +107,16 @@ object AssociationService {
         topK: Int,
         completeWords: Boolean = true,
         englishOptions: Boolean = true,
+        previousWord: (suspend () -> String?)? = null,
     ): List<String> {
         // Load the English dictionary on its first request, shared by concurrent keystrokes.
         if (topK <= 0) return emptyList()
         val capitalI = englishOptions && prefix == "i" && englishOption(context,
             com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY)
-        val spell = englishOptions && prefix.length >= 3 && prefix.all { it in 'a'..'z' || it in 'A'..'Z' } &&
-            englishOption(context, com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY)
+        val correcting = englishOptions && typoCorrectionOn(context)
+        // 打第一个字母时就在后台读双词表，等要纠正时多半已经读完，能按上文排。
+        if (correcting) englishContext(context)
+        val spell = correcting && prefix.length >= TypoCorrection.MIN_LENGTH && prefix.all { it in 'a'..'z' || it in 'A'..'Z' }
         if (!completeWords && !spell) return if (capitalI) listOf("I") else emptyList()
         // 打了撇号（what'、don'）：词表里没有撇号，补全从缩写表里找对得上的（what's、don't）。
         if (ApostropheCompletion.APOSTROPHE in prefix) {
@@ -110,15 +137,33 @@ object AssociationService {
                 emptyList()
             }
         }
-        // 「拼错时给正确的词」（默认关）：词表和导入词库都补全不出任何词时（打的也就不是词），
-        // 给只差一处的常用词：teh → the、helo → hello（[TypoCorrection]）。
+        // 「拼错时给正确的词」（12-14 起默认开）：打的本身不是词时，给只差一处的常用词和拆开的连写词：
+        // fime → fine、teh → the、thankyou → thank you、thr → the、ot → of（[TypoCorrection]），按这块键盘上的键距和前一个词排。
+        // 还能补全时改正词和补全词放在一起按同一个分数排（thr：the 在 three 前面），不是二选一。
         val hasPrefix = scored.isNotEmpty() || imported.isNotEmpty()
-        if (!completeWords && hasPrefix) return emptyList()
-        val bundled = if (hasPrefix || !spell) scored else trieEngine?.let { engine ->
-                TypoCorrection.corrections(prefix.lowercase(), ENGLISH_LETTERS, completes = false, limit = minOf(topK, TypoCorrection.LIMIT), rank = engine::rankOf)
-                    .map { WordLexicon.cased(it, prefix) }
-            }.orEmpty()
-        val words = if (imported.isEmpty()) bundled else
+        val bundled = if (!spell) scored else trieEngine?.let { engine ->
+                val typed = prefix.lowercase()
+                val lm = englishContext(context)
+                val limit = minOf(topK, TypoCorrection.LIMIT)
+                val keys = keyDistance()
+                // 先不读前一个词试一次：大多数按键没有改正词，就不必去读光标前的字。
+                val rough = TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = limit, context = lm, splits = true, keys = keys,
+                    rank = engine::rankOf)
+                if (rough.isEmpty()) return@let scored
+                val previous = if (lm == null) null else try { previousWord?.invoke() } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) { null }
+                val fixes = if (previous == null) rough else TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = limit,
+                    previous = previous, context = lm, splits = true, keys = keys, rank = engine::rankOf)
+                val before = TypoCorrection.contextKey(previous)
+                val cased = fixes.map { (word, cost) -> WordLexicon.cased(word, prefix) to cost }
+                if (!completeWords) return@let cased.map { it.first }
+                TypoCorrection.merge(scored, cased, topK) { word ->
+                    lm?.cost(before, word.lowercase())?.toDouble() ?: engine.rankOf(word.lowercase())?.let { TypoCorrection.rankCost(it.second) }
+                }
+            } ?: scored
+        if (!completeWords && hasPrefix && bundled === scored) return emptyList()
+        val words = if (imported.isEmpty() || !completeWords) bundled else
             (bundled.take(1) + imported + bundled.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions
         val completed = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
@@ -130,9 +175,9 @@ object AssociationService {
         else completed
     }
 
-    /** 英文补全的开关，默认关；读不到设置（测试里的空 Context）也当关。 */
-    private fun englishOption(context: Context, key: String): Boolean = runCatching {
-        com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context).getBoolean(key, false)
+    /** 英文补全的开关；读不到设置（测试里的空 Context）时当关。 */
+    private fun englishOption(context: Context, key: String, default: Boolean = false): Boolean = runCatching {
+        com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context).getBoolean(key, default)
     }.getOrDefault(false)
     
     private suspend fun getChineseAssociations(

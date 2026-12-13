@@ -952,8 +952,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val pending = next.pendingEnglishText
         val capitalI = pending == "i" && english && prefs.getBoolean(
             com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)
-        val spelling = next.englishCompletionOff && english && pending.length >= 3 && prefs.getBoolean(
-            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY, false)
+        val spelling = next.englishCompletionOff && english &&
+            pending.length >= com.kingzcheung.xime.association.TypoCorrection.MIN_LENGTH && prefs.getBoolean(
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
         if (service.isSecretEditor() || !next.englishReplaceSupported ||
             (next.englishCompletionOff && !capitalI && !spelling && !EnglishPhrases.isEnabled(service))) {
             englishCompletionPending = null
@@ -968,7 +970,17 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val standalone = capitalI && withContext(Dispatchers.Main) {
                 englishOptionsAllowed() && service.editorConnection()?.hasStandaloneEnglishI() == true
             }
-            val words = service.predictionManager.getDirectWordSuggestions(pending, english && (!capitalI || standalone))
+            // 拼错纠正按前一个词排（I'm fime → fine）：只在真要找纠正时才读光标前的字，平常打字不多读一次。
+            val previousWord: suspend () -> String? = {
+                withContext(Dispatchers.Main) {
+                    if (service.uiState.value.inputTarget.isInternal) null
+                    else runCatching {
+                        service.currentInputConnection?.getTextBeforeCursor(pending.length + EnglishPreviousWord.SPAN, 0)?.toString()
+                    }.getOrNull()
+                }?.let { EnglishPreviousWord.before(it, pending) }
+            }
+            val words = service.predictionManager.getDirectWordSuggestions(pending, english && (!capitalI || standalone),
+                previousWord = previousWord)
             withContext(Dispatchers.Main) {
                 val current = service.candidateState.value
                 if (englishCompletionSequence.get() == sequence && current.pendingEnglishText == pending && service.uiState.value.inputSessionId == session && service.uiState.value.let {
@@ -986,7 +998,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private var englishNextWordList: List<String>? = null
 
     /**
-     * #101 英文下一词（默认关）：英文打完 [word] 后光标前是「词 + 空格」时，候选栏给出常跟在后面的词。
+     * #101 英文下一词（12-14 起默认开）：英文打完 [word] 后光标前是「词 + 空格」时，候选栏给出常跟在后面的词。
      * 只管英文（直接上屏的英文、中文键盘切的英文），别的拉丁语言没有双词表；密码、网址邮箱框、面板里的输入框不出。
      * 查表在后台；查完光标前已不是「词 + 空格」、已经在打别的或候选栏有别的东西时不出。
      */
@@ -3222,7 +3234,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val prefix = state.pendingEnglishText
         val spellingSuggestions = !autoSpace && !nextWordPick && picked != null && prefix.isNotEmpty() &&
             !picked.startsWith(prefix, ignoreCase = true) && SettingsPreferences.getPrefsPublic(service).getBoolean(
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY, false)
+                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
         val caret = if (!autoSpace && !nextWordPick && picked != null &&
             selectedEnglishCompletion.accepts(prefix, picked, spellingSuggestions) && canSuggestEnglishNextWord(afterPick = true))
             SelectedEnglishCompletion.caret(service.currentInputConnection) else null

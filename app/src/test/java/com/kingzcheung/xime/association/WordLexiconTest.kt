@@ -106,4 +106,20 @@ class WordLexiconTest {
         assertFalse(malay.complete("karen", 20).contains("karena"))
         assertFalse(malay.complete("katnis", 20).contains("katniss"))
     }
+
+    // 12-14：法德西意俄越马来和英文同一套纠错（键距 + 词频），补全不出、打的也不是词时才给。
+    @Test fun `misspelled words in other languages are corrected the same way as English`() {
+        val qwerty = TypoCorrection.QWERTY
+        assertEquals("gracias", lexicon.correct("gravias", 2, qwerty).first())       // c→v 相邻
+        assertEquals("canción", lexicon.correct("cancoin", 2, qwerty).first())       // 打反，给带重音的
+        assertEquals("Hola", lexicon.correct("Holq", 2, qwerty).first())             // 跟着大写
+        assertEquals("muchas gracias", lexicon.correct("muchasgracias", 2, qwerty).first())
+        assertEquals("bonjour", words("fr").correct("bonjoir", 2, qwerty).first())
+        assertEquals("bitte", words("de").correct("bitre", 2, qwerty).first())
+        // 是词、还能补全的不纠正。
+        assertTrue(lexicon.correct("gracias", 2, qwerty).isEmpty())
+        // 还能补全时补全照旧在前，改正词按分数插进去（不是二选一）。
+        assertEquals("gracias", lexicon.completeAndCorrect("grac", 5, qwerty).first())
+        assertTrue("gracias" in lexicon.completeAndCorrect("gravias", 5, qwerty))
+    }
 }

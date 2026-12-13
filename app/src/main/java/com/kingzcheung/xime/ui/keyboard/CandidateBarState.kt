@@ -53,6 +53,14 @@ sealed interface CandidateBarState {
             if (display.smsVerificationCode != null) return true
             return display.candidates.take(display.extractedCount + 1)
                 .any { com.kingzcheung.xime.clipboard.VerificationCodeExtractor.isCode(it.trim()) }
+
+         * 候选栏右边出不出 ▾：所有语言、所有打法同一条规矩——打字候选不止一个或后面还有一页，联想（含英文等直接上屏的补全）
+         * 不止一个。不许在别处按语言另开关（12-14 英文就是被单独关掉的），LanguageFeatureMatrixTest 按每种语言跑这条。
+         */
+        fun showsExpand(state: CandidateBarState): Boolean = when (state) {
+            is ChineseCandidates -> state.hasMore || state.candidates.size > 1
+            is AssociationOnly -> state.hasMore
+            else -> false
         }
 
         /** 只留刚到的短信验证码，别的复制内容都不出；没有验证码就是空栏。 */
@@ -75,7 +83,6 @@ sealed interface CandidateBarState {
             highlightIndex: Int = 0,
             hardwareHighlightIndex: Int? = null,
             associationHighlightIndex: Int? = null,
-            expandAssociations: Boolean = true,
             deletionRecovery: Boolean = false,
         ): CandidateBarState {
             val hasCandidates = candidates.isNotEmpty()
@@ -100,7 +107,8 @@ sealed interface CandidateBarState {
                 !isComposing && !hasInput && hasAssociations && !hasCandidates ->
                     AssociationOnly(
                         candidates = associationCandidates,
-                        hasMore = !deletionRecovery && expandAssociations && associationCandidates.size > 1,
+                        // 不分中文、英文、别的语言：候选不止一个就有 ▾（12-14 他：英文展不开；以前英文补全单独关掉了 ▾）。
+                        hasMore = !deletionRecovery && associationCandidates.size > 1,
                         deletionRecovery = deletionRecovery,
                         highlightIndex = hardwareHighlightIndex ?: associationHighlightIndex ?: -1,
                     )

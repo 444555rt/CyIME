@@ -265,7 +265,11 @@ class PredictionManager(
     suspend fun getEnglishAssociations(text: String, limit: Int = MAX_ASSOCIATION_COUNT): List<String> =
         getDirectWordSuggestions(text, true, limit)
 
-    suspend fun getDirectWordSuggestions(text: String, englishOptions: Boolean, limit: Int = MAX_ASSOCIATION_COUNT): List<String> {
+    /**
+     * [previousWord]：拼错纠正时才调用，读光标前紧挨着的那个词（按上文排纠正，见 association/TypoCorrection.kt）。
+     */
+    suspend fun getDirectWordSuggestions(text: String, englishOptions: Boolean, limit: Int = MAX_ASSOCIATION_COUNT,
+        previousWord: (suspend () -> String?)? = null): List<String> {
         return try {
             val language = completionLanguage()
             val letters = com.kingzcheung.xime.settings.LetterLanguage.of(language)
@@ -276,15 +280,18 @@ class PredictionManager(
             // 「英文出短语」是单独的开关，照它自己的。
             val words = when {
                 language == com.kingzcheung.xime.settings.InputLanguage.ENGLISH ->
-                    AssociationService.getEnglishKeyboardWords(context, text, limit, complete, englishOptions)
+                    AssociationService.getEnglishKeyboardWords(context, text, limit, complete, englishOptions, previousWord)
                 !complete -> emptyList()
                 letters == null -> AssociationService.getEnglishKeyboardWords(context, text, limit, englishOptions = false)
                 letters == com.kingzcheung.xime.settings.LetterLanguage.MALAY && '\'' !in text ->
                     com.kingzcheung.xime.association.MalayCompletion.complete(text, limit,
-                        { com.kingzcheung.xime.association.WordCompletion.complete(context, letters, it, limit) },
+                        { com.kingzcheung.xime.association.WordCompletion.complete(context, letters, it, limit,
+                            correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context)) },
                         { prefix, count -> AssociationService.getEnglishKeyboardWords(context, prefix, count, englishOptions = false) })
+                // 法德西意俄越等：补全不出、打的也不是词时，按同一套纠错原则给改对的词（「拼错时给正确的词」，见 TypoCorrection）。
                 else -> com.kingzcheung.xime.association.ApostropheCompletion.complete(text, letters.language) {
-                    com.kingzcheung.xime.association.WordCompletion.complete(context, letters, it, limit)
+                    com.kingzcheung.xime.association.WordCompletion.complete(context, letters, it, limit,
+                        correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context))
                 }
             }
             // 英文出短语（11-29 起默认开）：编码正好是这串字母的「我的短语」排在补全词前面，见 EnglishPhrases。

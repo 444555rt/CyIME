@@ -468,7 +468,7 @@ fun CandidateBar(
             displayCandidates = s.candidates
             displayComments = s.comments
 
-            hasAnyMore = s.hasMore || s.candidates.size > 1
+            hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
             displayAssociation = s.associationCandidates.take(PredictionManager.MAX_ASSOCIATION_COUNT)
         }
@@ -476,7 +476,7 @@ fun CandidateBar(
             displayCandidates = emptyList()
             // 展开时和打字候选一样：栏里能放几个放几个，展开页从放不下的那个接着排（用户 11-03：只显示一个「除」）。
             displayAssociation = s.candidates.take(maxOf(PredictionManager.MAX_ASSOCIATION_COUNT, s.highlightIndex + 1))
-            hasAnyMore = s.hasMore
+            hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
             displayComments = s.comments
         }

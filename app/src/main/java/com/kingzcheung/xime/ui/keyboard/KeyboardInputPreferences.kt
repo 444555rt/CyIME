@@ -259,8 +259,8 @@ data class KeyboardInputPreferences(
     val englishAutoSpace: Boolean = false,
     /** 英文键盘打 , . ? ! : ; 后自动补一个空格（别人请求，默认关）；见 service/EnglishAutoSpace.kt。 */
     val englishPunctuationSpace: Boolean = false,
-    /** 英文直接输入打的不是词时给只差一处的常用词（teh → the），默认关；见 association/TypoCorrection.kt。 */
-    val englishTypoCorrection: Boolean = false,
+    /** 英文直接输入打的不是词时给只差一处的常用词（teh → the、fime → fine）和拆开的连写词（thankyou → thank you），默认开；见 association/TypoCorrection.kt。 */
+    val englishTypoCorrection: Boolean = ENGLISH_TYPO_CORRECTION_DEFAULT,
     /** 英文直接输入单独打的 i 给 I：候选第一个是 I，按空格时改成 I，默认关。 */
     val englishCapitalI: Boolean = false,
     /** 打 @ 时候选栏给常用邮箱后缀（qq.com、gmail.com），默认开（用户 11-03 要求）；见 service/EmailSuffixes.kt。 */
@@ -501,8 +501,13 @@ data class KeyboardInputPreferences(
         const val ENGLISH_AUTO_SPACE_KEY = "english_auto_space"
         /** 英文标点后自动加空格开关；输入法打标点时读它，改了下一个标点就生效。新键，读不到就是关。 */
         const val ENGLISH_PUNCTUATION_SPACE_KEY = "english_punctuation_space"
-        /** 英文拼错时给正确的词；补全时读它，改了下一个字母就生效。新键，读不到就是关。 */
+        /** 英文拼错时给正确的词；补全时读它，改了下一个字母就生效。读不到就是开（12-14 起，见 [ENGLISH_TYPO_CORRECTION_DEFAULT]）。 */
         const val ENGLISH_TYPO_CORRECTION_KEY = "english_typo_correction"
+        /**
+         * 「拼错时给正确的词」默认开（12-14）：改正词只放进候选栏原词后面、点了才换，空格和上屏都不变，
+         * 和 Gboard 一样打 fime 就看得到 fine。所有读这个开关的地方都用这个默认值。
+         */
+        const val ENGLISH_TYPO_CORRECTION_DEFAULT = true
         /** 英文单独的 i 改成 I；补全和按空格时读它。新键，读不到就是关。 */
         const val ENGLISH_CAPITAL_I_KEY = "english_capital_i"
         /**
@@ -723,7 +728,7 @@ data class KeyboardInputPreferences(
                 datetimeCandidates = prefs.getBoolean(DATETIME_CANDIDATES_KEY, false),
                 englishAutoSpace = prefs.getBoolean(ENGLISH_AUTO_SPACE_KEY, false),
                 englishPunctuationSpace = prefs.getBoolean(ENGLISH_PUNCTUATION_SPACE_KEY, false),
-                englishTypoCorrection = prefs.getBoolean(ENGLISH_TYPO_CORRECTION_KEY, false),
+                englishTypoCorrection = prefs.getBoolean(ENGLISH_TYPO_CORRECTION_KEY, ENGLISH_TYPO_CORRECTION_DEFAULT),
                 englishCapitalI = prefs.getBoolean(ENGLISH_CAPITAL_I_KEY, false),
                 emailSuffixes = prefs.getBoolean(EMAIL_SUFFIXES_KEY, true),
                 addressFieldsEnglish = prefs.getBoolean(ADDRESS_FIELDS_ENGLISH_KEY, true),

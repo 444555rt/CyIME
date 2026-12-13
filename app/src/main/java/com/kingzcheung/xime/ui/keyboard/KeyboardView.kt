@@ -1979,8 +1979,6 @@ fun KeyboardView(
                             else cs.highlightedCandidateIndex,
                         hardwareHighlightIndex = hardwareCandidateHighlight,
                         associationHighlightIndex = cs.focusedT9AssociationIndex,
-                        // 英文补全不出 ▾，同 1.15.101（11-21 恢复）。
-                        expandAssociations = cs.pendingEnglishText.isEmpty(),
                         deletionRecovery = cs.isDeletionRecovery,
                     )
                 }
