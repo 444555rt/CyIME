@@ -89,7 +89,9 @@ class P0SafetyAuditTest {
             "com/kingzcheung/xime/settings/SchemaManager.kt" to listOf("dir.deleteRecursively()", "staged.deleteRecursively()", "pkgDir.deleteRecursively()"),
             "com/kingzcheung/xime/settings/SchemaManifestManager.kt" to listOf("oldManifests.deleteRecursively()"),
             "com/kingzcheung/xime/settings/StorageHousekeeping.kt" to listOf("file.deleteRecursively()"),
-            "com/kingzcheung/xime/settings/StorageStats.kt" to listOf("dir.deleteRecursively()", "legacyAsrModelsDir(context).deleteRecursively()", "f.deleteRecursively()", "exportTarget.deleteRecursively()"),
+            "com/kingzcheung/xime/settings/StorageStats.kt" to listOf("dir.deleteRecursively()", "legacyAsrModelsDir(context).deleteRecursively()", "f.deleteRecursively()",
+                // 「导出快照与临时数据」只删 DEV_EXPORT_ENTRIES 写明的几样（P0 0002，取代 exportTarget 那一版）
+                "target.deleteRecursively()"),
             "com/kingzcheung/xime/settings/XimeIndexSource.kt" to listOf("schemeDir.deleteRecursively()"),
             "com/kingzcheung/xime/speech/AsrModelManager.kt" to listOf("ModelStorage.getModelDir(context, it).deleteRecursively()"),
             "com/kingzcheung/xime/speech/OptimizedEncoder.kt" to listOf("cacheDir(context, modelId).deleteRecursively()"),

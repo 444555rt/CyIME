@@ -152,6 +152,8 @@ class SettingsEffectGateTest {
             "stroke_phrase" to "笔画方案查词组用的词典，不直接打字",
             "cyime_aux_flypy" to "辅助码形码表，不直接打字",
             "cyime_aux_zrm" to "同上",
+            "cyime_aux_shouyou" to "同上（首右辅助码）",
+            "cyime_aux_shouyou_plus" to "同上（首右 Plus）",
             "cyime_english" to "英文",
             "cyime_k14_english" to "英文",
             "cyime_t9_english" to "英文",

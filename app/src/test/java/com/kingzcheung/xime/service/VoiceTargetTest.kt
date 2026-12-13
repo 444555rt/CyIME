@@ -42,6 +42,8 @@ class VoiceTargetTest {
     /** 当前焦点所在的键盘内部输入框；null 表示焦点在应用的输入框。 */
     private var focused: String? = null
     private var barConnected = true
+    /** 隔空输入连着电脑（服务里没连时 remoteTyping 给 null）。 */
+    private var remoteConnected = true
     private val sent = mutableListOf<String>()
     private var hostComposingMarks = 0
     private var currentState = InputUIState(currentSchemaId = "rime_ice")
@@ -72,7 +74,7 @@ class VoiceTargetTest {
             mainHandler = mockMainHandler,
             // 和输入法服务里一样：写进键盘自己的框时不标应用的组合区，不发到电脑。
             onComposingWritten = { if (!target.internal) hostComposingMarks++ },
-            remoteTyping = { if (target.internal) null else { text: String -> sent += text } },
+            remoteTyping = { if (target.internal || !remoteConnected) null else { text: String -> sent += text } },
             onSessionStart = { target.begin() },
         )
         handler.initialize()
@@ -139,6 +141,8 @@ class VoiceTargetTest {
     }
 
     @Test fun `工具栏听写中点了翻译栏：说过的留在应用输入框，之后的字进翻译栏`() {
+        // 没连电脑：说的字直接上屏到应用输入框（连着电脑时预览、发到电脑，见上一条）。
+        remoteConnected = false
         focused = null
         start(toolbar = true)
         onPartial("今天")

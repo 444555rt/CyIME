@@ -224,7 +224,8 @@ class ClipboardPanelExpansionTest {
         panel.dragTo(400f)
         assertTrue(panel.isInMotion)
         assertEquals("fixed-card sizes stay at the old endpoint while dragging", 200, panel.contentHeight)
-        panel.finishDrag()
+        // 停在松手处（12-13）时没有收拢动画；这里查的是「收拢途中不解冻」，走吸附那条路。
+        panel.finishDrag(free = false)
         assertTrue("release must not unfreeze the texture before settling", panel.isInMotion)
         assertEquals(500, panel.contentHeight)
         runCurrent(); clock.sendFrame(0L); runCurrent()
