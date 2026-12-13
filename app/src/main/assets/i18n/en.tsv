@@ -5309,6 +5309,21 @@ CyIME 隐私策略	CyIME Privacy Policy
 已识别为「跨端备份（JSON）」，请选择要合并的项	Recognized as "Cross-device backup (JSON)"; choose items to merge
 所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复	Selected file is a "Custom key backup" (.cyime-keys.json); use "Custom key backup → Import keys" below
 所选文件是「跨端备份（JSON）」，请使用下方「跨端备份（JSON） → 导入 JSON」恢复	Selected file is a "Cross-device backup (JSON)"; use "Cross-device backup (JSON) → Import JSON" below
+候选窗口	Candidate window
+候选窗口位置	Candidate window position
+跟随光标	Follow cursor
+固定底部	Fixed bottom
+自由浮窗	Free floating
+固定顶部	Fixed top
+显示在当前输入位置附近；光标信息缺失时回到候选窗记忆位置，也可直接拖动调节	Show near the active typing cursor; falls back to the remembered floating position when cursor info is unavailable, and can be dragged directly
+始终显示在屏幕底部，不受工具栏位置影响	Always show at the bottom of the screen, independent of toolbar position
+自由拖动候选窗口并独立记忆位置，不受工具栏位置影响	Drag the candidate window freely and remember its position independently of the toolbar
+始终显示在屏幕顶部，不受工具栏位置影响	Always show at the top of the screen, independent of toolbar position
+固定在屏幕底部时，候选栏与屏幕等宽	Span the full screen width when fixed to the bottom
+组词候选、联想词和英文补全统一在同一候选窗显示；关闭后联想词在工具栏显示	Show composing candidates, associations, and English completions in the same candidate window; when off, associations appear in the toolbar
+已开启显示屏幕键盘，不显示独立候选窗与悬浮工具栏	Show on-screen keyboard is on; standalone candidate window and floating toolbar are hidden
+组词时按 Shift + Delete 或 Shift + Backspace 可删除或降权高亮候选（3 秒内可撤销）；触屏长按或鼠标右键点击候选可打开固定、拆词与忘记菜单。	Press Shift + Delete or Shift + Backspace while composing to delete or demote the highlighted candidate (undoable for 3s); touch long-press or right-click a candidate to open the pin, split, and forget menu.
+
 首右辅助码 2.0	Shouyou 2.0 shape codes
 首右 Plus 辅助码	Shouyou Plus shape codes
 “你”是 rp，“好”是 nv	你 uses rp and 好 uses nv

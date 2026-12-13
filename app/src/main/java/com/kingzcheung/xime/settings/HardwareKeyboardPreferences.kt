@@ -13,8 +13,8 @@ data class HardwareKeyboardOptions(
     val pageCommaPeriod: Boolean = true,
     /** 吸附到底边时使用三星式贴底通栏（整宽、九个带编号的候选）；关闭时保持原来的底部长条。 */
     val bottomBar: Boolean = false,
-    /** 联想词也显示在跟随光标的候选浮窗里（和打字候选同一个位置）；关闭时联想在工具条上。默认关。 */
-    val associationInWindow: Boolean = false,
+    /** 组词候选、联想词、英文补全默认统一在同一候选窗显示；关闭后联想词改在悬浮工具条上显示。默认开。 */
+    val associationInWindow: Boolean = true,
     /** 游戏直通：游戏类应用里不显示工具条，实体按键直接交给游戏。默认关。 */
     val gamePassthrough: Boolean = false,
     /** 工具快捷键（Ctrl+. / Ctrl+回车 / Alt+V / Alt+H）。关掉后这些组合键交给应用。默认开。 */
@@ -69,7 +69,30 @@ data class HardwareKeyboardOptions(
      * 开启后保持完整虚拟键盘常驻，按物理键盘按键也不自动收起。默认关。
      */
     val showScreenKeyboard: Boolean = false,
+    /**
+     * 独立候选窗口位置模式（与工具栏位置彻底解耦）：
+     * 默认跟随 [followCursor]（true → 跟随光标，false → 自由浮窗），也可显式固定底部或固定顶部。
+     */
+    val candidateMode: HardwareCandidateMode = if (followCursor) HardwareCandidateMode.FOLLOW_CURSOR else HardwareCandidateMode.FREE_FLOAT,
 )
+
+/**
+ * 物理键盘独立候选窗口位置模式（与悬浮工具栏位置彻底解耦）：
+ * - [FOLLOW_CURSOR]：显示在当前输入光标附近，光标信息缺失或跨屏越界时回退到候选窗记忆位置；
+ * - [FIXED_BOTTOM]：始终显示在屏幕底部；
+ * - [FREE_FLOAT]：用户自由拖动候选窗口并独立记忆位置；
+ * - [FIXED_TOP]：始终显示在屏幕顶部。
+ */
+enum class HardwareCandidateMode(val key: String, val label: String) {
+    FOLLOW_CURSOR("follow_cursor", "跟随光标"),
+    FIXED_BOTTOM("bottom", "固定底部"),
+    FREE_FLOAT("free", "自由浮窗"),
+    FIXED_TOP("top", "固定顶部");
+
+    companion object {
+        fun fromKey(key: String?): HardwareCandidateMode? = entries.firstOrNull { it.key == key }
+    }
+}
 
 /** 实体键盘浮窗可以固定的四条边；[key] 是存在设置里的值。 */
 enum class HardwareToolbarEdge(val key: String, val label: String) {
@@ -100,17 +123,20 @@ object HardwareKeyboardPreferences {
     const val PREFIX = "hardware_keyboard_"
     fun read(context: Context): HardwareKeyboardOptions {
         val p = SettingsPreferences.getPrefsPublic(context)
+        val followCursor = p.getBoolean(PREFIX + "follow_cursor", true)
+        val storedMode = HardwareCandidateMode.fromKey(p.getString(PREFIX + CANDIDATE_MODE, null))
+        val candidateMode = storedMode ?: if (followCursor) HardwareCandidateMode.FOLLOW_CURSOR else HardwareCandidateMode.FREE_FLOAT
         return HardwareKeyboardOptions(
             ctrlSpace = p.getBoolean(PREFIX + "ctrl_space", true),
             shiftTap = p.getBoolean(PREFIX + "shift_tap", true),
-            followCursor = p.getBoolean(PREFIX + "follow_cursor", true),
+            followCursor = candidateMode == HardwareCandidateMode.FOLLOW_CURSOR,
             avoidEditor = p.getBoolean(PREFIX + "avoid_editor", true),
             dockAtEdge = p.getBoolean(PREFIX + "dock_edge", true),
             pageMinusEquals = p.getBoolean(PREFIX + "page_minus_equals", true),
             pageBrackets = p.getBoolean(PREFIX + "page_brackets", true),
             pageCommaPeriod = p.getBoolean(PREFIX + "page_comma_period", true),
             bottomBar = p.getBoolean(PREFIX + "bottom_bar", false),
-            associationInWindow = p.getBoolean(PREFIX + "association_in_window", false),
+            associationInWindow = p.getBoolean(PREFIX + "association_in_window", true),
             gamePassthrough = p.getBoolean(PREFIX + "game_passthrough", false),
             toolShortcuts = p.getBoolean(PREFIX + "tool_shortcuts", true),
             lockPosition = p.getBoolean(PREFIX + "lock_position", false),
@@ -130,6 +156,7 @@ object HardwareKeyboardPreferences {
             gamepad = p.getBoolean(PREFIX + "gamepad", true),
             showToolbar = p.getBoolean(PREFIX + "show_toolbar", true),
             showScreenKeyboard = p.getBoolean(PREFIX + "show_screen_keyboard", false),
+            candidateMode = candidateMode,
         )
     }
     private const val PASSTHROUGH_APPS = "passthrough_apps"
@@ -166,6 +193,8 @@ object HardwareKeyboardPreferences {
      * 或进程重启再回来就回到底部正中（#849）。没存过返回 null。
      */
     private const val TOOLBAR_POSITION = "hardware_toolbar_position"
+    private const val CANDIDATE_POSITION = "hardware_candidate_position"
+    private const val CANDIDATE_MODE = "candidate_mode"
     fun toolbarPosition(context: Context): Pair<Float, Float>? {
         val raw = SettingsPreferences.getPrefsPublic(context).getString(TOOLBAR_POSITION, null) ?: return null
         val x = raw.substringBefore(',').toFloatOrNull() ?: return null
@@ -178,6 +207,31 @@ object HardwareKeyboardPreferences {
         val value = "${x.coerceIn(0f, 1f)},${y.coerceIn(0f, 1f)}"
         val prefs = SettingsPreferences.getPrefsPublic(context)
         if (prefs.getString(TOOLBAR_POSITION, null) != value) prefs.edit().putString(TOOLBAR_POSITION, value).apply()
+    }
+    /** 独立候选浮窗记忆位置（0～1 比例，与工具栏位置完全解耦）；未拖动保存过时返回 null。 */
+    fun candidatePosition(context: Context): Pair<Float, Float>? {
+        val raw = SettingsPreferences.getPrefsPublic(context).getString(CANDIDATE_POSITION, null) ?: return null
+        val x = raw.substringBefore(',').toFloatOrNull() ?: return null
+        val y = raw.substringAfter(',', "").toFloatOrNull() ?: return null
+        if (!x.isFinite() || !y.isFinite()) return null
+        return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
+    }
+    fun setCandidatePosition(context: Context, x: Float, y: Float) {
+        if (!x.isFinite() || !y.isFinite()) return
+        val value = "${x.coerceIn(0f, 1f)},${y.coerceIn(0f, 1f)}"
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        if (prefs.getString(CANDIDATE_POSITION, null) != value) prefs.edit().putString(CANDIDATE_POSITION, value).apply()
+    }
+    fun setCandidateMode(context: Context, mode: HardwareCandidateMode) {
+        val editor = SettingsPreferences.getPrefsPublic(context).edit()
+        if (mode == HardwareCandidateMode.FOLLOW_CURSOR) {
+            editor.remove(PREFIX + CANDIDATE_MODE)
+            editor.remove(PREFIX + "follow_cursor")
+        } else {
+            editor.putString(PREFIX + CANDIDATE_MODE, mode.key)
+            editor.putBoolean(PREFIX + "follow_cursor", false)
+        }
+        editor.apply()
     }
     private const val FIXED_EDGE = "fixed_edge"
     private const val ARROW_KEYS = "arrow_keys"
@@ -241,6 +295,11 @@ object HardwareKeyboardPreferences {
             "toolbar_punctuation", "toolbar_settings", "toolbar_symbols_collapsed", "toolbar_expanded",
             "mouse_side_buttons", "gamepad",
             "show_toolbar", "show_screen_keyboard"))
-        SettingsPreferences.getPrefsPublic(context).edit().putBoolean(PREFIX + key, enabled).apply()
+        val editor = SettingsPreferences.getPrefsPublic(context).edit().putBoolean(PREFIX + key, enabled)
+        if (key == "follow_cursor") {
+            if (enabled) editor.remove(PREFIX + CANDIDATE_MODE)
+            else editor.putString(PREFIX + CANDIDATE_MODE, HardwareCandidateMode.FREE_FLOAT.key)
+        }
+        editor.apply()
     }
 }

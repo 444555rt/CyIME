@@ -724,9 +724,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
         if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
             val state = service.candidateState.value
-            val composing = state.isComposing || state.inputText.isNotEmpty() || state.preeditText.isNotEmpty() ||
-                service.t9PartialSegments.isNotEmpty()
-            if (!composing) return false
+            val hasDismissible = state.isComposing || state.inputText.isNotEmpty() || state.preeditText.isNotEmpty() ||
+                service.t9PartialSegments.isNotEmpty() || state.associationCandidates.isNotEmpty() ||
+                state.pendingEnglishText.isNotEmpty() || service.predictionManager.hasPendingPrediction
+            if (!hasDismissible) return false
         }
         val key = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> "hardware_candidate_left"
@@ -4201,40 +4202,123 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     internal fun deleteCandidateGlobal(globalIndex: Int) = forgetCandidate(globalIndex, global = true)
 
+    /**
+     * 物理键盘 `Shift + Delete` / `Shift + Backspace`：
+     * - 组词态：复用 [forgetCandidate] 机制删除或降权当前高亮候选，保留编码并立即刷新；
+     * - 英文补全/可管理联想态：忘记或降权个人学过的英文词条并刷新补全；
+     * - 空闲或无高亮正文联想态：返回 false 交给宿主应用处理编辑器自身的删除/剪切快捷键。
+     */
+    internal fun deleteHighlightedHardwareCandidate(): Boolean {
+        val ui = service.uiState.value
+        val state = service.candidateState.value
+        val english = ui.isAsciiMode || ui.inputProfile.typesLettersDirectly
+        if (!english && hardwareComposing()) {
+            postRimeJob {
+                val composition = service.rimeEngine.readQueuedComposition()
+                if (composition != null &&
+                    service.candidateState.value.engineRevision != composition.engineRevision) {
+                    val transformed = service.candidateTransform.transform(
+                        composition.input, composition.preedit,
+                        composition.candidates.toList(), composition.isAsciiMode, firstPage = !composition.hasPrevPage,
+                    )
+                    withEditor {
+                        if (service.rimeEngine.isCandidateRevisionCurrent(composition.engineRevision)) {
+                            service.sessionController.applyComposition(
+                                transformed?.let { composition.copy(candidates = it.candidates.toTypedArray()) } ?: composition,
+                                transformed?.actions ?: emptyList(),
+                            )
+                        }
+                    }
+                }
+                val (snapshot, displayIndex) = withEditor {
+                    val current = service.candidateState.value
+                    val highlight = hardwareCandidateHighlight(
+                        current, english = false,
+                        predictionPending = service.predictionManager.hasPendingPrediction,
+                    ).coerceAtLeast(0)
+                    current to (hardwareWindowStart(current) + highlight)
+                }
+                if (!snapshot.isComposing && snapshot.inputText.isEmpty()) return@postRimeJob
+                val target = snapshot.forgetTarget(displayIndex, global = false)
+                if (target == null) {
+                    showForgetResult(snapshot.candidates.getOrNull(displayIndex).orEmpty(), -1)
+                    return@postRimeJob
+                }
+                forgetCandidateOnEngine(snapshot, target, global = false)
+            }
+            return true
+        }
+        if (state.pendingEnglishText.isNotEmpty() && !state.isShowingRecentClipboard) {
+            val selected = hardwareCandidateSelection(state, english, service.predictionManager.hasPendingPrediction)
+            val presentation = hardwareCandidatePresentation(state, english, service.predictionManager.hasPendingPrediction)
+            val targetWord = presentation.words.getOrNull(selected ?: 0)?.takeIf { it.isNotEmpty() } ?: return false
+            forgetHardwareEnglishCompletion(targetWord, state.pendingEnglishText)
+            return true
+        }
+        val selectedAssoc = hardwareCandidateSelection(state, english, service.predictionManager.hasPendingPrediction)
+        if (selectedAssoc != null && state.associationCandidates.isNotEmpty() && !state.isShowingRecentClipboard) {
+            val word = state.associationCandidates.getOrNull(selectedAssoc).orEmpty()
+            showForgetResult(word, -1)
+            return true
+        }
+        return false
+    }
+
+    internal fun forgetHardwareEnglishCompletion(word: String, prefix: String) {
+        val sessionId = service.uiState.value.inputSessionId
+        postRimeJob {
+            val result = service.rimeEngine.forgetEnglishCompletion(word, demoteDictionary = true)
+            withEditor {
+                if (service.uiState.value.inputSessionId != sessionId) return@withEditor
+                val current = service.candidateState.value
+                if (result in 3..4 && current.pendingEnglishText == prefix) {
+                    service.candidateState.value = current.copy(
+                        associationCandidates = current.associationCandidates.filterNot { it == word },
+                    )
+                }
+                showForgetResult(word, result)
+            }
+        }
+    }
+
     private fun forgetCandidate(index: Int, global: Boolean) {
         val snapshot = service.candidateState.value
         val target = snapshot.forgetTarget(index, global)
         if (target == null) {
-            showForgetResult("", -1)
+            showForgetResult(snapshot.candidates.getOrNull(index).orEmpty(), -1)
             return
         }
         postRimeJob {
-            if (!snapshot.hasSameSelectionSource(service.candidateState.value)) {
-                showForgetResult(target.text, 0)
-                return@postRimeJob
-            }
-            val ui = service.uiState.value
-            // 动手前留底，删掉后 3 秒内能撤销（12-07）；底没留成照样删，只是不出「撤销」。
-            val outcome = if (com.kingzcheung.xime.settings.LayoutFeatures.supports(
-                    com.kingzcheung.xime.settings.LayoutFeature.FORGET_UNDO, ui.inputProfile))
-                service.rimeEngine.forgetCandidateUndoable(
-                    target.index, snapshot.engineRevision, target.text, global,
-                    forgetTypedEnglish = ui.typesEnglishCapitals(), demoteDictionaryEnglish = ui.composesEnglishInChinese(),
-                    snapshotFile = forgetUndo.snapshotFile,
-                )
-            else com.kingzcheung.xime.rime.RimeEngine.ForgetOutcome(service.rimeEngine.forgetCandidateAtRevision(
+            forgetCandidateOnEngine(snapshot, target, global)
+        }
+    }
+
+    private suspend fun forgetCandidateOnEngine(snapshot: CandidateState, target: CandidateForgetTarget, global: Boolean) {
+        if (!snapshot.hasSameSelectionSource(service.candidateState.value)) {
+            showForgetResult(target.text, 0)
+            return
+        }
+        val ui = service.uiState.value
+        // 动手前留底，删掉后 3 秒内能撤销（12-07）；底没留成照样删，只是不出「撤销」。
+        val outcome = if (com.kingzcheung.xime.settings.LayoutFeatures.supports(
+                com.kingzcheung.xime.settings.LayoutFeature.FORGET_UNDO, ui.inputProfile))
+            service.rimeEngine.forgetCandidateUndoable(
                 target.index, snapshot.engineRevision, target.text, global,
                 forgetTypedEnglish = ui.typesEnglishCapitals(), demoteDictionaryEnglish = ui.composesEnglishInChinese(),
-            ), null)
-            val result = outcome.result
-            FileLogger.i(XimeInputMethodService.TAG,
-                "ForgetCandidate: len=${target.text.length} global=$global index=${target.index} result=$result undo=${outcome.undo != null}")
-            // 原生删除失败也可能已经换了候选版本。九键须连同左栏、插件和滑行备选一起重读。
-            withEditor {
-                refreshAfterForget(ui.currentSchemaId)
-                val undo = outcome.undo
-                if (undo != null) forgetUndo.offer(undo, forgetMessage(target.text, result)) else showForgetResult(target.text, result)
-            }
+                snapshotFile = forgetUndo.snapshotFile,
+            )
+        else com.kingzcheung.xime.rime.RimeEngine.ForgetOutcome(service.rimeEngine.forgetCandidateAtRevision(
+            target.index, snapshot.engineRevision, target.text, global,
+            forgetTypedEnglish = ui.typesEnglishCapitals(), demoteDictionaryEnglish = ui.composesEnglishInChinese(),
+        ), null)
+        val result = outcome.result
+        FileLogger.i(XimeInputMethodService.TAG,
+            "ForgetCandidate: len=${target.text.length} global=$global index=${target.index} result=$result undo=${outcome.undo != null}")
+        // 原生删除失败也可能已经换了候选版本。九键须连同左栏、插件和滑行备选一起重读。
+        withEditor {
+            refreshAfterForget(ui.currentSchemaId)
+            val undo = outcome.undo
+            if (undo != null) forgetUndo.offer(undo, forgetMessage(target.text, result)) else showForgetResult(target.text, result)
         }
     }
 
@@ -4444,21 +4528,26 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    private fun showForgetResult(text: String, result: Int) {
+    internal fun showForgetResult(text: String, result: Int) {
         val message = forgetMessage(text, result)
+        forgetUndo.notice(message)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(service, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun forgetMessage(text: String, result: Int): String {
+    internal fun forgetMessage(text: String, result: Int): String {
         return when (result) {
-            -1 -> "这条候选不支持忘记"
-            0 -> "未能忘记，请重新长按候选"
+            -1 -> if (text.isEmpty()) "这条候选不支持忘记" else "「$text」来自上下文或注入候选，不支持单条删除"
+            0 -> "未能忘记，请重试"
             1 -> "已忘记「$text」，词库里已有的字词仍可输入"
             3 -> "已忘记「$text」，以后再选会重新学习"
             4 -> "「$text」以后排到后面，再选它就回到原位"
-            else -> "「$text」没有学习记录，排序不变"
+            else -> if (text.codePointCount(0, text.length) >= 4) {
+                "「$text」为即时组句（无个人词频），可按数字或长按拆词分段重选"
+            } else {
+                "「$text」为基础词库词（无个人词频），选其他词后会自动让位"
+            }
         }
     }
 

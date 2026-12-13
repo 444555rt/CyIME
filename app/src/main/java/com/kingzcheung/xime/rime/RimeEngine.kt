@@ -2197,6 +2197,16 @@ class RimeEngine {
         forgetValidated(index, expectedText, global, forgetTypedEnglish, demoteDictionaryEnglish)
     }
 
+    /** 忘掉或降权直接英文输入补全的个人记录（3=已忘掉个人记录，4=词库词后移，2=无个人记录）。 */
+    @androidx.annotation.WorkerThread
+    internal fun forgetEnglishCompletion(expectedText: String, demoteDictionary: Boolean = true): Int = locked {
+        if (expectedText.isEmpty() || userDataDir.isEmpty()) return@locked 0
+        val dir = File(userDataDir)
+        if (EnglishWordMemory.forget(dir, expectedText)) return@locked 3
+        if (demoteDictionary && EnglishWordMemory.demote(dir, expectedText)) return@locked 4
+        2
+    }
+
     /** 已在锁里核对过原文和版本：真正忘掉。 */
     private fun forgetValidated(index: Int, expectedText: String, global: Boolean,
         forgetTypedEnglish: Boolean, demoteDictionaryEnglish: Boolean): Int {

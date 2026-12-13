@@ -3112,7 +3112,13 @@ fun KeyboardView(
         // 它在正式包里会超过 256 个寄存器，R8 会写错指令（见 proguard-rules.pro）。
         state.voiceNotice?.let { notice -> KeyboardVoiceNoticeLayer(notice, keyTextColor, keyboardBgColor, keyboardContext) }
         state.forgetUndoMessage?.let { message ->
-            KeyboardForgetUndoLayer(message, keyTextColor, keyboardBgColor, callbacks.onUndoForget, callbacks.onDismissForgetUndo)
+            KeyboardForgetUndoLayer(
+                message,
+                keyTextColor,
+                keyboardBgColor,
+                callbacks.onUndoForget.takeIf { com.kingzcheung.xime.service.CandidateForgetUndo.canUndo.value },
+                callbacks.onDismissForgetUndo,
+            )
         }
 
         // 点了还在部署的方案：这块键盘就是那个方案在加载，和「正在加载词库」同一个样子，好了自动换上。
@@ -3796,8 +3802,8 @@ internal fun KeyboardConfirmCard(title: String, message: String, confirmLabel: S
     }
 }
 
-/** 长按删除待确认项：词文本 + 用户确认后执行的删除动作（候选栏/展开页共用）。 */
-private data class DeletePendingWord(
+/** 长按删除待确认项：词文本 + 用户确认后执行的删除动作（候选栏/展开页/物理键盘候选窗共用）。 */
+internal data class DeletePendingWord(
     val word: String,
     /** 弹窗说明；为空时用词库学习的说明。 */
     val message: String? = null,
@@ -3813,13 +3819,13 @@ private data class DeletePendingWord(
 )
 
 /** 候选里的表情能换的肤色（[com.kingzcheung.xime.data.EmojiSkinTone.variants]），和点了某个肤色后怎么上屏。 */
-private class EmojiTones(val variants: List<String>, val pick: (String) -> Unit)
+internal class EmojiTones(val variants: List<String>, val pick: (String) -> Unit)
 
 /**
  * 候选里的表情（「候选里显示表情」）长按换肤色（12-07 他：「调整颜色的那种 emoji 可以支持长按」）：候选栏上表情最多一个
  * （引擎 emoji_limit.h），肤色不一个个摆出来，长按这一个表情在卡片里选。不是能换肤色的表情、不在组词时不出。
  */
-private fun emojiTones(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState, word: String,
+internal fun emojiTones(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState, word: String,
     profile: com.kingzcheung.xime.settings.InputProfile, pick: (String) -> Unit): EmojiTones? {
     if (callbacks.onEmojiCandidateTone == null || !cs.isComposing) return null
     // 所有布局都有（LayoutFeatures 里不对布局提要求），走同一个登记，布局矩阵测试才管得到它。
@@ -3829,13 +3835,13 @@ private fun emojiTones(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.se
 }
 
 /** 长按首选整句：拆出的词，以及点了第几个词后去重选。 */
-private class SentenceParts(val words: List<String>, val reselect: (Int) -> Unit)
+internal class SentenceParts(val words: List<String>, val reselect: (Int) -> Unit)
 
 /**
  * 首选是引擎组出来的整句（两个词以上）时拆成词；其它候选、拿不到（引擎正忙）都不拆。
- * 26 键全拼和双拼用首选上的拖选改局部（PR #363），不再出拆词；其它方案还没有拖选，照旧出拆词。
+ * 26 键全拼和双拼用首选上的拖选改局部（PR #363），不再出拆词；其它方案或物理键盘候选窗没有拖选时出拆词。
  */
-private fun sentenceParts(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState,
+internal fun sentenceParts(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState,
     word: String, first: Boolean, profile: com.kingzcheung.xime.settings.InputProfile, dragEdit: Boolean): SentenceParts? {
     val reselect = callbacks.onReselectSentenceWord ?: return null
     // 开着拖选时只在长句上拖选；短句或开关关着没有拖选，回到卡片里拆词重选，两种入口仍不同时出现。
@@ -3906,11 +3912,11 @@ private const val MAX_PIN_PLACE = 27
  * 长按卡片的固定按钮：现在是否已固定（[pinnedPlace] 固定在第几位，0 排第一），按下后切换；
  * [placeHere] ≥ 2 时还能「固定在第 N 位」（[applyHere]）。
  */
-private class PinChoice(val pinned: Boolean, val pinnedPlace: Int = 0, val placeHere: Int = 0,
+internal class PinChoice(val pinned: Boolean, val pinnedPlace: Int = 0, val placeHere: Int = 0,
     val applyHere: (() -> Unit)? = null, val apply: () -> Unit)
 
 /** 引擎候选长按时查一次固定状态；拿不到（没在组词、引擎正忙）就不显示固定按钮。 */
-private fun pinChoice(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState, word: String): PinChoice? {
+internal fun pinChoice(callbacks: KeyboardCallbacks, cs: com.kingzcheung.xime.service.CandidateState, word: String): PinChoice? {
     val onPin = callbacks.onCandidatePin ?: return null
     if (!cs.isComposing) return null
     val places = callbacks.candidatePinPlaces(word)

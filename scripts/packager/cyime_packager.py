@@ -624,6 +624,7 @@ def public_violations(names: list[str], texts: dict[str, bytes]) -> list[str]:
 
 P0_SAFETY_TEST_CLASSES = (
     "com.kingzcheung.xime.safety.P0SafetyAuditTest",
+    "com.kingzcheung.xime.service.HardwareKeyboardSystemGateTest",
     "com.kingzcheung.xime.ui.render.ExtremeGeometryFuzzTest",
     "com.kingzcheung.xime.ui.render.OneHandedSideRailRenderTest",
     "com.kingzcheung.xime.platform.PlatformApiGuardTest",
