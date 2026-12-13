@@ -32,6 +32,9 @@ class PluginUpdateReloadTest {
     }
 
     @After fun cleanup() = runBlocking {
+        // PluginManager 是单例，只在第一个测试初始化，开关记在那次的 Application 里；别的测试关掉的开关要拨回来，
+        // 不然下一个测试启动不了插件（#1036 的测试关了开关，排在覆盖安装测试前面）。
+        PluginManager.setPluginEnabled(id, true)
         PluginManager.unloadPlugin(id)
         PluginManager.installerManager.uninstallPlugin(id)
         Unit
