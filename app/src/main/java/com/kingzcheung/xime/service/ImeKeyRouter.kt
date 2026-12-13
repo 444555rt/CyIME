@@ -970,14 +970,17 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val standalone = capitalI && withContext(Dispatchers.Main) {
                 englishOptionsAllowed() && service.editorConnection()?.hasStandaloneEnglishI() == true
             }
-            // 拼错纠正按前一个词排（I'm fime → fine）：只在真要找纠正时才读光标前的字，平常打字不多读一次。
+            // 补全和拼错纠正按前一个词排（I'm fime → fine、of th → the）。一个词只读一次光标前的字：
+            // 打第一个字母时读，接着打同一个词时用缓存（前一个词不会变），不每个键都多读一次。
             val previousWord: suspend () -> String? = {
-                withContext(Dispatchers.Main) {
+                val cached = previousWordCache
+                if (cached != null && cached.session == session && pending.length > 1 && pending.startsWith(cached.pending)) cached.word
+                else withContext(Dispatchers.Main) {
                     if (service.uiState.value.inputTarget.isInternal) null
                     else runCatching {
                         service.currentInputConnection?.getTextBeforeCursor(pending.length + EnglishPreviousWord.SPAN, 0)?.toString()
                     }.getOrNull()
-                }?.let { EnglishPreviousWord.before(it, pending) }
+                }?.let { EnglishPreviousWord.before(it, pending) }.also { previousWordCache = PreviousWordCache(session, pending, it) }
             }
             val words = service.predictionManager.getDirectWordSuggestions(pending, english && (!capitalI || standalone),
                 previousWord = previousWord)
@@ -993,6 +996,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             }
         }
     }
+
+    private class PreviousWordCache(val session: Any?, val pending: String, val word: String?)
+    /** 正在打的词前面那个词（见 requestEnglishCompletions）；打新词的第一个字母时重读。 */
+    @Volatile private var previousWordCache: PreviousWordCache? = null
 
     /** 正在候选栏里的英文下一词（#101）；选词时据此认出是它，选了或换了内容就作废。只在主线程读写。 */
     private var englishNextWordList: List<String>? = null
@@ -3252,6 +3259,15 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             suffix = if (autoSpace) " " else "")
         if (!accepted) return false
         if (!state.isDeletionRecovery) associationWordAt(state, index)?.let(com.kingzcheung.xime.stats.TypingStats::onAssociationPicked)
+        // 直接上屏的语言记住从候选里选的词（不是打的原样字母，也不学拆开的两个词），下次排前面（DirectWordLearning）。
+        // 无痕模式、密码框不学。
+        if (!state.isDeletionRecovery && !emailSuffix && picked != null && !picked.equals(prefix, ignoreCase = true) &&
+            ' ' !in picked && picked.any { it.isLetter() } && !com.kingzcheung.xime.settings.IncognitoState.active && !service.isSecretEditor()) {
+            service.uiState.value.let { ui ->
+                if (ui.isAsciiMode) com.kingzcheung.xime.association.AssociationService.ENGLISH_LEARNING
+                else ui.inputProfile.language.takeIf { it.typesLettersDirectly }?.id
+            }?.let { language -> com.kingzcheung.xime.association.DirectWordLearning.record(service, language, picked) }
+        }
         if (autoSpace) associationWordAt(state, index)?.let(englishAutoSpace::arm)
         if (caret != null && picked != null) selectedEnglishCompletion.arm(prefix, picked,
             service.uiState.value.inputSessionId, caret, EnglishPhrases.isEnabled(service), spellingSuggestions)

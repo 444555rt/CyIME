@@ -9,6 +9,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object AssociationService {
+    /** 补全按前一个词重排时，先按词频取多少个来排（Brown 语料：20 个 70.8%、30 个 71.2%、50 个 71.7%，每键 4–10 µs）。 */
+    private const val CONTEXT_POOL = 30
+    /** 英文直接输入学到的词存在哪一份（[DirectWordLearning]）。 */
+    internal const val ENGLISH_LEARNING = "en"
     private const val TAG = "AssociationService"
     private const val CONTRACTIONS_FILE = "english_contractions.txt"
     private const val ENGLISH_LETTERS = "abcdefghijklmnopqrstuvwxyz"
@@ -114,8 +118,6 @@ object AssociationService {
         val capitalI = englishOptions && prefix == "i" && englishOption(context,
             com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY)
         val correcting = englishOptions && typoCorrectionOn(context)
-        // 打第一个字母时就在后台读双词表，等要纠正时多半已经读完，能按上文排。
-        if (correcting) englishContext(context)
         val spell = correcting && prefix.length >= TypoCorrection.MIN_LENGTH && prefix.all { it in 'a'..'z' || it in 'A'..'Z' }
         if (!completeWords && !spell) return if (capitalI) listOf("I") else emptyList()
         // 打了撇号（what'、don'）：词表里没有撇号，补全从缩写表里找对得上的（what's、don't）。
@@ -124,8 +126,31 @@ object AssociationService {
             val table = contractions ?: return emptyList()
             return EnglishContractionCompletion.withApostrophe(prefix, table.forms(), topK)
         }
-        val scored = if (initialize(context)) trieEngine?.predict(prefix, topK).orEmpty().map { it.text }
-            else emptyList()
+        // 补全按前一个词排（12-14，所有语言同一条：有上文模型用上文）：词表按词频取前 [CONTEXT_POOL] 个补全，
+        // 再按双词表 -ln P(词|前一个词) 重排。Brown 语料留出一半（双词表不是用它做的）：想打的词在前 3 个 62.5% → 71.1%，
+        // 要打的字母 51.6% → 44.9%。没有前一个词（句首、标点后）、双词表还没读完时照旧按词频。
+        // 前一个词每个词只读一次（ImeKeyRouter 按正在打的词缓存）。
+        val lm = if (englishOptions) englishContext(context) else null
+        val previous = if (lm == null) null else try { previousWord?.invoke() } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) { null }
+        val before = TypoCorrection.contextKey(previous)
+        // 选过的词排前面（[DirectWordLearning]，同中文引擎记住常选的词）：学过的、以打的字母开头的词也放进来一起排。
+        val learned = if (englishOptions) DirectWordLearning.counts(context, ENGLISH_LEARNING) else null
+        val learnedHere = learned?.startingWith(prefix).orEmpty()
+        val scored = if (!initialize(context)) emptyList() else {
+            val rerank = (lm != null && before != null) || learnedHere.isNotEmpty()
+            val byFrequency = trieEngine?.predict(prefix, if (!rerank) topK else maxOf(topK, CONTEXT_POOL)).orEmpty().map { it.text }
+            if (!rerank) byFrequency else {
+                val engine = trieEngine
+                val pool = (byFrequency + learnedHere.map { WordLexicon.cased(it, prefix) }).distinctBy { it.lowercase() }
+                fun base(word: String): Double? = if (lm != null && before != null) lm.cost(before, TypoCorrection.contextKey(word) ?: word.lowercase()).toDouble()
+                    else engine?.rankOf(word.lowercase())?.let { TypoCorrection.rankCost(it.second) }
+                val ordered = pool.withIndex().sortedWith(compareBy({ (base(it.value) ?: Double.MAX_VALUE / 2) -
+                    WordPickCounts.bonus(learned?.count(it.value) ?: 0) }, { it.index })).map { it.value }
+                ordered.take(topK)
+            }
+        }
         val imported = withContext(Dispatchers.IO) {
             try {
                 com.kingzcheung.xime.settings.CellDictionaryManager.store(context).englishCompletions(prefix, topK)
@@ -143,23 +168,14 @@ object AssociationService {
         val hasPrefix = scored.isNotEmpty() || imported.isNotEmpty()
         val bundled = if (!spell) scored else trieEngine?.let { engine ->
                 val typed = prefix.lowercase()
-                val lm = englishContext(context)
-                val limit = minOf(topK, TypoCorrection.LIMIT)
-                val keys = keyDistance()
-                // 先不读前一个词试一次：大多数按键没有改正词，就不必去读光标前的字。
-                val rough = TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = limit, context = lm, splits = true, keys = keys,
-                    rank = engine::rankOf)
-                if (rough.isEmpty()) return@let scored
-                val previous = if (lm == null) null else try { previousWord?.invoke() } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) { null }
-                val fixes = if (previous == null) rough else TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = limit,
-                    previous = previous, context = lm, splits = true, keys = keys, rank = engine::rankOf)
-                val before = TypoCorrection.contextKey(previous)
+                val fixes = TypoCorrection.scored(typed, ENGLISH_LETTERS, limit = minOf(topK, TypoCorrection.LIMIT),
+                    previous = previous, context = lm, splits = true, keys = keyDistance(), rank = engine::rankOf)
+                if (fixes.isEmpty()) return@let scored
                 val cased = fixes.map { (word, cost) -> WordLexicon.cased(word, prefix) to cost }
                 if (!completeWords) return@let cased.map { it.first }
                 TypoCorrection.merge(scored, cased, topK) { word ->
-                    lm?.cost(before, word.lowercase())?.toDouble() ?: engine.rankOf(word.lowercase())?.let { TypoCorrection.rankCost(it.second) }
+                    lm?.cost(before, TypoCorrection.contextKey(word) ?: word.lowercase())?.toDouble()
+                        ?: engine.rankOf(word.lowercase())?.let { TypoCorrection.rankCost(it.second) }
                 }
             } ?: scored
         if (!completeWords && hasPrefix && bundled === scored) return emptyList()

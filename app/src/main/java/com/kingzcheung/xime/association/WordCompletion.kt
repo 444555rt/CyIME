@@ -61,6 +61,25 @@ internal class WordLexicon(private val words: List<String>) {
             singleLetterWords = singleLetterWords, rank = ::rankOf).map { (word, cost) -> cased(word, typed) to cost }
     }
 
+    /** 这个词本身的代价（nat，按词频排名估）；不在词表里为 null。 */
+    fun wordCost(word: String): Double? = rankOf(fold(word))?.let { TypoCorrection.rankCost(it.second) }
+
+    /**
+     * 选过的词排前面（[DirectWordLearning]，同英文）：先按词频多取一些补全，连同学过的、去重音后以打的字母开头的词，
+     * 按「词频代价 − 学到的加成」重排。没学过任何相关的词时同 [complete]。
+     */
+    fun completeLearned(typed: String, limit: Int, learned: WordPickCounts?, correct: TypoCorrection.KeyDistance?): List<String> {
+        val folded = fold(typed)
+        val extra = learned?.let { counts ->
+            if (typed.isEmpty() || counts.isEmpty()) emptyList()
+            else counts.startingWith("").filter { it.length > typed.length && fold(it).startsWith(folded) }.map { cased(it, typed) }
+        }.orEmpty()
+        val pool = if (extra.isEmpty()) limit else maxOf(limit, LEARNED_POOL)
+        val base = if (correct != null) completeAndCorrect(typed, pool, correct) else complete(typed, pool)
+        if (learned == null || (extra.isEmpty() && base.none { learned.count(it) > 0 })) return base.take(limit)
+        return WordPickCounts.rerank((base + extra).distinctBy { it.lowercase() }, learned, ::wordCost).take(limit)
+    }
+
     /** 只要改正词（测试、只纠错不补全时用）。 */
     fun correct(typed: String, limit: Int, distance: TypoCorrection.KeyDistance): List<String> =
         corrections(typed, limit, distance).map { it.first }
@@ -106,6 +125,7 @@ internal class WordLexicon(private val words: List<String>) {
 
     companion object {
         private const val SINGLE_LETTER_SCAN = 1000
+        private const val LEARNED_POOL = 30
         private fun foldChar(char: Char): String = when (char) {
             'á', 'à', 'â', 'ä', 'ã', 'å' -> "a"; 'é', 'è', 'ê', 'ë' -> "e"; 'í', 'ì', 'î', 'ï' -> "i"
             'ó', 'ò', 'ô', 'ö', 'õ' -> "o"; 'ú', 'ù', 'û', 'ü' -> "u"; 'ñ' -> "n"; 'ç' -> "c"; 'ÿ' -> "y"
@@ -207,7 +227,8 @@ internal object WordCompletion {
             }?.also { lexicons[language] = signature to it }
         } ?: return emptyList()
         return withContext(Dispatchers.Default) {
-            if (correct) loaded.completeAndCorrect(typed, limit, AssociationService.keyDistance()) else loaded.complete(typed, limit)
+            loaded.completeLearned(typed, limit, DirectWordLearning.counts(context, language.language.id),
+                if (correct) AssociationService.keyDistance() else null)
         }
     }
 }

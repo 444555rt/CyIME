@@ -294,17 +294,26 @@ class PredictionManager(
                         correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context))
                 }
             }
+            // 候选里的表情（同中文，同一个开关，默认开）：打的词有表情时排第三，见 DirectWordEmoji。
+            val withEmoji = if (!englishOptions || !complete || !candidateEmojiOn()) words
+                else com.kingzcheung.xime.association.DirectWordEmoji.insert(words, text,
+                    withContext(Dispatchers.IO) { com.kingzcheung.xime.association.DirectWordEmoji.table(context, language.id) }, limit)
             // 英文出短语（11-29 起默认开）：编码正好是这串字母的「我的短语」排在补全词前面，见 EnglishPhrases。
-            if (!EnglishPhrases.isEnabled(context)) words
+            if (!EnglishPhrases.isEnabled(context)) withEmoji
             else EnglishPhrases.merge(withContext(Dispatchers.IO) {
                 EnglishPhrases.matching(text, EnglishPhrases.phrases(context))
-            }, words, limit)
+            }, withEmoji, limit)
         } catch (e: Exception) {
             Log.e(TAG, "English association failed", e)
             emptyList()
         }
     }
     
+    private fun candidateEmojiOn(): Boolean = runCatching {
+        SettingsPreferences.getPrefsPublic(context).getBoolean(
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANDIDATE_EMOJI_KEY, true)
+    }.getOrDefault(false)
+
     suspend fun getChineseAssociations(text: String, limit: Int = MAX_ASSOCIATION_COUNT): List<String> {
         return try {
             if (!AssociationManager.isInitialized()) {

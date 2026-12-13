@@ -23,16 +23,17 @@ enum class LanguageFeature(val title: String, val needs: Set<LanguageNeed>) {
     CONTEXT_RANK("按前一个词排候选", setOf(LanguageNeed.CONTEXT_TABLE)),
     /** 上屏以后给下一个词（中文上屏联想；英文下一词）。 */
     NEXT_WORD("上屏后给下一个词", setOf(LanguageNeed.CONTEXT_TABLE)),
-    /** 记住常选的词，下次排前面。 */
-    LEARN_PICKS("记住常选的词", emptySet()),
-    /** 候选里带表情（最多一个、最早第三）。 */
-    CANDIDATE_EMOJI("候选里的表情", emptySet()),
+    /** 记住常选的词，下次排前面（直接上屏：association/DirectWordLearning.kt）。 */
+    LEARN_PICKS("记住常选的词", setOf(LanguageNeed.WORD_LIST)),
+    /** 候选里带表情（最多一个、最早第三；直接上屏：association/DirectWordEmoji.kt）。 */
+    CANDIDATE_EMOJI("候选里的表情", setOf(LanguageNeed.EMOJI_TABLE)),
 }
 
 /** 功能对语言数据的要求。[text] 是缺这项时给人看的原因。 */
 enum class LanguageNeed(val text: String, val met: (LanguageTraits) -> Boolean) {
     WORD_LIST("这种语言没有词表（只打出字母，没有可以改成的词）", { it.route == CandidateRoute.ENGINE || it.wordList }),
     CONTEXT_TABLE("这种语言没有前后词表（不知道哪个词常跟在哪个词后面）", { it.route == CandidateRoute.ENGINE || it.contextTable }),
+    EMOJI_TABLE("这种语言没有词→表情表（Unicode CLDR 没有这种语言的表情读名）", { it.route == CandidateRoute.ENGINE || it.emojiTable }),
 }
 
 /** 候选从哪来。 */
@@ -51,17 +52,22 @@ data class LanguageTraits(
     val wordList: Boolean,
     /** 有前后词表（现在只有英文：english_bigrams.txt，滑行和下一词共用）。 */
     val contextTable: Boolean,
+    /** 有词→表情表（assets/emoji/emoji_candidates_<语言>.tsv）。 */
+    val emojiTable: Boolean = false,
 ) {
     val label: String get() = "${language.displayName}·${route.title}"
 
     companion object {
+        /** 带了词→表情表的语言（tools/emoji/build_emoji_candidates.py 的 LANGUAGES；LanguageFeatureMatrixTest 对着 assets 查）。 */
+        val EMOJI_TABLES = setOf("en", "es", "de", "fr", "it", "ru", "vi", "ms", "ko")
+
         /** 英文随包带补全词表和前后词表；别的直接上屏语言看 [LetterLanguage.wordsModel]。 */
         fun of(language: InputLanguage, route: CandidateRoute): LanguageTraits = when (route) {
-            CandidateRoute.ENGINE -> LanguageTraits(language, route, wordList = true, contextTable = true)
+            CandidateRoute.ENGINE -> LanguageTraits(language, route, wordList = true, contextTable = true, emojiTable = true)
             CandidateRoute.DIRECT -> {
                 val english = language == InputLanguage.ENGLISH
                 LanguageTraits(language, route, wordList = english || LetterLanguage.of(language)?.wordsModel != null,
-                    contextTable = english)
+                    contextTable = english, emojiTable = language.id in EMOJI_TABLES)
             }
         }
 
@@ -99,22 +105,14 @@ object LanguageFeatures {
             "引擎方案里没配按键纠错（日语 azooKey、英文单词方案都没有）") { t ->
             t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE
         },
-        LanguageException(LanguageFeature.CONTEXT_RANK, "英文直接输入", LayoutExceptionKind.NOT_YET,
-            "前一个词只用在纠错上；补全词还只按词频排，要把前后词表接到补全排序（要量延迟）") { t ->
-            t.route == CandidateRoute.DIRECT && t.contextTable
-        },
         LanguageException(LanguageFeature.CONTEXT_RANK, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
             "上屏前文只接了中文的长句模型") { t -> t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE },
         LanguageException(LanguageFeature.NEXT_WORD, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
             "上屏联想只查中文词表") { t -> t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE },
-        LanguageException(LanguageFeature.LEARN_PICKS, "所有直接上屏的语言（英文、西德法意俄越马来、韩语）", LayoutExceptionKind.NOT_YET,
-            "补全词不记用户选过哪个，排序只看词表词频") { t -> t.route == CandidateRoute.DIRECT },
         LanguageException(LanguageFeature.CANDIDATE_EMOJI, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
             "表情候选只接在中文方案（拼音、双拼、注音、自定义编码）后面，日语和英文单词方案没接") { t ->
             t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE
         },
-        LanguageException(LanguageFeature.CANDIDATE_EMOJI, "所有直接上屏的语言", LayoutExceptionKind.NOT_YET,
-            "表情候选接在引擎方案后面，直接上屏不经过引擎；要给英文等配词→表情表") { t -> t.route == CandidateRoute.DIRECT },
     )
 
     fun decide(feature: LanguageFeature, traits: LanguageTraits): LayoutDecision {

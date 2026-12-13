@@ -105,4 +105,47 @@ class LanguageFeatureMatrixTest {
                 if (WordLexicon.fold(typed) in prefixes) null else typed to word
             }.take(200).toList()
     }
+
+    /** 表上说有表情的语言，assets 里真有它的词→表情表，打表里的词表情排第三；表和 [LanguageTraits.EMOJI_TABLES] 一致。 */
+    @Test fun emojiTableExistsForEveryLanguageThatClaimsIt() {
+        val dir = file("src/main/assets/emoji/emoji_candidates_en.tsv").parentFile
+        val onDisk = dir.listFiles().orEmpty().mapNotNull { Regex("emoji_candidates_(\\w+)\\.tsv").matchEntire(it.name)?.groupValues?.get(1) }.toSet()
+        assertEquals("assets 里的表情表和 LanguageTraits.EMOJI_TABLES 对不上", LanguageTraits.EMOJI_TABLES, onDisk)
+        for (row in rows.filter { it.route == CandidateRoute.DIRECT && LanguageFeatures.decide(LanguageFeature.CANDIDATE_EMOJI, it).supported }) {
+            val table = File(dir, "emoji_candidates_${row.language.id}.tsv").readLines()
+                .map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
+            assertTrue("${row.label}：表情表太小（${table.size}）", table.size >= 100)
+            val (word, emoji) = table.entries.first()
+            val shown = com.kingzcheung.xime.association.DirectWordEmoji.insert(listOf(word + "s", "x"), word, table, 10)
+            assertEquals("${row.label}：表情要排第三（打的原词、第一个补全词、表情）", emoji, shown[1])
+        }
+    }
+
+    /** 表上说会记住常选词的直接上屏语言：选过的词排到前面。 */
+    @Test fun learnedPicksMoveUpForEveryLanguageThatClaimsIt() {
+        for (row in rows.filter { it.route == CandidateRoute.DIRECT && LanguageFeatures.decide(LanguageFeature.LEARN_PICKS, it).supported }) {
+            if (row.language == InputLanguage.ENGLISH) {
+                val counts = com.kingzcheung.xime.association.WordPickCounts()
+                val words = listOf("the", "they", "them", "theory")
+                repeat(3) { counts.record("theory") }
+                val ranked = com.kingzcheung.xime.association.WordPickCounts.rerank(words, counts) { w -> TypoCorrection.rankCost(words.indexOf(w) * 20) }
+                assertEquals("${row.label}：选过 3 次的 theory 没排前面", "theory", ranked.first())
+            } else {
+                val lines = file("tools/wordlists/cyime-words-${row.language.id}-v1.txt").readLines().filter { it.isNotBlank() }
+                val lexicon = WordLexicon(lines)
+                // 用词表里最常用的、两字母开头能补出 10 个词的那个开头
+                val plain = lines.asSequence().map { it.lowercase().take(2) }.filter { it.length == 2 }
+                    .map { lexicon.complete(it, 10) }.first { it.size == 10 }
+                // 选过 3 次的词要往前挪（挪多少看和前面词的词频差，加分 ln(1+4×次数) 是 12-14 用 Brown 语料调的）
+                for (target in listOf(plain[plain.size / 2], plain.last())) {
+                    val counts = com.kingzcheung.xime.association.WordPickCounts()
+                    repeat(3) { counts.record(target) }
+                    val learned = lexicon.completeLearned(target.take(2), 10, counts, null)
+                    val before = plain.indexOf(target)
+                    val after = learned.indexOf(target)
+                    assertTrue("${row.label}：选过 3 次的 $target 没往前挪（$plain → $learned）", after in 0 until before)
+                }
+            }
+        }
+    }
 }
