@@ -190,16 +190,13 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
         busyOp = "import"
         message = null
         scope.launch {
-            val probeBytes = withContext(Dispatchers.IO) {
+            // 先认是不是那两种 JSON 备份：循环读满，不限 64 KB（12-13 P0 排查：大一点的按键/跨端备份以前认不出）。
+            val jsonKind = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val head = ByteArray(64 * 1024)
-                        val n = input.read(head)
-                        if (n > 0) head.copyOf(n) else ByteArray(0)
-                    }
+                    context.contentResolver.openInputStream(uri)?.use { input -> BackupManager.probeJsonBackupKind(input) }
                 }.getOrNull()
             }
-            if (probeBytes != null && probeBytes.size < 64 * 1024 && BackupManager.isKeySettingsBackupJson(probeBytes)) {
+            if (jsonKind == KeySettingsBackup.FORMAT) {
                 val keyResult = runCatching { withContext(Dispatchers.IO) { KeySettingsBackup.readFrom(context, uri) } }
                 busyOp = null
                 keyResult.fold(
@@ -213,7 +210,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                 )
                 return@launch
             }
-            if (probeBytes != null && probeBytes.size < 64 * 1024 && BackupManager.isPortableBackupJson(probeBytes)) {
+            if (jsonKind == BackupManager.PORTABLE_JSON_KIND) {
                 val portableResult = runCatching { withContext(Dispatchers.IO) { PortableBackupIO.read(context, uri) } }
                 busyOp = null
                 portableResult.fold(

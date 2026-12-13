@@ -286,7 +286,39 @@ object BackupManager {
         detectJsonBackupKind(bytes) == KeySettingsBackup.FORMAT
 
     internal fun isPortableBackupJson(bytes: ByteArray): Boolean =
-        detectJsonBackupKind(bytes) == "cyime-portable"
+        detectJsonBackupKind(bytes) == PORTABLE_JSON_KIND
+
+    /** 「跨端备份（JSON）」的类型名（[detectJsonBackupKind]）。 */
+    internal const val PORTABLE_JSON_KIND = "cyime-portable"
+
+    /**
+     * 用户在「从备份恢复」里选的文件是不是那两种 JSON 备份（[KeySettingsBackup.FORMAT] / [PORTABLE_JSON_KIND]）；手机 ZIP 备份或认不出时 null。
+     * 12-13 P0 排查：1.16.11 只读一次 read()、只认 64 KB 以内的 JSON，大一点的按键备份、跨端备份不会自动分流，
+     * read() 一次读不满时小文件也认不出。这里循环读满：开头是 ZIP（PK）立刻停；不是 `{` 开头的也立刻停；
+     * 是 JSON 就读到 [PortableBackup.MAX_BYTES] 为止（各自的读取再按各自上限校验）。
+     */
+    internal fun probeJsonBackupKind(input: java.io.InputStream): String? {
+        val head = readUpTo(input, 4)
+        if (head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) return null
+        val first = head.firstOrNull { it != ' '.code.toByte() && it != '\n'.code.toByte() && it != '\r'.code.toByte() &&
+            it != '\t'.code.toByte() && it != 0xEF.toByte() && it != 0xBB.toByte() && it != 0xBF.toByte() }
+        if (first != null && first != '{'.code.toByte()) return null
+        val all = head + readUpTo(input, PortableBackup.MAX_BYTES - head.size + 1)
+        if (all.size > PortableBackup.MAX_BYTES) return null
+        return detectJsonBackupKind(all)
+    }
+
+    /** 读到 [limit] 字节或读完为止；read() 一次不保证读满，要循环。 */
+    internal fun readUpTo(input: java.io.InputStream, limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(64 * 1024)
+        while (out.size() < limit) {
+            val read = input.read(chunk, 0, minOf(chunk.size, limit - out.size()))
+            if (read < 0) break
+            out.write(chunk, 0, read)
+        }
+        return out.toByteArray()
+    }
 
     private fun detectJsonBackupKind(bytes: ByteArray): String? {
         if (bytes.isEmpty() || bytes.size > PortableBackup.MAX_BYTES) return null
@@ -298,7 +330,7 @@ object BackupManager {
             val root = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
             when {
                 root.optString("format") == KeySettingsBackup.FORMAT -> KeySettingsBackup.FORMAT
-                root.has("schema") && root.has("phrases") -> "cyime-portable"
+                root.has("schema") && root.has("phrases") -> PORTABLE_JSON_KIND
                 else -> null
             }
         }.getOrNull()
@@ -307,7 +339,7 @@ object BackupManager {
     internal fun unrecognizedBackupMessage(bytes: ByteArray, downloaded: Boolean = false): String = when (detectJsonBackupKind(bytes)) {
         KeySettingsBackup.FORMAT ->
             "所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复"
-        "cyime-portable" ->
+        PORTABLE_JSON_KIND ->
             "所选文件是「跨端备份（JSON）」，请使用下方「跨端备份（JSON） → 导入 JSON」恢复"
         else -> if (downloaded) "此文件不是有效的 CyIME 备份" else "所选文件不是 CyIME 备份"
     }
@@ -318,29 +350,46 @@ object BackupManager {
         }
     }.getOrDefault(false)
 
-    /** 恢复后重新部署 Rime 并刷新自定义布局缓存，使设置立即生效。 */
+    /**
+     * 恢复后重新部署 Rime 并刷新自定义布局缓存，使设置立即生效。
+     * 12-13 P0 排查：以前文件写进去以后布局或方案加载失败，只报「已写入，但…失败」，坏设置留在机器上，键盘可能就此起不来。
+     * 现在写进去之前的文件和设置留一份（[BackupRestoreTransaction.Receipt]），加载或部署失败就整份退回去再部署一次，
+     * 报「恢复失败，已退回恢复前的设置」。全部成功才算恢复完成。
+     */
     suspend fun importBackup(context: Context, bytes: ByteArray): Result<Unit> {
-        restoreArchive(context, bytes).onFailure { return Result.failure(it) }
-        // 剪贴板记录合并进来，已有的不重复；这一步失败不算恢复失败。
+        val receipt = restoreArchiveKeepingUndo(context, bytes).getOrElse { return Result.failure(it) }
+        val reloadFailure = runCatching { reloadAfterRestore(context) }.exceptionOrNull()
+        val deployed = reloadFailure == null &&
+            runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
+        if (reloadFailure == null && deployed) {
+            receipt.discard()
+            mergeClipboardAfterRestore(context, bytes)
+            return Result.success(Unit)
+        }
+        val why = reloadFailure?.let { "布局或按键配置加载失败：${it.message ?: it.javaClass.simpleName}" } ?: "输入方案重新部署失败"
+        Log.w(TAG, "restore rolled back: $why", reloadFailure)
+        val undone = com.kingzcheung.xime.rime.RimeEngine.getInstance().restoreUserData { receipt.rollback() }
+        runCatching { reloadAfterRestore(context) }.onFailure { Log.w(TAG, "reload after rollback failed", it) }
+        runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.onFailure { Log.w(TAG, "redeploy after rollback failed", it) }
+        return Result.failure(Exception(if (undone.isSuccess) "恢复失败（$why），已退回恢复前的设置，键盘照旧可用"
+            else "恢复失败（$why），退回恢复前的设置也没成功：${undone.exceptionOrNull()?.message ?: "未知错误"}"))
+    }
+
+    private fun reloadAfterRestore(context: Context) {
+        CustomKeyboardLayouts.load(context)
+        // 自定义双拼只备份键位表，方案文件按它重新生成。
+        DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context))
+        KeysConfigHelper.loadConfig(context)
+    }
+
+    /** 剪贴板记录合并进来，已有的不重复；这一步失败不算恢复失败。只在恢复成功后做（合并的记录退不回去）。 */
+    private suspend fun mergeClipboardAfterRestore(context: Context, bytes: ByteArray) {
         runCatching {
             clipboardEntry(bytes)?.let { json ->
                 com.kingzcheung.xime.clipboard.ClipboardManager.getInstance(context)
                     .importItems(com.kingzcheung.xime.clipboard.ClipboardImport.parse(json))
             }
         }.onFailure { Log.w(TAG, "restore clipboard failed", it) }
-        val reloadFailure = runCatching {
-            CustomKeyboardLayouts.load(context)
-            // 自定义双拼只备份键位表，方案文件按它重新生成。
-            DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context))
-            KeysConfigHelper.loadConfig(context)
-        }.exceptionOrNull()
-        if (reloadFailure != null) {
-            Log.w(TAG, "reload layouts or key config after restore failed", reloadFailure)
-            return Result.failure(Exception("备份文件已写入，但布局或按键配置加载失败：${reloadFailure.message ?: reloadFailure.javaClass.simpleName}"))
-        }
-        val deployed = runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
-        return if (deployed) Result.success(Unit)
-        else Result.failure(Exception("设置已恢复，但输入方案重新部署失败，请在方案设置中重新部署"))
     }
 
     internal fun preferenceStore(context: Context): BackupPreferenceStore = object : BackupPreferenceStore {
@@ -363,6 +412,17 @@ object BackupManager {
             }
             restorePrefsJson(prefs, data, replace, removeKeys)
         }
+    }
+
+    /** 和 [restoreArchive] 一样写进去，但留着写之前的文件和设置，调用方确认能用了再 [BackupRestoreTransaction.Receipt.discard]。 */
+    internal fun restoreArchiveKeepingUndo(context: Context, bytes: ByteArray): Result<BackupRestoreTransaction.Receipt> {
+        val filesDir = context.filesDir
+        val store = preferenceStore(context)
+        var receipt: BackupRestoreTransaction.Receipt? = null
+        return com.kingzcheung.xime.rime.RimeEngine.getInstance().restoreUserData {
+            BackupRestoreTransaction.begin(filesDir, store, bytes).map { receipt = it }
+        }.map { receipt ?: error("恢复没有留下回退记录") }
+            .onFailure { e -> Log.e(TAG, "restoreArchiveKeepingUndo failed", e) }
     }
 
     /** 校验 zip 条目路径并解压覆盖（rime 文件 + META 元数据路由），Android 入口。 */
