@@ -4460,7 +4460,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (!clipboardOpen && hardwareForgetCandidateKeys.contains(keyCode) && e.repeatCount > 0) return true
             if (!clipboardOpen && isHardwareForgetCandidateKey(
                     keyCode, e.isShiftPressed, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed) &&
-                e.repeatCount == 0 && keyRouter.deleteHighlightedHardwareCandidate()) {
+                e.repeatCount == 0 && keyRouter.deleteHighlightedHardwareCandidate(backspace = keyCode == KeyEvent.KEYCODE_DEL)) {
                 hardwareForgetCandidateKeys += keyCode
                 return true
             }

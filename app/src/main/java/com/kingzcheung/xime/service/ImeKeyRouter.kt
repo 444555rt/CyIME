@@ -4211,12 +4211,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * - 组词态：复用 [forgetCandidate] 机制删除或降权当前高亮候选，保留编码并立即刷新；
      * - 英文补全/可管理联想态：忘记或降权个人学过的英文词条并刷新补全；
      * - 空闲或无高亮正文联想态：返回 false 交给宿主应用处理编辑器自身的删除/剪切快捷键。
+     * 防误删：[backspace]（Shift + 退格）只在用方向键/Tab 选中过候选时删，否则返回 false 照常退一个编码；
+     * 英文补全不显示高亮，两种键都只删选中过的那个，不默认拿第 1 个去忘掉或降权。
      */
-    internal fun deleteHighlightedHardwareCandidate(): Boolean {
+    internal fun deleteHighlightedHardwareCandidate(backspace: Boolean = false): Boolean {
         val ui = service.uiState.value
         val state = service.candidateState.value
         val english = ui.isAsciiMode || ui.inputProfile.typesLettersDirectly
         if (!english && hardwareComposing()) {
+            if (backspace && hardwareCandidateSelection(
+                    state, english = false, predictionPending = service.predictionManager.hasPendingPrediction) == null) return false
             postRimeJob {
                 val composition = service.rimeEngine.readQueuedComposition()
                 if (composition != null &&
@@ -4236,12 +4240,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 }
                 val (snapshot, displayIndex) = withEditor {
                     val current = service.candidateState.value
+                    val predictionPending = service.predictionManager.hasPendingPrediction
+                    // 候选刷新后选中项没了（退格的前提不在了）：什么都不删。
+                    if (backspace && hardwareCandidateSelection(current, english = false, predictionPending = predictionPending) == null)
+                        return@withEditor current to -1
                     val highlight = hardwareCandidateHighlight(
-                        current, english = false,
-                        predictionPending = service.predictionManager.hasPendingPrediction,
+                        current, english = false, predictionPending = predictionPending,
                     ).coerceAtLeast(0)
                     current to (hardwareWindowStart(current) + highlight)
                 }
+                if (displayIndex < 0) return@postRimeJob
                 if (!snapshot.isComposing && snapshot.inputText.isEmpty()) return@postRimeJob
                 val target = snapshot.forgetTarget(displayIndex, global = false)
                 if (target == null) {
@@ -4254,8 +4262,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
         if (state.pendingEnglishText.isNotEmpty() && !state.isShowingRecentClipboard) {
             val selected = hardwareCandidateSelection(state, english, service.predictionManager.hasPendingPrediction)
+                ?: return false
             val presentation = hardwareCandidatePresentation(state, english, service.predictionManager.hasPendingPrediction)
-            val targetWord = presentation.words.getOrNull(selected ?: 0)?.takeIf { it.isNotEmpty() } ?: return false
+            val targetWord = presentation.words.getOrNull(selected)?.takeIf { it.isNotEmpty() } ?: return false
             forgetHardwareEnglishCompletion(targetWord, state.pendingEnglishText)
             return true
         }
