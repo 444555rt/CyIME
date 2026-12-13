@@ -194,10 +194,14 @@ class HardwareKeyboardSystemGateTest {
         assertFalse(isHardwareForgetCandidateKey(KeyEvent.KEYCODE_SPACE, shiftPressed = true, ctrlPressed = false, altPressed = false, metaPressed = false))
 
         val router = ImeKeyRouter(mock())
-        val longDynamicMsg = router.forgetMessage("测失策失策失策是", 2)
+        val longDynamicMsg = router.forgetMessage("测失策失策失策是", 2, sentence = true)
         assertTrue("Dynamic long sentence must provide actionable split/reselect feedback: $longDynamicMsg", "即时组句" in longDynamicMsg)
+        // 是不是即时组句只看引擎（rime Sentence），不按字数：词库里的四字成语没有学习记录时不能叫「即时组句」。
+        val idiomMsg = router.forgetMessage("一心一意", 2)
+        assertFalse("Dictionary idiom must not be called a sentence: $idiomMsg", "即时组句" in idiomMsg)
+        assertTrue(idiomMsg, "没有学习记录" in idiomMsg)
         val baseWordMsg = router.forgetMessage("测试", 2)
-        assertTrue("Base dict word must provide clear feedback: $baseWordMsg", "基础词库" in baseWordMsg)
+        assertTrue("Base dict word must provide clear feedback: $baseWordMsg", "没有学习记录" in baseWordMsg)
     }
 
     @Test

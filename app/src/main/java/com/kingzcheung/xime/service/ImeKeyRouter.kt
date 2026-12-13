@@ -4312,6 +4312,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             return
         }
         val ui = service.uiState.value
+        // 忘之前问引擎这条是不是它现拼的整句（不是按字数猜），没学习记录时提示才说得准。
+        val sentence = service.rimeEngine.firstSentenceWords(target.text) != null
         // 动手前留底，删掉后 3 秒内能撤销（12-07）；底没留成照样删，只是不出「撤销」。
         val outcome = if (com.kingzcheung.xime.settings.LayoutFeatures.supports(
                 com.kingzcheung.xime.settings.LayoutFeature.FORGET_UNDO, ui.inputProfile))
@@ -4331,7 +4333,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         withEditor {
             refreshAfterForget(ui.currentSchemaId)
             val undo = outcome.undo
-            if (undo != null) forgetUndo.offer(undo, forgetMessage(target.text, result)) else showForgetResult(target.text, result)
+            if (undo != null) forgetUndo.offer(undo, forgetMessage(target.text, result, sentence))
+            else showForgetResult(target.text, result, sentence)
         }
     }
 
@@ -4541,26 +4544,28 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    internal fun showForgetResult(text: String, result: Int) {
-        val message = forgetMessage(text, result)
+    internal fun showForgetResult(text: String, result: Int, sentence: Boolean = false) {
+        val message = forgetMessage(text, result, sentence)
         forgetUndo.notice(message)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(service, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
-    internal fun forgetMessage(text: String, result: Int): String {
+    /**
+     * [sentence]：引擎说这条候选是它现拼的整句（rime Sentence，由两个以上的词组成，见 [RimeEngine.firstSentenceWords]），
+     * 不按字数猜；词库里的成语等长词不算。拿不准时为 false，只说没有学习记录。
+     */
+    internal fun forgetMessage(text: String, result: Int, sentence: Boolean = false): String {
         return when (result) {
             -1 -> if (text.isEmpty()) "这条候选不支持忘记" else "「$text」来自上下文或注入候选，不支持单条删除"
             0 -> "未能忘记，请重试"
             1 -> "已忘记「$text」，词库里已有的字词仍可输入"
             3 -> "已忘记「$text」，以后再选会重新学习"
             4 -> "「$text」以后排到后面，再选它就回到原位"
-            else -> if (text.codePointCount(0, text.length) >= 4) {
-                "「$text」为即时组句（无个人词频），可按数字或长按拆词分段重选"
-            } else {
-                "「$text」为基础词库词（无个人词频），选其他词后会自动让位"
-            }
+            2 -> if (sentence) "「$text」为即时组句（无个人词频），可按数字或长按拆词分段重选"
+                else "「$text」没有学习记录，排序不变"
+            else -> "「$text」没有学习记录，排序不变"
         }
     }
 
