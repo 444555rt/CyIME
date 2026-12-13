@@ -188,6 +188,9 @@ object XimeIndexSource {
     internal fun bundledIsNewer(installed: String, bundled: String): Boolean =
         com.kingzcheung.xime.plugin.core.util.VersionUtil.compare(installed, bundled) < 0
 
+    private fun bundledPackageExists(context: Context, file: String): Boolean =
+        runCatching { context.assets.list("plugin-market/packages")?.contains(file) == true }.getOrDefault(false)
+
     internal fun bundledPlugins(context: Context): PluginsDirectIndex =
         context.assets.open("plugin-market/index.yaml").bufferedReader().use {
             XimeIndexParser.parsePluginsDirectIndex(it.readText())
@@ -216,7 +219,9 @@ object XimeIndexSource {
                     val hash = copy.sha256?.takeIf { it.isNotBlank() } ?: version.sha256
                     if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@any false
                     try {
+                        // 安装包只带各插件当前版本（G9b）：目录里有、包里没有的旧版本照常下载。
                         val local = bundled.find { it.sha256.equals(hash, ignoreCase = true) }
+                            ?.takeIf { bundledPackageExists(context, it.url.substringAfterLast('/')) }
                         if (local != null) {
                             val file = local.url.substringAfterLast('/')
                             context.assets.open("plugin-market/packages/$file").use { copyPlugin(it, tmp, hash) }
