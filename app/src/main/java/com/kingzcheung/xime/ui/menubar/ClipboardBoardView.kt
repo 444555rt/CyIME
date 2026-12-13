@@ -202,7 +202,13 @@ internal fun ConnectedClipboardBoard(
             // Clearing means all unfixed history in the database, not only the pages read so far.
             manager.clearAll()
             store.removeImages(images.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
-        }, cardMaxLines = CLIPBOARD_AUTO, cardTextPercent = cardTextPercent, imageHeight = ClipboardImageHeight.FULL,
+        },
+        onClearCategory = { filter, records ->
+            // 这一类的文字整个历史都删（没读进面板的页也算），图片只删这一类里没固定的。
+            manager.clearCategory(filter)
+            store.removeImages(records.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
+        },
+        countCategory = { filter -> manager.countCategory(filter) }, cardMaxLines = CLIPBOARD_AUTO, cardTextPercent = cardTextPercent, imageHeight = ClipboardImageHeight.FULL,
         recentImageCount = CLIPBOARD_AUTO,
         listLayout = listLayout,
         listPreviewLines = listPreviewLines,
@@ -348,6 +354,13 @@ internal fun ClipboardBoardView(
     onLoadMore: () -> Unit = {},
     /** Clears all unfixed history; receives the unfixed images to remove. Null deletes [textItems] only. */
     onClearUnpinned: ((List<ClipboardCard>) -> Unit)? = null,
+    /**
+     * 「清空这一类」（12-13）：删掉这一类里没固定、没分组的记录，整个历史都算（没读进面板的页也删）；收到这一类
+     * 没固定的图片另删。null 时只删面板里读到的 [textItems]。
+     */
+    onClearCategory: ((ClipboardFilter, List<ClipboardCard>) -> Unit)? = null,
+    /** 这一类在整个历史里有几条没固定、没分组的文字记录，确认框用；null 时只数读到的。 */
+    countCategory: (suspend (ClipboardFilter) -> Int)? = null,
     /** 文字卡片最多几行；[CLIPBOARD_AUTO] 按记录区高度和字号自己算（12-07 起面板都这样）。 */
     cardMaxLines: Int = 4,
     /** 记录卡片的字号，100 = 跟键盘一样（#497）。只放大卡片里的字，顶栏、分栏不变。 */
@@ -451,6 +464,11 @@ internal fun ClipboardBoardView(
     var deleting by remember { mutableStateOf<List<ClipboardCard>?>(null) }
     // True while the delete confirmation is the "clear all unfixed" one.
     var clearingAll by remember { mutableStateOf(false) }
+    // The category whose unfixed records the delete confirmation clears (「清空「电话」」), or null.
+    var clearingCategory by remember { mutableStateOf<ClipboardFilter?>(null) }
+    // 确认框不管从哪条路关掉（返回键、实体键盘取消、面板收起），清空的范围都跟着作废；不然下一次删单条会按
+    // 「清空未固定」「清空这一类」去删一大片。删单条、删多选的入口也各自先清掉。
+    LaunchedEffect(deleting == null) { if (deleting == null) { clearingAll = false; clearingCategory = null } }
     val all = remember(textItems, images, pins, removing, pinOrder) {
         clipboardCards(textItems, images, ClipboardFilter.ALL, pins, pinOrder).filterNot { it.key in removing }
     }
@@ -671,7 +689,7 @@ internal fun ClipboardBoardView(
                                 region.left + cell.offset.x + cell.size.width, region.top + cell.offset.y + cell.size.height)
                                 .intersect(region), true)
                             menuFocus = 0
-                            deleting = listOf(card)
+                            clearingAll = false; clearingCategory = null; deleting = listOf(card)
                         }
                     }
                     return@attach true
@@ -719,7 +737,7 @@ internal fun ClipboardBoardView(
                     }, "clipboard-pin", enabled = selected.isNotEmpty(),
                         label = if (compactControls) null else if (unpin) "取消固定" else "固定")
                     CompactClipboardAction(Icons.Default.DeleteOutline, "删除所选",
-                        { deleteAnchor = menuPosition(deleteBounds[0], false); deleting = cards.filter { it.key in selected } }, "clipboard-delete",
+                        { deleteAnchor = menuPosition(deleteBounds[0], false); clearingAll = false; clearingCategory = null; deleting = cards.filter { it.key in selected } }, "clipboard-delete",
                         enabled = selected.isNotEmpty(), label = if (compactControls) null else "删除",
                         modifier = Modifier.onGloballyPositioned { deleteBounds[0] = it.boundsInRoot() })
                 } else {
@@ -943,7 +961,7 @@ internal fun ClipboardBoardView(
                 })
                 // 删除放在第二个（#414：最常用，放最底下要滑才看得到；点了还有确认）。
                 add(LongPressMenuEntry(Icons.Default.DeleteOutline, "删除", colors.error) {
-                    deleteAnchor = anchor.position; deleting = listOf(card)
+                    deleteAnchor = anchor.position; clearingAll = false; clearingCategory = null; deleting = listOf(card)
                 })
                 if (groups.groups.isNotEmpty() || onManageGroups != null) {
                     add(LongPressMenuEntry(Icons.Default.Folder, groups.groupOf(card.key)?.let { "分组：${it.name}" } ?: "分组",
@@ -1031,11 +1049,26 @@ internal fun ClipboardBoardView(
                     if (on) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, "上屏后自动关闭剪贴板",
                     tag = "clipboard-close-after-paste") { onCloseAfterPasteChange(!on) }) }
                 // Records in a group stay, like fixed ones.
-                add(CompactActionMenuEntry(Icons.Default.DeleteOutline, "清空未固定", colors.error,
-                    enabled = all.any { it.key !in pins && it.key !in groups.members }, tag = "clipboard-clear") {
-                    deleteAnchor = moreAnchor; clearingAll = onClearUnpinned != null
-                    deleting = all.filterNot { it.key in pins || it.key in groups.members }
-                })
+                // 在「电话」「邮箱」这类分类里，清空只清这一类（群友 12-13：只想删「电话」下面的）；
+                // 在「全部」「未分类」和自建分组里照旧是清空所有没固定的。
+                val category = (tab as? ClipboardTab.Category)?.filter?.takeIf { it.clearable }
+                if (category != null) {
+                    val unfixed = cards.filterNot { it.key in pins || it.key in groups.members }
+                    // 历史分页读：读到的里面没有，没读到的页里可能还有。
+                    val moreUnread = category != ClipboardFilter.IMAGE && unpinnedTextTotal >
+                        textItems.count { !it.isPinned && !it.grouped }
+                    add(CompactActionMenuEntry(Icons.Default.DeleteOutline, "清空「${category.label}」", colors.error,
+                        enabled = unfixed.isNotEmpty() || moreUnread, tag = "clipboard-clear-category") {
+                        deleteAnchor = moreAnchor; clearingAll = false; clearingCategory = category
+                        deleting = unfixed
+                    })
+                } else {
+                    add(CompactActionMenuEntry(Icons.Default.DeleteOutline, "清空未固定", colors.error,
+                        enabled = all.any { it.key !in pins && it.key !in groups.members }, tag = "clipboard-clear") {
+                        deleteAnchor = moreAnchor; clearingAll = onClearUnpinned != null; clearingCategory = null
+                        deleting = all.filterNot { it.key in pins || it.key in groups.members }
+                    })
+                }
                 add(CompactActionMenuEntry(Icons.Default.Close, "关闭菜单", tag = "clipboard-close-menu") {})
             }
             // 「…」菜单固定在按钮下方靠右（#414）：不再绕开当时看得到的记录找空位，记录一变位置就跟着变。
@@ -1045,20 +1078,36 @@ internal fun ClipboardBoardView(
         }
         deleting?.let { records ->
             val imageCount = records.count { it is ClipboardCard.Image }
+            val category = clearingCategory
+            val loadedText = records.size - imageCount
+            // 清空一类：整个历史里这一类有几条（没读进面板的页也算），数出来之前先说读到的。
+            val categoryText by produceState(loadedText, category, records) {
+                if (category != null && countCategory != null) value = maxOf(loadedText, countCategory(category))
+            }
             // Clearing all counts the whole unfixed history, including pages not read yet.
-            val textCount = if (clearingAll && unpinnedTextTotal >= 0) unpinnedTextTotal else records.size - imageCount
+            val textCount = when {
+                category != null -> categoryText
+                clearingAll && unpinnedTextTotal >= 0 -> unpinnedTextTotal
+                else -> loadedText
+            }
+            val where = category?.let { "「${it.label}」里" }.orEmpty()
             val title = when {
-                imageCount == 0 -> "删除 $textCount 条文本记录？"
-                textCount == 0 -> "删除 $imageCount 条图片记录？"
-                else -> "删除 $textCount 条文本和 $imageCount 条图片记录？"
+                imageCount == 0 -> "删除${where} $textCount 条文本记录？"
+                textCount == 0 -> "删除${where} $imageCount 条图片记录？"
+                else -> "删除${where} $textCount 条文本和 $imageCount 条图片记录？"
             }
             val actions = listOf(
                 CompactActionMenuEntry(Icons.Default.DeleteOutline, "删除", colors.error, tag = "clipboard-confirm-delete") {
                     val clearAll = clearingAll && onClearUnpinned != null
-                    clearingAll = false
+                    val clearCategory = clearingCategory?.takeIf { onClearCategory != null }
+                    clearingAll = false; clearingCategory = null
                     val keys = records.mapTo(mutableSetOf()) { it.key }
                     removing = removing + keys
-                    if (clearAll) onClearUnpinned?.invoke(records) else onRemove(records)
+                    when {
+                        clearCategory != null -> onClearCategory?.invoke(clearCategory, records)
+                        clearAll -> onClearUnpinned?.invoke(records)
+                        else -> onRemove(records)
+                    }
                     onPinsChange(pins - keys)
                     // A deleted record leaves its group.
                     keys.filter { it in groups.members }.takeIf { it.isNotEmpty() }?.let { onAssignGroup(it.toSet(), null) }
@@ -1068,10 +1117,14 @@ internal fun ClipboardBoardView(
             )
             // Same anchored card as the record actions, in the same place, at full touch size.
             if (itemMenu == null) keyboardMenuEntries[0] = actions
-            LongPressMenuOverlay(deleteAnchor.bounds, deleteAnchor.occupied, onDismiss = { deleting = null; clearingAll = false },
+            LongPressMenuOverlay(deleteAnchor.bounds, deleteAnchor.occupied,
+                onDismiss = { deleting = null; clearingAll = false; clearingCategory = null },
                 menuItems = actions, title = title, focusedIndex = menuFocus.takeIf { keyboard?.active == true },
                 highlightCorner = deleteAnchor.corner,
-                message = if (imageCount > 0) "只移除剪贴板记录，保留原始图片。" else null,
+                message = listOfNotNull(
+                    "固定的和分组里的保留，删除后无法恢复。".takeIf { category != null },
+                    "只移除剪贴板记录，保留原始图片。".takeIf { imageCount > 0 },
+                ).joinToString("").ifEmpty { null },
                 tag = "clipboard-delete-menu", surfaceTag = "clipboard-board-action-card")
         }
     }

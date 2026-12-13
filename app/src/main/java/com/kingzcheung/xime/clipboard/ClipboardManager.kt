@@ -32,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import android.content.ClipboardManager as AndroidClipboardManager
@@ -1015,6 +1017,39 @@ class ClipboardManager private constructor(private val context: Context) {
         scope.launch {
             clipboardPinsReady.await()
             dao.clearHistoryKeeping(groupedRecordIds(ClipboardGroupStore.getInstance(context).state.value))
+        }
+    }
+
+    /**
+     * 「清空这一类」（群友 12-13：只想删「电话」下面的，没办法）：没固定、没分组的历史里，归 [filter] 这一类的
+     * 文字记录的 id。和面板分类用同一个判断（[clipboardTextMatches]），没读进面板的页也算。图片不在库里，另删。
+     */
+    private suspend fun categoryRecordIds(filters: List<ClipboardFilter>): Map<ClipboardFilter, List<Long>> {
+        val wanted = filters.filter { it.clearable && it != ClipboardFilter.IMAGE }.distinct()
+        if (wanted.isEmpty()) return emptyMap()
+        clipboardPinsReady.await()
+        val grouped = groupedRecordIds(ClipboardGroupStore.getInstance(context).state.value).toSet()
+        val records = dao.unpinnedTexts().filter { it.id !in grouped }
+        // 几千条历史逐条跑正则，不放主线程。
+        return withContext(Dispatchers.Default) {
+            wanted.associateWith { filter -> records.filter { clipboardTextMatches(it.text, filter) }.map { it.id } }
+        }
+    }
+
+    /** 每一类在整个历史里有几条没固定、没分组的文字记录（确认框、设置页「按类型清空」用）；读不到算 0。 */
+    internal suspend fun countCategories(filters: List<ClipboardFilter>): Map<ClipboardFilter, Int> =
+        runCatching { categoryRecordIds(filters).mapValues { it.value.size } }.getOrDefault(emptyMap())
+
+    internal suspend fun countCategory(filter: ClipboardFilter): Int = countCategories(listOf(filter))[filter] ?: 0
+
+    /** 删掉 [filter] 这一类没固定、没分组的文字记录（确认过后才调）。固定的、分组里的都留着。 */
+    fun clearCategory(filter: ClipboardFilter) {
+        scope.launch {
+            // 等收藏日志放回去以后再删，不然会把刚放回来的又算进来。
+            keptReady.await()
+            runCatching {
+                categoryRecordIds(listOf(filter))[filter].orEmpty().chunked(500).forEach { dao.deleteClipboardByIds(it) }
+            }.onFailure { Log.e(TAG, "Could not clear a clipboard category", it) }
         }
     }
 
