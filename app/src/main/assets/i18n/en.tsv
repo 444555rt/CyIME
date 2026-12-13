@@ -5297,3 +5297,7 @@ CyIME 隐私策略	CyIME Privacy Policy
 已识别为「跨端备份（JSON）」，请选择要合并的项	Recognized as "Cross-device backup (JSON)"; choose items to merge
 所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复	Selected file is a "Custom key backup" (.cyime-keys.json); use "Custom key backup → Import keys" below
 所选文件是「跨端备份（JSON）」，请使用下方「跨端备份（JSON） → 导入 JSON」恢复	Selected file is a "Cross-device backup (JSON)"; use "Cross-device backup (JSON) → Import JSON" below
+首右辅助码 2.0	Shouyou 2.0 shape codes
+首右 Plus 辅助码	Shouyou Plus shape codes
+“你”是 rp，“好”是 nv	你 uses rp and 好 uses nv
+“你”是 rg，“好”是 nz	你 uses rg and 好 uses nz

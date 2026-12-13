@@ -368,8 +368,8 @@ class SpellingPatchesTest {
 
     @Test fun auxCodeIdsAndTablesStayStable() {
         // 存的值是 id，改了旧设置就读不出来。
-        assertEquals(listOf("zrm", "flypy"), SpellingPatches.AuxCode.entries.map { it.id })
-        assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy"), SpellingPatches.AuxCode.schemaIds)
+        assertEquals(listOf("zrm", "flypy", "shouyou", "shouyou_plus"), SpellingPatches.AuxCode.entries.map { it.id })
+        assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy", "cyime_aux_shouyou", "cyime_aux_shouyou_plus"), SpellingPatches.AuxCode.schemaIds)
         assertNull(SpellingPatches.AuxCode.of(null))
         assertNull(SpellingPatches.AuxCode.of("off"))
         assertEquals("`", SpellingPatches.AUX_CODE_TRIGGER)

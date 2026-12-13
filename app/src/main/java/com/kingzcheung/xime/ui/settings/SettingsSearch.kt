@@ -197,7 +197,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("ing 放在 Shift 键上", "$languages › 双拼方案", SettingsRoutes.DoublePinyin, "微软双拼 分号 ing Shift 大写键 分词键 L 最右边 布局 搜狗 讯飞 微信"),
         SettingsSearchEntry("双拼简拼", "$languages › 双拼方案", SettingsRoutes.DoublePinyin, "简拼 双拼简拼 首字母 声母 缩写 只打声母 全拼简拼 小鹤 自然码 微软双拼 zgrm", section = "通用"),
         page("辅助码", languages, SettingsRoutes.AuxCode, "辅助码 辅码 形码 音形 自然码辅助码 小鹤形码 鹤形 双拼辅助码 声调 笔画 横竖撇点折 1234 67890 整句 万象 筛选 选字 分号 大写"),
-        SettingsSearchEntry("形码表", "$languages › 辅助码", SettingsRoutes.AuxCode, "形码 自然码辅助码 小鹤形码 鹤形 双拼辅助码 全拼形码 手心", section = "字形辅助", anchor = "形码"),
+        SettingsSearchEntry("形码表", "$languages › 辅助码", SettingsRoutes.AuxCode, "形码 自然码辅助码 小鹤形码 鹤形 首道 首右辅助码 2.0 Plus 双拼辅助码 全拼形码 手心", section = "字形辅助", anchor = "形码"),
         SettingsSearchEntry("双拼直接辅助", "$languages › 辅助码", SettingsRoutes.AuxCode, "直接辅助 间接辅助 双拼自动识别 辅助码 形码 不按辅 直辅 间辅 隐藏辅键 候选栏辅键 四键", section = "字形辅助"),
         SettingsSearchEntry("大写字母输入形码", "$languages › 辅助码", SettingsRoutes.AuxCode, "大写字母 大写形码 Shift形码 Shift辅助码 全拼辅助码 双拼辅助码 万象 xiaoLD xnLD 不按辅", section = "字形辅助"),
         SettingsSearchEntry("笔画筛选", "$languages › 辅助码", SettingsRoutes.AuxCode, "按笔画筛选 笔画辅助 笔画与声调辅助 横竖撇点折 hspnz 一丨丿丶乛 筛字 选字 展开候选", section = "笔画辅助"),

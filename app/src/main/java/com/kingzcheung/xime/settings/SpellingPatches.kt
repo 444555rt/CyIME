@@ -166,7 +166,9 @@ object SpellingPatches {
 
     enum class AuxCode(val id: String, val title: String, val schemaId: String, val example: String) {
         ZRM("zrm", "自然码辅助码", "cyime_aux_zrm", "取字头、字尾两个部件读音的声母，如“好”（女子）是 nz"),
-        FLYPY("flypy", "小鹤形码", "cyime_aux_flypy", "小鹤音形的形码，如“好”是 nz、“我”是 pd");
+        FLYPY("flypy", "小鹤形码", "cyime_aux_flypy", "小鹤音形的形码，如“好”是 nz、“我”是 pd"),
+        SHOUYOU("shouyou", "首右辅助码 2.0", "cyime_aux_shouyou", "“你”是 rp，“好”是 nv"),
+        SHOUYOU_PLUS("shouyou_plus", "首右 Plus 辅助码", "cyime_aux_shouyou_plus", "“你”是 rg，“好”是 nz");
 
         companion object {
             fun of(id: String?): AuxCode? = entries.firstOrNull { it.id == id }
