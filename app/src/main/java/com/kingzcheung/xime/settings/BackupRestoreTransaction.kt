@@ -12,21 +12,8 @@ internal interface BackupPreferenceStore {
 
 /** Validate the complete archive, then commit files and preferences with rollback. */
 internal object BackupRestoreTransaction {
-    internal const val MAX_ENTRIES = 10_000
-    internal const val MAX_META_JSON_BYTES = 16 * 1024 * 1024
-    internal const val MAX_SINGLE_ENTRY_BYTES = 256L * 1024 * 1024
-    internal const val MAX_TOTAL_UNCOMPRESSED_BYTES = 512L * 1024 * 1024
-
     @Synchronized
-    fun restore(
-        filesDir: File,
-        preferences: BackupPreferenceStore,
-        bytes: ByteArray,
-        maxEntries: Int = MAX_ENTRIES,
-        maxMetaJsonBytes: Int = MAX_META_JSON_BYTES,
-        maxSingleEntryBytes: Long = MAX_SINGLE_ENTRY_BYTES,
-        maxTotalUncompressedBytes: Long = MAX_TOTAL_UNCOMPRESSED_BYTES,
-    ): Result<Unit> {
+    fun restore(filesDir: File, preferences: BackupPreferenceStore, bytes: ByteArray): Result<Unit> {
         val staging = File(filesDir, ".restore-${UUID.randomUUID()}")
         val changes = mutableListOf<Pair<File, File>>()
         val oldFiles = linkedMapOf<File, File?>()
@@ -46,46 +33,12 @@ internal object BackupRestoreTransaction {
         try {
             check(staging.mkdirs()) { "无法创建恢复暂存目录" }
             var count = 0
-            var totalUncompressed = 0L
             var keySettingsSnapshot = 0
             val seen = hashSetOf<String>()
-            val copyBuf = ByteArray(64 * 1024)
-            fun chargeBytes(added: Int, entryLimit: Long, currentEntry: Long, label: String): Long {
-                val nextEntry = currentEntry + added
-                require(nextEntry <= entryLimit) { "备份条目过大: $label" }
-                totalUncompressed += added
-                require(totalUncompressed <= maxTotalUncompressedBytes) { "备份解压后总体积超出安全上限" }
-                return nextEntry
-            }
-            fun readBoundedBytes(input: ZipInputStream, limit: Int, label: String): ByteArray {
-                val out = java.io.ByteArrayOutputStream()
-                var entrySize = 0L
-                while (true) {
-                    val n = input.read(copyBuf)
-                    if (n < 0) break
-                    if (n == 0) continue
-                    entrySize = chargeBytes(n, limit.toLong(), entrySize, label)
-                    out.write(copyBuf, 0, n)
-                }
-                return out.toByteArray()
-            }
-            fun copyBoundedToFile(input: ZipInputStream, dest: File, limit: Long, label: String) {
-                var entrySize = 0L
-                dest.outputStream().use { out ->
-                    while (true) {
-                        val n = input.read(copyBuf)
-                        if (n < 0) break
-                        if (n == 0) continue
-                        entrySize = chargeBytes(n, limit, entrySize, label)
-                        out.write(copyBuf, 0, n)
-                    }
-                }
-            }
             ZipInputStream(bytes.inputStream()).use { input ->
                 while (true) {
                     val entry = input.nextEntry ?: break
                     if (entry.isDirectory) { input.closeEntry(); continue }
-                    require(count < maxEntries) { "备份包文件数量超出安全上限" }
                     // 以后的版本写的备份包用新前缀，当成这一版的
                     val name = BackupManager.incomingEntry(entry.name)
                     require(seen.add(name)) { "备份包包含重复条目: $name" }
@@ -106,13 +59,12 @@ internal object BackupRestoreTransaction {
                         else -> null
                     }
                     if (prefsName != null) {
-                        val data = readBoundedBytes(input, maxMetaJsonBytes, name)
+                        val data = input.readBytes()
                         preferences.validate(data)
                         // 主设置的值里以后的版本换了名字的，换回这一版的
                         settings[prefsName] = if (metadata && rel == "settings.json") NewerBackupNames.incomingSettings(data) else data
                     } else if (metadata && rel == "manifest.json") {
-                        val rawManifest = readBoundedBytes(input, maxMetaJsonBytes, name).toString(Charsets.UTF_8)
-                        val manifestObj = org.json.JSONObject(rawManifest)
+                        val manifestObj = org.json.JSONObject(input.readBytes().toString(Charsets.UTF_8))
                         if (manifestObj.has("keySettingsSnapshot")) {
                             val rawSnap = manifestObj.get("keySettingsSnapshot")
                             require(rawSnap is Int && rawSnap >= 0) { "备份清单中的按键快照版本无效" }
@@ -144,25 +96,12 @@ internal object BackupRestoreTransaction {
                                 if (clash >= 0) changes.removeAt(clash)
                                 if (newerCustom) newerCustomTargets += destination
                                 val staged = File(staging, "new-$count")
-                                val fileLimit = if (filesRelPath == "custom-keyboard-layouts.json" || filesRelPath == DoublePinyinSchemes.FILE) {
-                                    maxMetaJsonBytes.toLong()
-                                } else {
-                                    maxSingleEntryBytes
-                                }
-                                copyBoundedToFile(input, staged, fileLimit, name)
+                                staged.outputStream().use { input.copyTo(it) }
                                 when (filesRelPath) {
                                     "custom-keyboard-layouts.json" -> CustomKeyboardLayouts.parseJson(staged.readText())
                                     DoublePinyinSchemes.FILE -> DoublePinyinSchemes.validateArchiveJson(staged.readText())
                                 }
                                 changes += destination to staged
-                            }
-                        } else {
-                            // 跳过本版不消费的附加条目时仍计入总解压字节保护，防止未识别大条目耗尽流读取。
-                            var skippedEntry = 0L
-                            while (true) {
-                                val n = input.read(copyBuf)
-                                if (n < 0) break
-                                if (n > 0) skippedEntry = chargeBytes(n, maxSingleEntryBytes, skippedEntry, name)
                             }
                         }
                     }

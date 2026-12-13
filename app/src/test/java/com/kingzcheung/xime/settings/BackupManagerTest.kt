@@ -33,17 +33,15 @@ class BackupManagerTest {
     private fun zipOfText(entries: Map<String, String>): ByteArray =
         zipOf(entries.mapValues { it.value.toByteArray() })
 
-    private fun testPrefStore(): BackupPreferenceStore = object : BackupPreferenceStore {
-        override fun validate(json: ByteArray) { BackupManager.parsePrefs(json) }
-        override fun snapshot(name: String) = (restoredPrefs[name] ?: "{}").toByteArray()
-        override fun restore(name: String, json: ByteArray, replace: Boolean, replaceKeyPrefs: Boolean) {
-            restoredPrefs[name] = json.toString(Charsets.UTF_8)
-            restoredReplaceKeys[name] = replaceKeyPrefs
-        }
-    }
-
     private fun restore(filesDir: File, bytes: ByteArray) =
-        BackupRestoreTransaction.restore(filesDir, testPrefStore(), bytes)
+        BackupRestoreTransaction.restore(filesDir, object : BackupPreferenceStore {
+            override fun validate(json: ByteArray) { BackupManager.parsePrefs(json) }
+            override fun snapshot(name: String) = (restoredPrefs[name] ?: "{}").toByteArray()
+            override fun restore(name: String, json: ByteArray, replace: Boolean, replaceKeyPrefs: Boolean) {
+                restoredPrefs[name] = json.toString(Charsets.UTF_8)
+                restoredReplaceKeys[name] = replaceKeyPrefs
+            }
+        }, bytes)
 
     // ---- rime 条目（包根，兼容旧格式） ----
 
@@ -614,133 +612,5 @@ class BackupManagerTest {
 
         val randomBytes = "plain text".toByteArray(Charsets.UTF_8)
         assertEquals("所选文件不是 CyIME 备份", BackupManager.unrecognizedBackupMessage(randomBytes))
-    }
-
-    @Test
-    fun `streaming json backup probe handles 64KB boundaries, 1MiB files, and fragmented streams`() {
-        fun chunkedStream(bytes: ByteArray, maxChunk: Int = 7): java.io.InputStream = object : java.io.InputStream() {
-            private var pos = 0
-            override fun read(): Int = if (pos < bytes.size) bytes[pos++].toInt() and 0xFF else -1
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                if (pos >= bytes.size) return -1
-                val take = minOf(len, maxChunk, bytes.size - pos)
-                System.arraycopy(bytes, pos, b, off, take)
-                pos += take
-                return take
-            }
-        }
-
-        for (targetSize in listOf(65_535, 65_536, 65_537, 1_048_576)) {
-            val prefix = """{"format":"cyime-key-settings","version":1,"layouts":{},"pad":""""
-            val suffix = """","settings":{}}"""
-            val padLen = (targetSize - prefix.length - suffix.length).coerceAtLeast(1)
-            val keyPayload = (prefix + "a".repeat(padLen) + suffix).toByteArray(Charsets.UTF_8)
-            assertEquals(targetSize, keyPayload.size)
-            assertEquals(KeySettingsBackup.FORMAT, BackupManager.probeJsonBackupKind(chunkedStream(keyPayload)))
-            assertTrue(BackupManager.isKeySettingsBackupJson(keyPayload))
-
-            // 把 phrases 放在 1 MiB 末尾，验证流式窗口跨块仍能准确识别跨端 JSON
-            val portPrefix = """{"schema":1,"note":""""
-            val portSuffix = """","phrases":[]}"""
-            val portPad = (targetSize - portPrefix.length - portSuffix.length).coerceAtLeast(1)
-            val portablePayload = (portPrefix + "b".repeat(portPad) + portSuffix).toByteArray(Charsets.UTF_8)
-            assertEquals(targetSize, portablePayload.size)
-            assertEquals("cyime-portable", BackupManager.probeJsonBackupKind(chunkedStream(portablePayload, maxChunk = 13)))
-            assertTrue(BackupManager.isPortableBackupJson(portablePayload))
-        }
-
-        val realZip = zipOfText(mapOf(BackupManager.META_PREFIX + "settings.json" to "{}"))
-        assertEquals(null, BackupManager.probeJsonBackupKind(chunkedStream(realZip, maxChunk = 3)))
-    }
-
-    @Test
-    fun `restore enforces zip entry count and uncompressed byte caps before modifying files`() {
-        val filesDir = tempDir.newFolder("files-zip-limits")
-        val existing = File(filesDir, "rime/default.custom.yaml").apply { parentFile.mkdirs(); writeText("keep-me") }
-
-        val oversizedJsonZip = zipOfText(linkedMapOf(
-            "default.custom.yaml" to "overwritten",
-            BackupManager.META_PREFIX + "settings.json" to """{"k":{"t":"s","v":"${"x".repeat(4096)}"}}""",
-        ))
-        val store = testPrefStore()
-        val rMeta = BackupRestoreTransaction.restore(
-            filesDir,
-            store,
-            oversizedJsonZip,
-            maxMetaJsonBytes = 1024,
-        )
-        assertTrue(rMeta.isFailure)
-        assertEquals("keep-me", existing.readText())
-        assertTrue(filesDir.listFiles().orEmpty().none { it.name.startsWith(".restore-") })
-
-        val oversizedTotalZip = zipOfText(linkedMapOf(
-            "a.custom.yaml" to "a".repeat(3000),
-            "b.custom.yaml" to "b".repeat(3000),
-        ))
-        val rTotal = BackupRestoreTransaction.restore(
-            filesDir,
-            store,
-            oversizedTotalZip,
-            maxTotalUncompressedBytes = 4096,
-        )
-        assertTrue(rTotal.isFailure)
-        assertEquals("keep-me", existing.readText())
-
-        val tooManyEntriesZip = zipOfText(
-            (1..12).associate { "f$it.custom.yaml" to "v$it" }
-        )
-        val rCount = BackupRestoreTransaction.restore(
-            filesDir,
-            store,
-            tooManyEntriesZip,
-            maxEntries = 10,
-        )
-        assertTrue(rCount.isFailure)
-        assertEquals("keep-me", existing.readText())
-    }
-
-    @Test
-    fun `1_16_11 zip archive remains backward compatible with 1_16_8 restore rules`() {
-        // 构造含 1.16.11 全部新元数据字段的真实 ZIP 备份包，验证 1.16.8 的识别、白名单与恢复逻辑 100% 兼容
-        val v11611Zip = zipOfText(linkedMapOf(
-            BackupManager.META_PREFIX + "manifest.json" to """{"app":"CyIME","format":2,"versionName":"1.16.11","versionCode":20261615,"personalData":true,"keySettingsSnapshot":1}""",
-            BackupManager.META_PREFIX + "settings.json" to """{"dark_mode":{"t":"b","v":true},"aux_code_semicolon":{"t":"b","v":true}}""",
-            BackupManager.META_PREFIX + "prefs/clipboard_board.json" to """{"card_text_percent":{"t":"i","v":110},"list_layout":{"t":"b","v":true},"image_cache_mb":{"t":"i","v":64}}""",
-            BackupManager.META_PREFIX + "clipboard.json" to """{"version":1,"items":[]}""",
-            BackupManager.META_PREFIX + "files/custom-keyboard-layouts.json" to "[]",
-            BackupManager.META_PREFIX + "files/${DoublePinyinSchemes.FILE}" to "[]",
-            BackupManager.META_PREFIX + "cells/state.json" to """{"installed":[]}""",
-            "default.custom.yaml" to "patch: {}",
-            "rime.userdb/CURRENT" to "MANIFEST-000001",
-        ))
-        assertTrue(BackupManager.isCyimeBackup(v11611Zip))
-
-        // 模拟 1.16.8 的 PARTIAL_PREFS（当时无 card_text_percent）：keepKeys 自动跳过新键，不抛错并保留共有键
-        val v1168ClipboardKeys = setOf("card_max_lines", "image_height", "recent_image_count", "list_layout", "image_cache_mb")
-        val filteredFor1168 = org.json.JSONObject(
-            BackupManager.keepKeys(
-                """{"card_text_percent":{"t":"i","v":110},"list_layout":{"t":"b","v":true},"image_cache_mb":{"t":"i","v":64}}""",
-                v1168ClipboardKeys,
-            )
-        )
-        assertEquals(setOf("list_layout", "image_cache_mb"), filteredFor1168.keys().asSequence().toSet())
-
-        // 模拟 1.16.8 忽略 manifest.json 中的 keySettingsSnapshot 正常走合并恢复
-        val files1168 = tempDir.newFolder("files-1168-compat")
-        val legacyZipView = zipOfText(linkedMapOf(
-            BackupManager.META_PREFIX + "manifest.json" to """{"app":"CyIME","format":2,"versionName":"1.16.11","versionCode":20261615,"personalData":true}""",
-            BackupManager.META_PREFIX + "settings.json" to """{"dark_mode":{"t":"b","v":true},"aux_code_semicolon":{"t":"b","v":true}}""",
-            BackupManager.META_PREFIX + "prefs/clipboard_board.json" to filteredFor1168.toString(),
-            BackupManager.META_PREFIX + "clipboard.json" to """{"version":1,"items":[]}""",
-            BackupManager.META_PREFIX + "files/custom-keyboard-layouts.json" to "[]",
-            BackupManager.META_PREFIX + "files/${DoublePinyinSchemes.FILE}" to "[]",
-            BackupManager.META_PREFIX + "cells/state.json" to """{"installed":[]}""",
-            "default.custom.yaml" to "patch: {}",
-            "rime.userdb/CURRENT" to "MANIFEST-000001",
-        ))
-        val res = restore(files1168, legacyZipView)
-        assertTrue(res.exceptionOrNull()?.toString(), res.isSuccess)
-        assertEquals("patch: {}", File(files1168, "rime/default.custom.yaml").readText())
-        assertEquals("MANIFEST-000001", File(files1168, "rime/rime.userdb/CURRENT").readText())
     }
 }

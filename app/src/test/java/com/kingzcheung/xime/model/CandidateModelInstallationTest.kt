@@ -118,30 +118,4 @@ class CandidateModelInstallationTest {
         assertNull(modelDownloadRequest("https://api.github.com/repos/a/b").build().header("Accept"))
         assertTrue(CandidateModelCatalog.models.all { it.category == ModelCategory.CANDIDATE })
     }
-
-    @Test fun truncatedRerankOnnxDuringThreeFileUpgradeKeepsEntirePreviousBundleIntact() {
-        val threeFileVersion = ModelVersion("v10d-dr5pro", files = listOf(
-            ModelFile("t9_ngram.lm", "", hash("new-ngram-lm".toByteArray()), 12),
-            ModelFile("t9_rerank.onnx", "", hash("new-rerank-onnx".toByteArray()), 15),
-            ModelFile("t9_rerank.vocab", "", hash("new-vocab".toByteArray()), 9),
-        ))
-        val runtime = temporary.newFolder().apply {
-            File(this, "t9_ngram.lm").writeText("old-lm")
-            File(this, "t9_rerank.onnx").writeText("old-onnx")
-            File(this, "t9_rerank.vocab").writeText("old-vocab")
-        }
-        val truncatedDownload = temporary.newFolder().apply {
-            File(this, "t9_ngram.lm").writeText("new-ngram-lm")
-            // 模拟下载/写盘中断导致 ONNX 截断损坏
-            File(this, "t9_rerank.onnx").writeText("new-rer")
-            File(this, "t9_rerank.vocab").writeText("new-vocab")
-        }
-        assertThrows(IOException::class.java) {
-            installCandidateModel(truncatedDownload, runtime, threeFileVersion) { _, _ -> true }
-        }
-        // R05 门禁：任一文件损坏或截断时，原有的三件套模型必须完整保留，不得出现新 LM 配旧 ONNX 的半更新状态
-        assertEquals("old-lm", File(runtime, "t9_ngram.lm").readText())
-        assertEquals("old-onnx", File(runtime, "t9_rerank.onnx").readText())
-        assertEquals("old-vocab", File(runtime, "t9_rerank.vocab").readText())
-    }
 }

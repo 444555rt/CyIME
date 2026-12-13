@@ -282,68 +282,29 @@ object BackupManager {
         bytes
     }
 
-    private val KEY_BACKUP_MARKER_REGEX = Regex(""""format"\s*:\s*"cyime-key-settings"""")
-    private val PORTABLE_SCHEMA_REGEX = Regex(""""schema"\s*:\s*\d+""")
-    private val PORTABLE_PHRASES_REGEX = Regex(""""phrases"\s*:\s*\[""")
-
-    /**
-     * 流式探测输入流是否为 CyIME 的 JSON 备份（自定义按键 `.cyime-keys.json` 或跨端 JSON 备份）：
-     * - 非 `{` 开头（如 `PK` ZIP 头）在读取首批非空白字节后立即返回 `null`；
-     * - 支持任意分段读取的 `InputStream` 与超过 64 KB（最高 [PortableBackup.MAX_BYTES]）的大 JSON 文件，固定窗口扫描不整包驻留内存。
-     */
-    internal fun probeJsonBackupKind(
-        input: java.io.InputStream,
-        maxScanBytes: Long = PortableBackup.MAX_BYTES.toLong(),
-    ): String? {
-        val chunk = ByteArray(8 * 1024)
-        var startedJson = false
-        var bomState = 0 // 0: start, 1: 0xEF, 2: 0xEF 0xBB
-        var scanned = 0L
-        var tail = ""
-        var sawSchema = false
-        var sawPhrases = false
-        while (scanned < maxScanBytes) {
-            val toRead = minOf(chunk.size.toLong(), maxScanBytes - scanned).toInt()
-            val n = input.read(chunk, 0, toRead)
-            if (n < 0) break
-            if (n == 0) continue
-            var offset = 0
-            if (!startedJson) {
-                while (offset < n) {
-                    val b = chunk[offset].toInt() and 0xFF
-                    if (bomState == 0 && b == 0xEF) { bomState = 1; offset++; continue }
-                    if (bomState == 1 && b == 0xBB) { bomState = 2; offset++; continue }
-                    if (bomState == 2 && b == 0xBF) { bomState = 3; offset++; continue }
-                    if (bomState in 1..2) return null
-                    bomState = 3
-                    if (b == ' '.code || b == '\n'.code || b == '\r'.code || b == '\t'.code) {
-                        offset++
-                        continue
-                    }
-                    if (b != '{'.code) return null
-                    startedJson = true
-                    break
-                }
-            }
-            scanned += n
-            if (!startedJson) continue
-            val piece = tail + String(chunk, offset, n - offset, Charsets.UTF_8)
-            if (KEY_BACKUP_MARKER_REGEX.containsMatchIn(piece)) return KeySettingsBackup.FORMAT
-            if (!sawSchema && PORTABLE_SCHEMA_REGEX.containsMatchIn(piece)) sawSchema = true
-            if (!sawPhrases && PORTABLE_PHRASES_REGEX.containsMatchIn(piece)) sawPhrases = true
-            if (sawSchema && sawPhrases) return "cyime-portable"
-            tail = if (piece.length > 128) piece.substring(piece.length - 128) else piece
-        }
-        return null
-    }
-
     internal fun isKeySettingsBackupJson(bytes: ByteArray): Boolean =
-        bytes.size <= KeySettingsBackup.MAX_BYTES && probeJsonBackupKind(bytes.inputStream(), KeySettingsBackup.MAX_BYTES.toLong()) == KeySettingsBackup.FORMAT
+        detectJsonBackupKind(bytes) == KeySettingsBackup.FORMAT
 
     internal fun isPortableBackupJson(bytes: ByteArray): Boolean =
-        bytes.size <= PortableBackup.MAX_BYTES && probeJsonBackupKind(bytes.inputStream(), PortableBackup.MAX_BYTES.toLong()) == "cyime-portable"
+        detectJsonBackupKind(bytes) == "cyime-portable"
 
-    internal fun unrecognizedBackupMessage(bytes: ByteArray, downloaded: Boolean = false): String = when (probeJsonBackupKind(bytes.inputStream())) {
+    private fun detectJsonBackupKind(bytes: ByteArray): String? {
+        if (bytes.isEmpty() || bytes.size > PortableBackup.MAX_BYTES) return null
+        val firstNonWs = bytes.firstOrNull { it != ' '.code.toByte() && it != '\n'.code.toByte() &&
+            it != '\r'.code.toByte() && it != '\t'.code.toByte() && it != 0xEF.toByte() &&
+            it != 0xBB.toByte() && it != 0xBF.toByte() } ?: return null
+        if (firstNonWs != '{'.code.toByte()) return null
+        return runCatching {
+            val root = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
+            when {
+                root.optString("format") == KeySettingsBackup.FORMAT -> KeySettingsBackup.FORMAT
+                root.has("schema") && root.has("phrases") -> "cyime-portable"
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    internal fun unrecognizedBackupMessage(bytes: ByteArray, downloaded: Boolean = false): String = when (detectJsonBackupKind(bytes)) {
         KeySettingsBackup.FORMAT ->
             "所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复"
         "cyime-portable" ->
@@ -357,48 +318,29 @@ object BackupManager {
         }
     }.getOrDefault(false)
 
-    /** 恢复后重新部署 Rime 并刷新自定义布局缓存，使设置立即生效；若加载或部署失败则自动回滚至恢复前运行状态。 */
+    /** 恢复后重新部署 Rime 并刷新自定义布局缓存，使设置立即生效。 */
     suspend fun importBackup(context: Context, bytes: ByteArray): Result<Unit> {
-        val preRestoreSnapshot = runCatching {
-            archiveBytes(context, includePersonal = true, includeClipboardHistory = false)
-        }.getOrNull()
         restoreArchive(context, bytes).onFailure { return Result.failure(it) }
-        val reloadFailure = runCatching {
-            CustomKeyboardLayouts.load(context)
-            // 自定义双拼只备份键位表，方案文件按它重新生成。
-            DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context))
-            KeysConfigHelper.loadConfig(context)
-        }.exceptionOrNull()
-        val deployed = if (reloadFailure == null) {
-            runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
-        } else {
-            false
-        }
-        if (reloadFailure != null || !deployed) {
-            val rolledBack = preRestoreSnapshot != null && runCatching {
-                restoreArchive(context, preRestoreSnapshot).isSuccess &&
-                    runCatching {
-                        CustomKeyboardLayouts.load(context)
-                        DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context))
-                        KeysConfigHelper.loadConfig(context)
-                    }.isSuccess &&
-                    com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context)
-            }.getOrDefault(false)
-            val rollbackSuffix = if (rolledBack) "（已自动回滚至恢复前状态）" else ""
-            if (reloadFailure != null) {
-                Log.w(TAG, "reload layouts or key config after restore failed; rolledBack=$rolledBack", reloadFailure)
-                return Result.failure(Exception("布局或按键配置加载失败：${reloadFailure.message ?: reloadFailure.javaClass.simpleName}$rollbackSuffix"))
-            }
-            return Result.failure(Exception("输入方案重新部署失败$rollbackSuffix"))
-        }
-        // 仅在文件、配置加载与引擎部署全部成功后合并剪贴板记录；这一步失败不算恢复失败。
+        // 剪贴板记录合并进来，已有的不重复；这一步失败不算恢复失败。
         runCatching {
             clipboardEntry(bytes)?.let { json ->
                 com.kingzcheung.xime.clipboard.ClipboardManager.getInstance(context)
                     .importItems(com.kingzcheung.xime.clipboard.ClipboardImport.parse(json))
             }
         }.onFailure { Log.w(TAG, "restore clipboard failed", it) }
-        return Result.success(Unit)
+        val reloadFailure = runCatching {
+            CustomKeyboardLayouts.load(context)
+            // 自定义双拼只备份键位表，方案文件按它重新生成。
+            DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context))
+            KeysConfigHelper.loadConfig(context)
+        }.exceptionOrNull()
+        if (reloadFailure != null) {
+            Log.w(TAG, "reload layouts or key config after restore failed", reloadFailure)
+            return Result.failure(Exception("备份文件已写入，但布局或按键配置加载失败：${reloadFailure.message ?: reloadFailure.javaClass.simpleName}"))
+        }
+        val deployed = runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
+        return if (deployed) Result.success(Unit)
+        else Result.failure(Exception("设置已恢复，但输入方案重新部署失败，请在方案设置中重新部署"))
     }
 
     internal fun preferenceStore(context: Context): BackupPreferenceStore = object : BackupPreferenceStore {

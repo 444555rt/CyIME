@@ -190,14 +190,16 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
         busyOp = "import"
         message = null
         scope.launch {
-            val detectedJsonKind = withContext(Dispatchers.IO) {
+            val probeBytes = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        BackupManager.probeJsonBackupKind(input)
+                        val head = ByteArray(64 * 1024)
+                        val n = input.read(head)
+                        if (n > 0) head.copyOf(n) else ByteArray(0)
                     }
                 }.getOrNull()
             }
-            if (detectedJsonKind == KeySettingsBackup.FORMAT) {
+            if (probeBytes != null && probeBytes.size < 64 * 1024 && BackupManager.isKeySettingsBackupJson(probeBytes)) {
                 val keyResult = runCatching { withContext(Dispatchers.IO) { KeySettingsBackup.readFrom(context, uri) } }
                 busyOp = null
                 keyResult.fold(
@@ -211,7 +213,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                 )
                 return@launch
             }
-            if (detectedJsonKind == "cyime-portable") {
+            if (probeBytes != null && probeBytes.size < 64 * 1024 && BackupManager.isPortableBackupJson(probeBytes)) {
                 val portableResult = runCatching { withContext(Dispatchers.IO) { PortableBackupIO.read(context, uri) } }
                 busyOp = null
                 portableResult.fold(
