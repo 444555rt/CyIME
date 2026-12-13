@@ -115,7 +115,7 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.property("candidateComments", 1)
     inputs.property("cyimeTerms", 4)
     inputs.property("taiwanTraditional", 1)
-    inputs.property("rareCharacters", 5)
+    inputs.property("rareCharacters", 6)
     inputs.property("datetimeHints", 2)
     inputs.property("symbolNames", 1)
     inputs.property("chemicalFormulas", 1)
@@ -162,6 +162,8 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.file(singleSyllable)
     val rareChars = file("data/cyime_rare_chars.lua")
     inputs.file(rareChars)
+    val rareOrder = file("data/cyime_rare_order.lua")
+    inputs.file(rareOrder)
     // 通用规范汉字表 8105 字和规范读音（tools/dictionaries/standard_chars/build_standard_chars.py），缺字门禁用。
     val standardChars = file("data/cyime_standard_chars.tsv")
     inputs.file(standardChars)
@@ -378,6 +380,8 @@ val prepareChineseDictionaries by tasks.registering {
         singleSyllable.copyTo(File(root, "lua/cyime_single_syllable.lua"), overwrite = true)
         // 生僻字（瀺 chan…），Rime 选项 cyime_rare_chars 打开才出候选；设置默认关。表在下面生成。
         rareChars.copyTo(File(root, "lua/cyime_rare_chars.lua"), overwrite = true)
+        // 生僻字排在同读音单字之后的过滤器（12-14），见 lua/cyime_rare_order.lua。
+        rareOrder.copyTo(File(root, "lua/cyime_rare_order.lua"), overwrite = true)
         // 打希腊字母名出希腊字母（xita → θ），Rime 选项 cyime_greek_letters 打开才插入；设置默认关。
         greekLetters.copyTo(File(root, "lua/cyime_greek_letters.lua"), overwrite = true)
         // 时间日期快捷码（sj rq xq dt nl）不再占满第一屏：第一个格式第 2 位，其余在后面 3 个词之后，简拼词照常出。
@@ -864,7 +868,7 @@ val prepareChineseDictionaries by tasks.registering {
                 else if (it == "    - script_translator") sequenceOf(it, "    - cyime_mixed_input",
                     "    - lua_translator@*cyime_rare_chars") else sequenceOf(it) }
             .joinToString("\n")
-            .replace("  filters:\n", "  filters:\n    - cyime_candidate_policy\n    - cyime_mixed_order\n")
+            .replace("  filters:\n", "  filters:\n    - cyime_candidate_policy\n    - cyime_mixed_order\n    - lua_filter@*cyime_rare_order\n")
             // ü after n and l is typed v, as pinyin writes it (nv 女, lv 绿, nve 虐); nu and lu read only nu and lu.
             // From 11-03 to 12-01 nü and lü also read nu and lu as a fuzzy spelling, and since the fuzzy reading
             // counted as typed, nu showed 女 before 怒 努 and nuer 女儿 before 努尔 (26-key only).
@@ -1200,7 +1204,7 @@ val prepareChineseDictionaries by tasks.registering {
             "  max_sentences: 32\n  sentence_cutoff_threshold: 100\n" +
             "  sentence_word_homophones: 2\n  sentence_word_max_syllables: 4\n  sentence_other_prefixes: 4\n" +
             "  sentence_near_homophone_margin: 3.5\n  sentence_short_max_sentences: 32\n")
-            .replace("  filters:\n", "  filters:\n    - cyime_candidate_policy\n    - cyime_mixed_order\n")
+            .replace("  filters:\n", "  filters:\n    - cyime_candidate_policy\n    - cyime_mixed_order\n    - lua_filter@*cyime_rare_order\n")
             // No force_gc translator, as in full pinyin above.
             .also { check(it.contains("\n    - lua_translator@*force_gc")) { "Upstream double_pinyin_flypy translator list changed" } }
             .also { check(it.contains("\n    - lua_filter@*autocap_filter")) { "Upstream double_pinyin_flypy filter list changed" } }
@@ -1358,6 +1362,22 @@ val prepareChineseDictionaries by tasks.registering {
                 "8105 faint readings changed: ${faintReadings.size}"
             }
             charTable.writeText(kept.joinToString("\n", postfix = "\n"))
+            // 生僻字排在同读音单字之后（12-14，椛 在 14 键排到第 208：生僻字原来一律排在整段所有候选之后，14 键一串键对
+            // 几个读音，前面压着别的读音的上百个字和词）。每个读音记下主词库里这个读音最少见的那个字（字频最低，同频取先出现的），
+            // lua/cyime_rare_order.lua 在候选里等到这个字出来，就把这个读音的生僻字接在它后面。
+            val least = java.util.TreeMap<String, Pair<String, Long>>()
+            kept.forEach { line ->
+                val f = line.split('\t')
+                if (!line.startsWith("#") && f.size >= 3 && f[1].isNotEmpty() && f[1].all { it in 'a'..'z' } &&
+                    f[0].codePointCount(0, f[0].length) == 1) {
+                    val count = f[2].trim().toLongOrNull() ?: return@forEach
+                    val known = least[f[1]]
+                    if (known == null || count < known.second) least[f[1]] = f[0] to count
+                }
+            }
+            check(least.size in 380..450 && least["hua"] != null) { "8105 readings changed: ${least.size}" }
+            File(root, "cyime_rare_anchor.txt").writeText(
+                least.entries.joinToString("\n", postfix = "\n") { it.key + "\t" + it.value.first })
         }
         val common = HashSet<String>()
         val commonCodes = HashSet<String>()
