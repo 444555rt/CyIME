@@ -228,6 +228,18 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     val fullLoad = facts?.let { f -> costSource?.let { source ->
         PerformanceCosts.load(source.device, PerformanceCosts.fullOn(source.device, f.nineKey), speech,
             f.nineKey && source.device.t9Model != null, f.dictionaryWords) } }
+    /**
+     * 语音不常驻的档：用完以后模型还在内存里留多久（12-13 他：低配、中配占用显示得一模一样，
+     * 其实一个用完 1 分钟就放，一个留 30 分钟）。总开销只算常驻的，这一行把「用后留多久」写出来。
+     */
+    fun voiceHoldLine(costDevice: PerformanceCosts.Device, s: PerformanceSettings): String {
+        val minutes = s.speechEngineIdleMinutes
+        if (!speech || minutes == 0) return ""
+        val voice = costDevice.voiceResident ?: return ""
+        val memory = voice.memoryMb?.takeIf { it >= 1 } ?: return ""
+        val about = if (voice.estimated) "约" else ""
+        return "\n语音用后内存$about +${memory.roundToInt()} MB，空闲 $minutes 分钟后释放"
+    }
     fun tierLine(tier: PerformanceTier): String {
         val applied = PerformanceProfile.applied(settings, tier)
         val load = loadFor(applied) ?: return tierHint(tier, speech, hasSecondPass)
@@ -245,18 +257,6 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
         if (!speech || s.speechEngineIdleMinutes == 0) return load
         val share = PerformanceProfile.idleLevelIndex(s.speechEngineIdleMinutes).toDouble() / (PerformanceProfile.idleLevels.size - 1)
         return load.copy(memoryMb = load.memoryMb + memory * share)
-    }
-    /**
-     * 语音不常驻的档：用完以后模型还在内存里留多久（12-13 他：低配、中配占用显示得一模一样，
-     * 其实一个用完 1 分钟就放，一个留 30 分钟）。总开销只算常驻的，这一行把「用后留多久」写出来。
-     */
-    fun voiceHoldLine(costDevice: PerformanceCosts.Device, s: PerformanceSettings): String {
-        val minutes = s.speechEngineIdleMinutes
-        if (!speech || minutes == 0) return ""
-        val voice = costDevice.voiceResident ?: return ""
-        val memory = voice.memoryMb?.takeIf { it >= 1 } ?: return ""
-        val about = if (voice.estimated) "约" else ""
-        return "\n语音用后内存$about +${memory.roundToInt()} MB，空闲 $minutes 分钟后释放"
     }
     // 开销列表里的开关：和各自设置页写同一个值。
     fun toggle(item: PerformanceCosts.Item, on: Boolean) {
