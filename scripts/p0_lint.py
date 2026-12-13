@@ -59,11 +59,15 @@ def is_const(arg: str) -> bool:
 RULES = {
     "not-null": re.compile(r"!!(?!=)"),
     "throwing": re.compile(r"\.(first|last|single|random)\(\)|\.reduce\s*\{"),
-    "remember-cond": re.compile(r"(&&|\|\|)\s*remember\w*\s*[({]"),
-    "remember-elvis": re.compile(r"\?:\s*remember\w*\s*[({]"),
     "div-size": re.compile(r"/\s*\w+(\.\w+)*\.(size|length|count\(\))\b(?!\s*\.coerceAtLeast)"),
 }
 
+
+REMEMBER = r"(?:[A-Za-z_]\w*\.)*remember(?:[A-Z]\w*)?\s*[({]"  # remember { / rememberFoo(，不认 remembersX(
+MULTILINE = {
+    "remember-cond": re.compile(r"(?:&&|\|\|)\s*\(*\s*" + REMEMBER),
+    "remember-elvis": re.compile(r"\?:\s*\(*\s*" + REMEMBER),
+}
 
 # 一处都不许有的规则（已经清零，再出现就是新写的）。
 STRICT = ("remember-cond",)
@@ -100,6 +104,10 @@ def scan_file(path: Path) -> dict[str, list[tuple[int, str]]]:
         for no, line in enumerate(lines, 1):
             if pattern.search(line):
                 add(rule, no)
+    # 跨行：`a &&` 换行接 `pkg.rememberX(...)`、`(rememberX(...) ||`（1.16.11 闪退就是这样写的）。
+    for rule, pattern in MULTILINE.items():
+        for m in pattern.finditer(text):
+            add(rule, text.count("\n", 0, m.end()) + 1)
     return hits
 
 

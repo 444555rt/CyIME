@@ -64,6 +64,21 @@ class P0LintTest(unittest.TestCase):
             self.assertEqual([n for n, _ in found['div-size']], [6])
             self.assertEqual([n for n, _ in found['remember-elvis']], [7])
 
+    def test_multi_line_and_qualified_remember_is_caught_like_the_real_1_16_11_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Tree(tmp)
+            t.write('A.kt', 'if (!floating && !expanded &&\n'
+                            '    com.example.ui.rememberKeyboardInputPreferences(isDark).fillBlankAreas &&\n'
+                            '    !sideControls) {}\n'
+                            'val filled = !expanded &&\n'
+                            '    (com.example.ui.rememberKeyboardInputPreferences(isDark).fillBlankAreas ||\n'
+                            '        sideControls)\n'
+                            'if (!isT9 && state.remembersEnglishOnEnter(input)) {}\n'
+                            'val a = x ?: InputModes.rememberedModes(service)\n')
+            found = m.scan_file(t.src / 'A.kt')
+            self.assertEqual([n for n, _ in found['remember-cond']], [2, 5])
+            self.assertNotIn('remember-elvis', found)
+
     def test_ratchet_blocks_a_new_hit_and_passes_when_counts_shrink(self):
         with tempfile.TemporaryDirectory() as tmp:
             t = Tree(tmp)
