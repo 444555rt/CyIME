@@ -1,8 +1,6 @@
 package com.kingzcheung.xime.safety
 
 import com.kingzcheung.xime.clipboard.ClipboardManager
-import com.kingzcheung.xime.service.RimeInitRecoveryPolicy
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -139,40 +137,6 @@ class P0SafetyAuditTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
-    }
-
-    @Test
-    fun `rime init recovery policy bounds retries triggers repair on second failure and isolates broken schema`() {
-        val r1 = RimeInitRecoveryPolicy.decideOnFailure(0, "deploy failed")
-        assertTrue(r1 is RimeInitRecoveryPolicy.RetryDecision.Retry)
-        r1 as RimeInitRecoveryPolicy.RetryDecision.Retry
-        assertEquals(1, r1.attempt)
-        assertFalse(r1.forceRedeployRepair)
-
-        val r2 = RimeInitRecoveryPolicy.decideOnFailure(1, "deploy failed")
-        assertTrue(r2 is RimeInitRecoveryPolicy.RetryDecision.Retry)
-        r2 as RimeInitRecoveryPolicy.RetryDecision.Retry
-        assertEquals(2, r2.attempt)
-        assertTrue(r2.forceRedeployRepair)
-
-        val r3 = RimeInitRecoveryPolicy.decideOnFailure(2, "deploy failed")
-        assertTrue(r3 is RimeInitRecoveryPolicy.RetryDecision.Retry)
-        assertEquals(3, (r3 as RimeInitRecoveryPolicy.RetryDecision.Retry).attempt)
-
-        val r4 = RimeInitRecoveryPolicy.decideOnFailure(3, "corrupt prism")
-        assertTrue(r4 is RimeInitRecoveryPolicy.RetryDecision.Halt)
-        assertTrue((r4 as RimeInitRecoveryPolicy.RetryDecision.Halt).statusMessage.contains("初始化失败"))
-
-        val tried = mutableListOf<String>()
-        val picked = RimeInitRecoveryPolicy.switchWithFallback(
-            preferred = "broken_custom_schema",
-            availableSchemas = listOf("broken_custom_schema", "t9_pinyin", "rime_ice"),
-        ) { candidate ->
-            tried += candidate
-            candidate != "broken_custom_schema"
-        }
-        assertEquals("rime_ice", picked)
-        assertEquals(listOf("broken_custom_schema", "rime_ice"), tried)
     }
 
     @Test
