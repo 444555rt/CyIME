@@ -423,10 +423,13 @@ fun KeyboardView(
     // 键上滑动按键盘选（他 12-13）：屏幕上是哪类键盘就只留那类键盘选的一种，下面所有按键代码读这一份（见 KeySlides）。
     // 数字、符号页、注音、假名、笔画键盘为 null：键上滑行、笔画筛选、键盘手写都关，角标照存着的方式。
     val slideKeyboard = SlideKeyboard.of(state.inputProfile, state.isAsciiMode, keyboardState.isFullKeyboard)
-    val inputPreferences = remember(storedInputPreferences, splitFitsScreen, slideKeyboard) {
+    // 空格上的布局名换布局后淡出（他 12-13）：开关和布局矩阵都在这里定，空格键只看合出来的一个值。
+    val spaceNameFade = storedInputPreferences.spaceNameFade && com.kingzcheung.xime.settings.LayoutFeatures.supports(
+        com.kingzcheung.xime.settings.LayoutFeature.SPACE_NAME_FADE, state.inputProfile)
+    val inputPreferences = remember(storedInputPreferences, splitFitsScreen, slideKeyboard, spaceNameFade) {
         (if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
             storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences)
-            .forSlideKeyboard(slideKeyboard).copy(slideView = true)
+            .forSlideKeyboard(slideKeyboard).copy(slideView = true, spaceNameFade = spaceNameFade)
     }
     // 「ing 放在 Shift 键上」与「中排显示分号键」决定 26 键第二排补不补分号键；只由输入法自己的键盘交给 KeysConfigHelper（设置页的预览不改它）。
     LaunchedEffect(inputPreferences.doublePinyinSemicolonOnShift, inputPreferences.qwertySemicolonKey) {

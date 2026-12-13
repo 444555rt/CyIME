@@ -1071,6 +1071,38 @@ internal fun KeyboardAppearanceSettings() {
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
+                    // 空格上的布局名换布局后淡出（他 12-13，群友嫌「中文26键」几个字多余，默认开）：
+                    // 换布局时还看得到是哪个布局，1 秒多后淡成空格图标。所有布局的空格都是同一个键（LayoutFeature.SPACE_NAME_FADE）。
+                    Row(
+                        modifier = Modifier.settingsSearchAnchor("空格上的布局名换布局后淡出")
+                            .fillMaxWidth()
+                            .testTag("space-name-fade")
+                            .toggleable(value = keyPrefs.spaceNameFade, role = Role.Switch) {
+                                keyPrefs.copy(spaceNameFade = it).save(context)
+                            }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "空格上的布局名换布局后淡出",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (keyPrefs.hideFunctionKeyHints) "「功能键不显示提示字」开着，空格平时本来就只有图标"
+                                    else "换布局时空格写出「中文26键」等，1 秒多后淡成空格图标；关掉一直显示",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = keyPrefs.spaceNameFade, onCheckedChange = null)
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
                     val showPressBubble = keyPrefs.showPressBubble
                     Row(
                         modifier = Modifier.settingsSearchAnchor("点按弹出气泡")

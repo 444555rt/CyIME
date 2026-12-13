@@ -159,6 +159,15 @@ class KeyboardInputPreferencesTest {
         assertTrue(KeyboardInputPreferences.CORNER_HINT_OPACITY_KEY in KeyboardInputPreferences.watchedKeys)
     }
 
+    @Test fun `space layout name fades by default and can be turned back to always shown`() {
+        // 他 12-13：群友嫌空格上「中文26键」多余，默认换布局时写一下再淡掉；关掉回到一直显示。
+        assertTrue(KeyboardInputPreferences().spaceNameFade)
+        assertTrue(KeyboardInputPreferences.read(context).spaceNameFade)
+        KeyboardInputPreferences.read(context).copy(spaceNameFade = false).save(context)
+        assertEquals(false, KeyboardInputPreferences.read(context).spaceNameFade)
+        assertTrue(KeyboardInputPreferences.SPACE_NAME_FADE_KEY in KeyboardInputPreferences.watchedKeys)
+    }
+
     @Test fun `time and date candidates are off by default and stay on once turned on`() {
         // 更新不改原有习惯（用户 10-31）：新功能默认关，在 语言与方案 › 中文输出 打开。
         assertEquals(false, KeyboardInputPreferences().datetimeCandidates)
