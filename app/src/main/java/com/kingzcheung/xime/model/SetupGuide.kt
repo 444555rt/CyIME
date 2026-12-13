@@ -245,10 +245,7 @@ object SetupGuide {
         }
         val inputFailed = applyInput(app, plan.input, hideDoublePinyin, facts.online)
         // 候选栏右边的键：和设置页选卡片写同一处；没改就不动（不把记下的左右滑开关冲掉）。
-        val rightKeyLine = plan.answers.candidateRightKey.takeIf { it != SettingsPreferences.candidateRightKey(app) }?.let {
-            SettingsPreferences.setCandidateRightKey(app, it)
-            "候选栏右边的键改成「${com.kingzcheung.xime.ui.settings.candidateRightKeyName(it)}」。"
-        }
+        val rightKeyLine = applyCandidateRightKey(app, plan.answers.candidateRightKey)
         val inputDone = (plan.input.lines + listOfNotNull(rightKeyLine, plan.input.hideLine?.takeIf { hideDoublePinyin },
             plan.turnOff.takeIf { it.isNotEmpty() }?.let { off -> "为省内存关掉了：${off.joinToString("、") { it.title }}。" }))
             .filterNot { it.startsWith("打字方式还是") }
@@ -259,6 +256,17 @@ object SetupGuide {
             "省内存=${plan.answers.memorySaver} 语音卸载=${plan.voiceIdleMinutes} 关掉=${plan.turnOff.map { it.id }}")
         return Result(removing.count { it.source == SetupSource.ON_PHONE } - failed.size, freed, fromNetwork.sumOf { it.bytes }, waiting, failed,
             inputDone, inputFailed, fromNetwork.map { it.id }, fromPackage.map { it.id })
+    }
+
+    /**
+     * 推荐配置页「候选栏右侧按键」：和设置页选卡片写同一处（SettingsPreferences.setCandidateRightKey），没改就不动
+     * （不把记下的左右滑开关冲掉）。返回完成页那一句；没改返回 null。
+     */
+    internal fun applyCandidateRightKey(context: Context, mode: com.kingzcheung.xime.settings.CandidateRightKey): String? {
+        if (mode == SettingsPreferences.candidateRightKey(context)) return null
+        SettingsPreferences.setCandidateRightKey(context, mode)
+        return "候选栏右边的键改成「${com.kingzcheung.xime.ui.settings.candidateRightKeyName(mode)}」。" +
+            if (mode == com.kingzcheung.xime.settings.CandidateRightKey.CLOSE) "取消输入点右边的 ×，左边不放取消键。" else ""
     }
 
     /** 「更多配置」要问的现在的值；在 IO 线程调用（玻璃效果的实测代价要读文件）。 */
@@ -277,6 +285,9 @@ object SetupGuide {
             }.getOrNull(),
             reverseDeleteSwipe = keys.reverseDeleteSwipe,
             glideLock = glideLock(keys),
+            cornerSymbolInput = keys.cornerSymbolInput,
+            keySlides = keys.keySlides,
+            candidateRightKey = SettingsPreferences.candidateRightKey(context),
         )
     }
 
@@ -294,7 +305,7 @@ object SetupGuide {
             feedback = SetupMore.feedbackOf(SettingsPreferences.isSoundEnabled(context), SettingsPreferences.isVibrationEnabled(context)),
             glass = glass,
             autoPunctuation = SettingsPreferences.isSttAutoPunctuation(context),
-            // 存着的角标方式，不管滑行：开着滑行时键盘按长按处理，关了滑行就回到这里存的方式（见 SetupMore.effectiveCorner）。
+            // 存着的角标方式：键上滑动选「角标」的键盘照它输入角标；选了别的功能的键盘角标改为长按（KeySlides）。
             corner = when {
                 keys.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS ->
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS
@@ -329,7 +340,7 @@ object SetupGuide {
                 .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.english)
                 .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.chinese)
                 .save(app)
-        // 和设置页三张卡同一个写法（选长按顺带打开九键拂动）。
+        // 和设置页三张卡同一个写法：只改角标方式，不动任何键盘的「键上滑动」。
         if (to.corner != from.corner) to.corner.applyTo(KeyboardInputPreferences.read(app)).save(app)
         if (to.reverseSwipe != from.reverseSwipe)
             KeyboardInputPreferences.read(app).copy(reverseSymbolSwipe = to.reverseSwipe).save(app)
