@@ -279,6 +279,38 @@ private fun LayoutDisplayPage(
                         )
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    // 群友 12-13：关键盘时在数字键，下次打开也在数字键。默认关（#334 要的是收起就回字母页）。
+                    // 按应用记；数字框、密码框、网址邮箱框照输入框（KeyboardPageMemory）。所有布局都开（LayoutFeature.KEYBOARD_PAGE_MEMORY）。
+                    var keyboardPageMemory by remember {
+                        mutableStateOf(SettingsPreferences.isKeyboardPageMemoryEnabled(context))
+                    }
+                    Row(
+                        modifier = Modifier.settingsSearchAnchor("记住上次停在的数字/符号页")
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "记住上次停在的数字/符号页",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "收起键盘时停在数字键盘或符号页，下次在同一个应用里打开还在这页；数字框、密码框照输入框的要求",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = keyboardPageMemory,
+                            onCheckedChange = { newValue ->
+                                keyboardPageMemory = newValue
+                                SettingsPreferences.setKeyboardPageMemoryEnabled(context, newValue)
+                            }
+                        )
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     // 数字位置（11-22 群里有人要，默认 1 2 3 在上不变）：两张小键盘图点选，见 NumberPadOrderChoice.kt。
                     NumberPadOrderChoice()
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))

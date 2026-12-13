@@ -43,6 +43,11 @@ enum class LayoutFeature(
     /** 工具栏按钮长按出快捷选项：输入方式换布局、表情最近几个、其余进设置（12-07 长按优化）。工具栏各布局共用。 */
     TOOLBAR_QUICK_MENU("工具栏按钮长按快捷选项", ALL_SCHEMES, emptySet()),
     /**
+     * 记住上次停在的数字/符号页（群友 12-13）：数字键盘、符号面板是各布局共用的同一块，记的是页不是键，
+     * 什么都不要求，所有布局都开（手写、笔画上进的数字页也记）。开关在 XimeInputMethodService.keyboardPageMemoryOn 读这里。
+     */
+    KEYBOARD_PAGE_MEMORY("记住上次停在的数字/符号页", ALL_SCHEMES, emptySet()),
+    /**
      * 候选里的表情：最多一个、最早排第三（引擎 emoji_limit.h，接在每个方案后面，和布局无关），长按换肤色
      * （KeyboardView emojiTones）。不要求布局有什么：所有布局都开。
      */

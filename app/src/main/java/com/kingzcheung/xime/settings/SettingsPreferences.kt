@@ -201,6 +201,19 @@ object SettingsPreferences {
     fun setAutoNumberKeyboardEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_AUTO_NUMBER_KEYBOARD, enabled).apply()
     }
+
+    const val KEY_KEYBOARD_PAGE_MEMORY = "keyboard_page_memory"
+
+    /**
+     * 「记住上次停在的数字/符号页」（群友 12-13）：收起时停在数字键盘或符号页，下次在同一个应用里打开还在那页。
+     * 默认关：#334 有人要的正相反（手动切的数字页收起就复位），关着时照 #334。
+     */
+    fun isKeyboardPageMemoryEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_KEYBOARD_PAGE_MEMORY, false)
+
+    fun setKeyboardPageMemoryEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_KEYBOARD_PAGE_MEMORY, enabled).apply()
+    }
     
     const val KEY_SPLIT_KEYBOARD = "split_keyboard_enabled"
 

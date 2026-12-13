@@ -911,6 +911,27 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var editorRestricted: Boolean = false
     /** 秘密输入框（密码/TYPE_NULL）：英文联想与回删替换的统一禁用线 */
     private var editorSecret: Boolean = false
+
+    /** 「记住上次停在的数字/符号页」：按应用记收起时停的页，只在内存里（见 KeyboardPageMemory）。 */
+    private val keyboardPageMemory = com.kingzcheung.xime.keyboard.KeyboardPageMemory()
+
+    /** 开关开着，这种布局也登记了（LayoutFeature.KEYBOARD_PAGE_MEMORY，所有布局都开）。 */
+    private fun keyboardPageMemoryOn(): Boolean = SettingsPreferences.isKeyboardPageMemoryEnabled(this) &&
+        com.kingzcheung.xime.settings.LayoutFeatures.supports(
+            com.kingzcheung.xime.settings.LayoutFeature.KEYBOARD_PAGE_MEMORY, uiState.value.inputProfile)
+
+    /** 收起键盘、离开输入框时记下停在哪页；一次弹出只记一次。 */
+    private fun leaveKeyboardPage() = keyboardPageMemory.leave(keyboardViewModel.page.value, keyboardPageMemoryOn())
+
+    /**
+     * 当前输入框该回到的数字/符号页。实体键盘浮条、语音（含悬浮条）、手写全屏时不放：那些时候键盘上本来就不是这几页。
+     * 输入框要数字键盘时由调用处照输入框（resetKeyboard / applyPreparedEditorKeyboard 的 forceNumberPanel 先赢）。
+     */
+    internal fun rememberedKeyboardPage(): com.kingzcheung.xime.keyboard.RememberedPage? {
+        val state = uiState.value
+        if (state.isCompact || state.isVoiceMode || state.voiceCollapsed || state.handwritingExpanded) return null
+        return keyboardPageMemory.recall(keyboardPageMemoryOn())
+    }
     private var floatingWinX = 100
     private var floatingWinY = 300
     
@@ -4823,6 +4844,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return
         }
         lockCompositionSuspended = false
+        // 键盘开着时宿主重启输入（换了个框，不经 onFinishInput）：先记下上一个框停在哪页。
+        if (restarting && imeWindowShown) leaveKeyboardPage()
         // 新连接开始时旧组合区一律失效；同一输入框重启时撤掉被定格的拼音编码。
         val identity = attribute?.let { Triple(it.packageName, it.fieldId, it.inputType) }
         val sameField = restarting && identity != null && identity == lastEditorIdentity
@@ -4956,9 +4979,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             (EditorInfoClassifier.isNumberEditor(attribute) && autoNumberKeyboard)
         val keyboardRestart = restarting && (lastStartWantedNumberPanel ?: wantsNumberPanel) == wantsNumberPanel
         lastStartWantedNumberPanel = wantsNumberPanel
+        // 记住的数字/符号页只管普通文字框（含搜索/网址两用栏）：密码框、数字/电话/日期框、网址邮箱框、设置里的试打框
+        // 都照输入框自己的要求，既不记也不放。
+        keyboardPageMemory.enterField(attribute?.packageName, !settingsPreviewEditor && !editorSecret && !wantsNumberPanel &&
+            editorInputPolicy.field.kind in setOf(EditorFieldPolicy.Kind.TEXT, EditorFieldPolicy.Kind.SEARCH_OR_ADDRESS))
         if (!keyboardRestart) keyboardViewModel.resetKeyboard(uiState.value.isAsciiMode,
             uiState.value.currentSchemaId.ifBlank { SettingsPreferences.getCurrentSchema(this) },
-            wantsNumberPanel)
+            wantsNumberPanel, rememberedKeyboardPage())
         synchronizeKeyboardInputSession()
 
         // 先重置候选状态到初始值，避免前一 session 的残留状态影响新输入
@@ -5126,6 +5153,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 scheduleVoicePillResume()
             }
         }
+        // 「记住上次停在的数字/符号页」：同一个框收起再弹出时（不经 onStartInput），收起时被打回字母页的那页放回来。
+        keyboardPageMemory.shown()
+        rememberedKeyboardPage()?.let { keyboardViewModel.restoreRememberedPage(it) }
         restoreHandwritingFullscreen()
         applyWindowBackground()
         // 切回同一个窗口可能不再走 onWindowShown，卡片尺寸相同也要重算应用避让位置。
@@ -5760,6 +5790,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // 先记下停在哪页，后面关工具页、复位键盘都在这之后。
+        if (imeWindowShown) leaveKeyboardPage()
         keyRouter.cancelPendingSendFallback()
         com.kingzcheung.xime.ui.keyboard.KeyPressOrder.discardDeferredTaps()
         keyRouter.dismissDeletionRecovery()
@@ -5807,6 +5839,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowHidden() {
+        if (imeWindowShown) leaveKeyboardPage()
         super.onWindowHidden()
         if (::keyboardContainer.isInitialized) keyboardContainer.clearMouseHover()
         gamepadInput.reset()
@@ -5853,7 +5886,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!keepVoice) clearInputState()
         // 手动切到的数字面板只算这一次输入：收起键盘就回到主键盘，下次弹出（同一个框或别的框）不再停在数字面板（#334）。
         // 数字框（自动数字面板）、剪贴板表情这些覆盖页、留着的语音条都不动。
-        if (!keepVoice && lastStartWantedNumberPanel != true && keyboardViewModel.page.value.let {
+        // 开了「记住上次停在的数字/符号页」且这个框记着数字页时不复位（下次弹出本来就要回到它）；关着照 #334。
+        if (!keepVoice && lastStartWantedNumberPanel != true &&
+            keyboardPageMemory.recall(keyboardPageMemoryOn()) == null && keyboardViewModel.page.value.let {
                 it is com.kingzcheung.xime.keyboard.KeyboardPage.Panel && it.type == com.kingzcheung.xime.keyboard.PanelType.NUMBER })
             keyboardViewModel.resetKeyboard(uiState.value.isAsciiMode,
                 uiState.value.currentSchemaId.ifBlank { SettingsPreferences.getCurrentSchema(this) })
@@ -6592,6 +6627,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 语音听写中：收起成底部悬浮条，语音继续（仿 Gboard），不结束本次听写。
         if (collapseToVoicePill(VoiceSessionEnd.COLLAPSE_BUTTON)) return
         KeyboardPanelLaunch.closeTypingTrial?.invoke()
+        // 收起按钮：先记下停在哪页，下面 clearInputState 会关掉符号面板，键盘那边也会复位成字母页。
+        leaveKeyboardPage()
         clearInputState()
         requestHideSelf(0)
     }

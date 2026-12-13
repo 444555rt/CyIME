@@ -772,22 +772,47 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     internal fun applyPreparedEditorKeyboard(
         isAsciiMode: Boolean, schemaId: String, handwriting: Boolean,
         restarting: Boolean, forceNumberPanel: Boolean,
+        remembered: com.kingzcheung.xime.keyboard.RememberedPage? = null,
     ) {
         if (restarting && !handwriting) return
         // The picker or the user may already have opened OCR while the engine was preparing.
         // Snapshot NOW, not when the background work started, so cancel/other tools also win.
         val visiblePage = _page.value
+        // 输入框要数字键盘时照输入框；否则回到这个应用上次停的数字/符号页（KeyboardPageMemory）。
+        val restore = remembered.takeUnless { forceNumberPanel }
         if (handwriting) switchMain(MainType.HANDWRITING)
         else resetKeyboard(isAsciiMode, schemaId, forceNumberPanel)
+        // 数字/常用符号面板放在准备好的键盘上；准备时开着的工具页（OCR 等）照旧盖在上面，关掉回到这页。
+        if (restore != null && restore != com.kingzcheung.xime.keyboard.RememberedPage.SYMBOL) restoreRememberedPage(restore)
         _page.value = visiblePage.afterEditorPreparation(_page.value)
         // A delayed engine preparation must not reintroduce handwriting beneath an open clipboard.
         if (visiblePage is KeyboardPage.Overlay && leaveHandwritingForClipboard(visiblePage.route)) {
             showOverlay(visiblePage.route, visiblePage.backStack)
+        } else if (restore == com.kingzcheung.xime.keyboard.RememberedPage.SYMBOL && visiblePage !is KeyboardPage.Overlay) {
+            // 符号面板本身是覆盖页：只在没别的工具页开着时打开，不叠两层。
+            restoreRememberedPage(restore)
         }
         _syncViewState()
     }
 
-    fun resetKeyboard(isAsciiMode: Boolean, schemaId: String = "", forceNumberPanel: Boolean = false) {
+    /**
+     * 回到记住的数字/符号页（[com.kingzcheung.xime.keyboard.KeyboardPageMemory]）。只从文字键盘（含手写、笔画）上进：
+     * 已经在那页、开着别的面板或工具页、在语音页时都不动。从手写进的数字页，「返回」回手写。
+     */
+    fun restoreRememberedPage(page: com.kingzcheung.xime.keyboard.RememberedPage) {
+        val current = _page.value
+        if (current !is KeyboardPage.Main || current.type == MainType.VOICE) return
+        when (page) {
+            com.kingzcheung.xime.keyboard.RememberedPage.NUMBER -> enterPanel(PanelType.NUMBER)
+            com.kingzcheung.xime.keyboard.RememberedPage.COMMON_SYMBOL -> enterPanel(PanelType.COMMON_SYMBOL)
+            com.kingzcheung.xime.keyboard.RememberedPage.SYMBOL -> showOverlay(OverlayRoute.Symbol)
+        }
+    }
+
+    fun resetKeyboard(
+        isAsciiMode: Boolean, schemaId: String = "", forceNumberPanel: Boolean = false,
+        remembered: com.kingzcheung.xime.keyboard.RememberedPage? = null,
+    ) {
         resetShift()
         _candidatePageExpanded.value = false
         _candidateStripExtended.value = false
@@ -804,6 +829,8 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             if (_page.value !is KeyboardPage.Main) {
                 _page.value = KeyboardPage.Main(MainType.FULL)
             }
+            // 「记住上次停在的数字/符号页」：进新输入框时回到这个应用上次停的那页（输入框要数字键盘时走上面那支）。
+            remembered?.let { restoreRememberedPage(it) }
         }
         // 必须重新推导 viewState：否则 _viewState 停留在旧的面板/覆盖值，
         // 与 UI 实际渲染的 keyboardState 脱节，后续 AsciiModeChanged 会被误判为 panel/overlay 而跳过。
