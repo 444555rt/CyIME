@@ -545,8 +545,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
             "拍照 识字 拍照识字 OCR 扫描 文字识别 图片转文字 相机 下载"),
         // 系统 › 备份与恢复
         SettingsSearchEntry("包含词库和学习记录", backup, SettingsRoutes.Backup, "包含个人词库与学习数据 个人词库 学习数据 自造词 调频 隐私"),
-        SettingsSearchEntry("导出备份", backup, SettingsRoutes.Backup, "导出 备份 zip 换机", anchor = "手机备份（ZIP）"),
-        SettingsSearchEntry("从备份恢复", backup, SettingsRoutes.Backup, "恢复 导入 还原 备份文件", anchor = "手机备份（ZIP）"),
+        SettingsSearchEntry("导出备份", backup, SettingsRoutes.Backup, "导出 备份 zip 换机 打字统计 统计备份 重装 回退", anchor = "手机备份（ZIP）"),
+        SettingsSearchEntry("从备份恢复", backup, SettingsRoutes.Backup, "恢复 导入 还原 备份文件 打字统计 统计恢复 重装 回退", anchor = "手机备份（ZIP）"),
         SettingsSearchEntry("包含剪贴板历史", backup, SettingsRoutes.Backup, "剪贴板 历史 备份 没固定 记录 一起备份", section = "备份内容"),
         SettingsSearchEntry("自定义按键备份", backup, SettingsRoutes.Backup, "自定义按键 按键备份 导出按键 导入按键 上下滑 角标 符号 滑动动作 侧栏 符号预设 保存符号预设 载入符号预设 cyime-keys"),
         SettingsSearchEntry("管理符号预设", backup, SettingsRoutes.Backup, "符号预设 保存符号预设 载入符号预设 存为版本 载入版本 命名版本 自定义按键 26键符号", section = "自定义按键备份"),
@@ -575,7 +575,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("日志查看器", about, SettingsRoutes.LogViewer, "日志 log 崩溃 错误"),
         page("存储空间", about, SettingsRoutes.StorageSpace, "存储 空间 本地存储 占用 清理 缓存 容量 内存 运行内存 RAM 释放 安装包 体积 录音 样本 手写模型"),
         // 入口在首页「智能」组最后一行（带开关，关了统计也在），标题栏右边的小字只在开着时显示。
-        page("打字统计", smart, SettingsRoutes.TypingStats, "统计 字数 打字速度 码长 纠错 按错 首选率 称号 输入统计"),
+        page("打字统计", smart, SettingsRoutes.TypingStats, "统计 字数 打字速度 码长 纠错 按错 首选率 称号 输入统计 统计备份 统计恢复 统计丢了"),
         SettingsSearchEntry("记录打字统计", "$smart › 打字统计", SettingsRoutes.TypingStats, "统计 记录 关闭统计 停止计数 字数 隐私"),
     ).filter {
         // Developer-only tools (handwriting training, speech tuning recordings, raw Rime file manager)

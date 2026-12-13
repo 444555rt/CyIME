@@ -237,7 +237,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("从备份恢复") },
-            text = { Text("备份里的设置和词库会覆盖现在的，剪贴板记录会合并。") },
+            text = { Text("备份里的设置和词库会覆盖现在的，剪贴板记录和打字统计会合并。") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImport = null
@@ -303,7 +303,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                         onCheckedChange = { includeClipboardHistory = it; BackupChoices.setIncludeClipboardHistory(context, it) }
                     )
                     Text(
-                        text = "手机 ZIP 备份总会包含设置、主题、布局和固定的剪贴板记录。不含插件、模型、图片和密码。",
+                        text = "手机 ZIP 备份总会包含设置、主题、布局、打字统计和固定的剪贴板记录。不含插件、模型、图片和密码。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)

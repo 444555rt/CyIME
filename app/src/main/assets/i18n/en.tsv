@@ -3823,7 +3823,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 发送消息，同 Ctrl+回车。	Sends the message, same as Ctrl+Enter.
 只删除键位，不删词库。正在用的话会换回小鹤双拼。	Only the key map is deleted, not dictionaries. If it's in use, Xiaohe is used instead.
 只反转删除键的上下滑，角标方向不变	Reverse only the Delete key's swipes; hint direction stays
-只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields and incognito aren't counted.
+只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。卸载重装前在「备份与恢复」导出备份，统计会一起带走，恢复时合并。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields and incognito aren't counted. Before reinstalling, export a backup in Backup & restore: the stats go with it and are merged back on restore.
 只导出两个字以上、带拼音的词。	Only words of two or more characters with Pinyin are exported.
 只打声母也出词，如 wxzf 出“微信支付”	Type just the initials, e.g. wxzf for 微信支付
 只把这一个字母打成大写。	Types just this letter in uppercase.
@@ -3871,7 +3871,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 在键盘上左右滑动移动光标	Slide across the keyboard to move the cursor
 在「键盘尺寸与位置」里拖出底部留白后，在留白处左右滑动移动光标	After dragging out a bottom margin in “Keyboard size & position”, slide in that space to move the cursor
 备份只存到你选的位置，不会上传。	Backups are saved only where you choose and never uploaded.
-备份里的设置和词库会覆盖现在的，剪贴板记录会合并。	Settings and dictionaries in the backup replace the current ones; clipboard items are merged.
+备份里的设置和词库会覆盖现在的，剪贴板记录和打字统计会合并。	Settings and dictionaries in the backup replace the current ones; clipboard items and typing stats are merged.
 复制的密码也记下来，显示成圆点，1 小时后自动删除	Keep copied passwords too, shown as dots and deleted after 1 hour
 多按了一个键也能出想打的词，如 woomen 出“我们”	Get the intended word with an extra key, e.g. woomen → 我们
 字号、注释、按钮、编码显示	Font size, annotations, buttons, input display
@@ -4917,7 +4917,7 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 
 # 跨端备份
 包含词库和学习记录	Include dictionaries and learning history
-手机 ZIP 备份总会包含设置、主题、布局和固定的剪贴板记录。不含插件、模型、图片和密码。	Phone ZIP backups include settings, themes, layouts and pinned clipboard items. Plugins, models, images and passwords are excluded.
+手机 ZIP 备份总会包含设置、主题、布局、打字统计和固定的剪贴板记录。不含插件、模型、图片和密码。	Phone ZIP backups include settings, themes, layouts, typing stats and pinned clipboard items. Plugins, models, images and passwords are excluded.
 手机备份（ZIP）	Phone backup (ZIP)
 跨端备份（JSON）	Cross-device backup (JSON)
 与其他设备共享输入偏好、配色和候选显示。开启「包含词库和学习记录」后，还会导出拼音词库、短语、联想和兼容的 Rime 选词记录。导入时可分项选择，保留本机布局。	Share typing preferences, colors and candidate display settings. Enable “Include dictionaries and learning history” to add pinyin dictionaries, phrases, predictions and compatible Rime selections. Choose what to import and keep this device’s layout.

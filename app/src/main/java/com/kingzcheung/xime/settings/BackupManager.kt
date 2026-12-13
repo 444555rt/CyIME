@@ -22,6 +22,8 @@ import java.util.zip.ZipOutputStream
  * - `_xime_backup/cells/<name>`                     导入、下载的分类词库（[isCellEntry]），不论是否勾选个人数据
  * - `_xime_backup/clipboard.json`                   剪贴板文字记录（[ClipboardExport] 的 JSON，见 [clipboardBackupItems]），
  *   恢复时合并进剪贴板，已有的不重复；旧版恢复不认识这个条目，会跳过
+ * - `_xime_backup/typing_stats.txt`                打字统计（只有数字，[TYPING_STATS_ENTRY]），总会带；恢复时合并进现在的统计，
+ *   同一份备份恢复几次不会重复加（[com.kingzcheung.xime.stats.TypingStats.restoreBackup]）；旧版恢复会跳过
  * - 包根的 rime 文件：`*.custom.yaml`、自定义布局方案、themes/ 背景图；
  *   勾选个人数据时另含 userdb（自造词与调频）、自定义短语与个人词库
  * - v1 的插件条目（plugin_configs/、plugins.xml、plugins/）仍可恢复，本地备份不再生成
@@ -116,18 +118,40 @@ object BackupManager {
     }.onFailure { Log.w(TAG, "clipboard backup skipped", it) }.getOrNull()
 
     /** 备份包里的剪贴板记录；没有（旧备份）或太大时为 null。 */
-    internal fun clipboardEntry(bytes: ByteArray): String? = ZipInputStream(bytes.inputStream()).use { input ->
-        generateSequence { input.nextEntry }.firstOrNull { incomingEntry(it.name) == CLIPBOARD_ENTRY } ?: return null
-        val out = java.io.ByteArrayOutputStream()
-        val chunk = ByteArray(64 * 1024)
-        while (true) {
-            val read = input.read(chunk)
-            if (read < 0) break
-            out.write(chunk, 0, read)
-            if (out.size() > com.kingzcheung.xime.clipboard.ClipboardImport.MAX_FILE_BYTES) return null
+    internal fun clipboardEntry(bytes: ByteArray): String? =
+        metaTextEntry(bytes, CLIPBOARD_ENTRY, com.kingzcheung.xime.clipboard.ClipboardImport.MAX_FILE_BYTES.toLong())
+
+    /**
+     * 打字统计在备份包里的条目（用户 12-13 转述：1.16.10 回退要卸载重装，统计全没了，备份里也没有）。
+     * 只有计数，没有打过的文字，所以不看「包含词库和学习记录」，总会带。不放进 `files/`：旧版恢复见到不认识的 `files/` 条目会整包报错，
+     * 放在元数据根下旧版会跳过。恢复不走文件覆盖：统计在输入法进程内存里，盖了文件也会被下一次写盘盖回去，改由 [importBackup] 合并。
+     */
+    internal const val TYPING_STATS_ENTRY = META_PREFIX + "typing_stats.txt"
+
+    /** 备份包里的打字统计文本；旧备份没有、或大得不像统计时为 null。 */
+    internal fun typingStatsEntry(bytes: ByteArray): String? = metaTextEntry(bytes, TYPING_STATS_ENTRY, MAX_TYPING_STATS_BYTES)
+
+    /** 打字统计文件正常几十 KB（按天明细最多 400 天），超过这个就不认。 */
+    private const val MAX_TYPING_STATS_BYTES = 4L * 1024 * 1024
+
+    /** 本机打字统计写成备份条目；没有统计或读不到时为 null（不影响其余备份）。 */
+    private fun typingStatsBackupText(context: Context): String? = runCatching {
+        com.kingzcheung.xime.stats.TypingStats.backupText(context)
+    }.onFailure { Log.w(TAG, "typing stats backup skipped", it) }.getOrNull()
+
+    private fun metaTextEntry(bytes: ByteArray, entryName: String, maxBytes: Long): String? =
+        ZipInputStream(bytes.inputStream()).use { input ->
+            generateSequence { input.nextEntry }.firstOrNull { incomingEntry(it.name) == entryName } ?: return null
+            val out = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                out.write(chunk, 0, read)
+                if (out.size() > maxBytes) return null
+            }
+            out.toString(Charsets.UTF_8.name())
         }
-        out.toString(Charsets.UTF_8.name())
-    }
 
     /** 分类词库目录（[CellDictionaryManager.store]）。 */
     internal const val CELLS_DIR = "cell-dictionaries"
@@ -197,8 +221,12 @@ object BackupManager {
         return root.toString()
     }
 
-    /** 写本地备份包到 [output]，返回写入的文件数（不含设置 JSON）。[clipboard]：剪贴板记录 JSON，null 不写。 */
-    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null): Int {
+    /**
+     * 写本地备份包到 [output]，返回写入的文件数（不含设置 JSON）。[clipboard]：剪贴板记录 JSON，null 不写；
+     * [typingStats]：打字统计文本（[TYPING_STATS_ENTRY]），null 不写。
+     */
+    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null,
+        typingStats: String? = null): Int {
         val settingsPrefs = context.getSharedPreferences(PREFS_NAME_SETTINGS, Context.MODE_PRIVATE)
         if (!KeySettingsBackup.canonical(prefsToJson(settingsPrefs))) {
             runCatching {
@@ -233,6 +261,7 @@ object BackupManager {
                     put(META_PREFIX + "prefs/$name.json", keepKeys(prefsToJson(prefs), keys).toByteArray(Charsets.UTF_8))
             }
             clipboard?.let { put(CLIPBOARD_ENTRY, it.toByteArray(Charsets.UTF_8)) }
+            typingStats?.let { put(TYPING_STATS_ENTRY, it.toByteArray(Charsets.UTF_8)) }
             files.forEach { (name, file) ->
                 zos.putNextEntry(ZipEntry(name))
                 file.inputStream().use { it.copyTo(zos) }
@@ -246,14 +275,16 @@ object BackupManager {
     /** 导出到用户选择的文档 Uri。 */
     fun exportTo(context: Context, uri: Uri, includePersonal: Boolean, includeClipboardHistory: Boolean = false): Result<Int> = runCatching {
         val clipboard = clipboardBackupJson(context, includeClipboardHistory)
+        val typingStats = typingStatsBackupText(context)
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入所选位置")
-        output.use { writeLocalBackup(context, it, includePersonal, clipboard) }
+        output.use { writeLocalBackup(context, it, includePersonal, clipboard, typingStats) }
     }.onFailure { Log.e(TAG, "exportTo failed", it) }
 
     /** 备份包字节，内容和「导出备份」一样（WebDAV 上传用）。 */
     fun archiveBytes(context: Context, includePersonal: Boolean, includeClipboardHistory: Boolean): ByteArray {
         val clipboard = clipboardBackupJson(context, includeClipboardHistory)
-        return java.io.ByteArrayOutputStream().also { writeLocalBackup(context, it, includePersonal, clipboard) }.toByteArray()
+        val typingStats = typingStatsBackupText(context)
+        return java.io.ByteArrayOutputStream().also { writeLocalBackup(context, it, includePersonal, clipboard, typingStats) }.toByteArray()
     }
 
     /** 从别处（WebDAV）下载的备份包：太大或不是 CyIME 备份时拒绝，和 [readBackup] 同一条规矩。 */
@@ -382,7 +413,7 @@ object BackupManager {
         KeysConfigHelper.loadConfig(context)
     }
 
-    /** 剪贴板记录合并进来，已有的不重复；这一步失败不算恢复失败。只在恢复成功后做（合并的记录退不回去）。 */
+    /** 剪贴板记录、打字统计合并进来，已有的不重复；这一步失败不算恢复失败。只在恢复成功后做（合并的记录退不回去）。 */
     private suspend fun mergeClipboardAfterRestore(context: Context, bytes: ByteArray) {
         runCatching {
             clipboardEntry(bytes)?.let { json ->
@@ -390,6 +421,10 @@ object BackupManager {
                     .importItems(com.kingzcheung.xime.clipboard.ClipboardImport.parse(json))
             }
         }.onFailure { Log.w(TAG, "restore clipboard failed", it) }
+        // 打字统计合并进现在的（不覆盖，重装后新打的不丢）；这一步失败也不算恢复失败。
+        runCatching {
+            typingStatsEntry(bytes)?.let { com.kingzcheung.xime.stats.TypingStats.restoreBackup(context, it) }
+        }.onFailure { Log.w(TAG, "restore typing stats failed", it) }
     }
 
     internal fun preferenceStore(context: Context): BackupPreferenceStore = object : BackupPreferenceStore {

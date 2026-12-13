@@ -437,6 +437,24 @@ class BackupManagerTest {
         assertEquals(null, BackupManager.clipboardEntry(zipOfText(mapOf(BackupManager.META_PREFIX + "settings.json" to "{}"))))
     }
 
+    @Test
+    fun `typing stats entry is read back and skipped by the file restore`() {
+        val stats = "v=1\ntotal=1000,0,0\nid=abc\n"
+        val bytes = zipOfText(linkedMapOf(BackupManager.META_PREFIX + "settings.json" to "{}",
+            BackupManager.TYPING_STATS_ENTRY to stats))
+        assertEquals(stats, BackupManager.typingStatsEntry(bytes))
+        // 文件恢复不认它也不报错（旧版恢复新备份同样跳过）；统计由 importBackup 合并进内存里的那份。
+        val filesDir = tempDir.newFolder("files-typing-stats")
+        assertTrue(restore(filesDir, bytes).isSuccess)
+        assertTrue(!File(filesDir, "typing_stats.txt").exists())
+        assertTrue(File(filesDir, "rime").listFiles().isNullOrEmpty())
+        // 旧备份没有这一项。
+        assertEquals(null, BackupManager.typingStatsEntry(zipOfText(mapOf(BackupManager.META_PREFIX + "settings.json" to "{}"))))
+        // 以后的版本用新前缀写的也认。
+        assertEquals(stats, BackupManager.typingStatsEntry(zipOfText(linkedMapOf(
+            NewerBackupNames.META_PREFIX + "settings.json" to "{}", NewerBackupNames.META_PREFIX + "typing_stats.txt" to stats))))
+    }
+
     // ---- 以后的版本做的备份（换了前缀和几个名字，见 NewerBackupNames） ----
 
     private val newer = NewerBackupNames.META_PREFIX
