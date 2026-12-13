@@ -2,6 +2,9 @@
 // The menu loop below is the one SentenceBlockTranslation (candidate_pins.cc) runs over Rime's candidates.
 #include "../sentence_block.h"
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -52,6 +55,47 @@ int main() {
                          {"错句", true}};
   shown = Menu(late, blocked);
   Expect(shown[6] == "错句", "already below place 6: unchanged");
+
+  // The filter reads the file from the Rime user directory it was opened with (candidate_pins.cc Initialize), where
+  // SentenceBlockList.kt writes it: File(userDataDir, FILE_NAME), the same directory the engine is started with.
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "cyime_sentence_block_test";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  Expect(FilePath(dir.u8string()) == dir / "cyime_sentence_block.txt", "path = <user dir>/cyime_sentence_block.txt");
+  {
+    std::ifstream kotlin(fs::path(__FILE__).parent_path() /
+                         "../../../java/com/kingzcheung/xime/settings/SentenceBlockList.kt");
+    std::stringstream source;
+    source << kotlin.rdbuf();
+    if (source.str().empty()) std::printf("skip: SentenceBlockList.kt not found next to this test\n");
+    else Expect(source.str().find(std::string("FILE_NAME = \"") + kFileName + "\"") != std::string::npos,
+                "Kotlin writes the same file name");
+  }
+  const auto write = [&](const std::string& content) {
+    std::ofstream out(dir / kFileName, std::ios::binary | std::ios::trunc);
+    out << content;
+  };
+  BlockFile file;
+  write("jintianwanshang\t今天完善\n");
+  Expect(file.For("jintianwanshang").empty(), "not opened: nothing read");
+  file.Open(dir.u8string());
+  const auto read = file.For("jintianwanshang");
+  Expect(read == std::set<std::string>{"今天完善"}, "opened with the user dir: the line Kotlin wrote is read");
+  std::vector<Item> menu{{"今天完善", true}, {"今天晚上", false}, {"今天", false}, {"金田", false}, {"进", false},
+                         {"今", false}, {"近", false}, {"尽", false}};
+  shown = Menu(menu, read);
+  Expect(shown[0] == "今天晚上" && shown[6] == "今天完善", "the sentence of that code goes after the sixth other");
+  Expect(file.For("nihao").empty(), "another code: nothing");
+  write("jintianwanshang\t今天完善\nnihao\t拟好\n");  // a line added (the size changes): read again
+  Expect(file.For("nihao") == std::set<std::string>{"拟好"}, "file changed: read again");
+  write("nihao\t拟好\n");  // picked by hand once: its line removed
+  Expect(file.For("jintianwanshang").empty(), "line removed: no longer moved");
+  fs::remove(dir / kFileName);  // last line removed (or undo with no file before): the file is deleted
+  Expect(file.For("nihao").empty(), "no file: nothing");
+  write("nihao\t拟好\n");  // undo puts the file back
+  Expect(file.For("nihao") == std::set<std::string>{"拟好"}, "file back: read again");
+  fs::remove_all(dir);
 
   if (failures) return 1;
   std::printf("sentence_block_test: all passed\n");

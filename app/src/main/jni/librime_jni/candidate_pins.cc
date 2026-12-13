@@ -235,38 +235,9 @@ class EmojiLimitTranslation : public Translation {
   an<Candidate> current_;
 };
 
-// 删掉的现算整句（sentence_block.h）：cyime_sentence_block.txt 只由安卓端写，这里按修改时间和大小缓存，变了才重读。
-std::mutex block_mutex;
-std::filesystem::path block_file;
-std::filesystem::file_time_type block_time{};
-std::uintmax_t block_size = 0;
-bool block_loaded = false;
-std::map<std::string, std::set<std::string>> blocked_sentences;
-
-// The sentences blocked for `code` (empty when none), reading the file again when it changed.
-std::set<std::string> BlockedFor(const std::string& code) {
-  std::lock_guard<std::mutex> lock(block_mutex);
-  if (block_file.empty() || code.empty()) return {};
-  std::error_code error;
-  const auto time = std::filesystem::last_write_time(block_file, error);
-  if (error) {  // no file: nothing blocked
-    blocked_sentences.clear();
-    block_loaded = false;
-    return {};
-  }
-  const auto size = std::filesystem::file_size(block_file, error);
-  if (!block_loaded || time != block_time || (!error && size != block_size)) {
-    std::ifstream in(block_file, std::ios::binary);
-    std::stringstream content;
-    content << in.rdbuf();
-    blocked_sentences = sentence_block::Parse(content.str());
-    block_time = time;
-    block_size = error ? 0 : size;
-    block_loaded = true;
-  }
-  const auto found = blocked_sentences.find(code);
-  return found == blocked_sentences.end() ? std::set<std::string>() : found->second;
-}
+// 删掉的现算整句（sentence_block.h）：cyime_sentence_block.txt 只由安卓端写，按修改时间和大小缓存，变了才重读。
+// Initialize 用和 cyime_pins.txt 同一个用户目录打开它；没打开时什么都不挪。
+sentence_block::BlockFile block_file;
 
 // A sentence the engine composed (two words or more), not a dictionary or user word.
 bool ComposedSentence(const an<Candidate>& candidate) {
@@ -345,7 +316,7 @@ class PinFilter : public Filter {
     if (segment->end > segment->start && segment->end <= input.size()) {
       const auto code = NormalizeCode(input.substr(segment->start, segment->end - segment->start));
       pinned_ = PinsOf(code);
-      blocked_ = BlockedFor(code);
+      blocked_ = block_file.For(code);
       if (!blocked_.empty()) { input_ = input; code_ = code; }
     }
     return true;
@@ -421,6 +392,7 @@ void Initialize(const std::string& user_dir) {
     file = std::filesystem::u8path(user_dir) / "cyime_pins.txt";
     Load();
   }
+  block_file.Open(user_dir);
   Registry::instance().Register("cyime_pins", new Component<PinFilter>());
 }
 

@@ -7,8 +7,12 @@
 // Shared by CyIME Android (app/src/main/jni/librime_jni) and CyIME Windows (third_party/cyime-engine/policy); keep both
 // copies identical. No librime types here, so the rules can be tested without the engine (test/sentence_block_test.cc).
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <map>
+#include <mutex>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -56,4 +60,57 @@ inline std::vector<std::size_t> Demote(const std::vector<bool>& blocked) {
     if (blocked[i]) order.push_back(i);
   return order;
 }
+
+// The file's name in the Rime user directory, the same name SentenceBlockList.FILE_NAME writes.
+constexpr char kFileName[] = "cyime_sentence_block.txt";
+
+// <user_dir>/cyime_sentence_block.txt; user_dir is the Rime user directory the engine was started with
+// (RimeEngine.userDataDir, the directory SentenceBlockList.kt is given).
+inline std::filesystem::path FilePath(const std::string& user_dir) {
+  return std::filesystem::u8path(user_dir) / kFileName;
+}
+
+// The file read through a cache: read again only when its modification time or size changed; no file, nothing
+// blocked. Nothing is read before Open (the engine calls it once with the user directory, candidate_pins.cc).
+class BlockFile {
+ public:
+  void Open(const std::string& user_dir) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    path_ = FilePath(user_dir);
+    loaded_ = false;
+    blocked_.clear();
+  }
+  // The sentences blocked for `code` (empty when none).
+  std::set<std::string> For(const std::string& code) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (path_.empty() || code.empty()) return {};
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(path_, error);
+    if (error) {  // no file: nothing blocked
+      blocked_.clear();
+      loaded_ = false;
+      return {};
+    }
+    const auto size = std::filesystem::file_size(path_, error);
+    if (!loaded_ || time != time_ || (!error && size != size_)) {
+      std::ifstream in(path_, std::ios::binary);
+      std::stringstream content;
+      content << in.rdbuf();
+      blocked_ = Parse(content.str());
+      time_ = time;
+      size_ = error ? 0 : size;
+      loaded_ = true;
+    }
+    const auto found = blocked_.find(code);
+    return found == blocked_.end() ? std::set<std::string>() : found->second;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::filesystem::path path_;
+  std::filesystem::file_time_type time_{};
+  std::uintmax_t size_ = 0;
+  bool loaded_ = false;
+  std::map<std::string, std::set<std::string>> blocked_;
+};
 }  // namespace cyime::sentence_block
