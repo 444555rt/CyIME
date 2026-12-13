@@ -80,6 +80,11 @@ internal fun ConnectedClipboardBoard(
     showControls: Boolean = true,
     /** True when opened from the toolbar 常用语 button (#874): opens on the first group without polluting ordinary clipboard position. */
     phrases: Boolean = false,
+    /**
+     * 点记录下的一小块上屏（他 12-13，参照微信输入法）：(那一段, 原来那条记录)。按粘贴上屏，固定/分组记录照旧不进学习。
+     * null 不画那一排（剪贴板搜索结果）。
+     */
+    onSelectPart: ((String, String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { ClipboardImages.getInstance(context) }
@@ -118,6 +123,7 @@ internal fun ConnectedClipboardBoard(
         clipboardListPreviewLines(prefs.getInt(CLIPBOARD_LIST_PREVIEW_LINES_KEY, 1))
     }
     var closeAfterPaste by remember(prefs) { mutableStateOf(clipboardClosesAfterPaste(prefs)) }
+    val showSnippets = remember(prefs) { clipboardShowsSnippets(prefs) }
     // A search submitted from the keyboard search bar shows only its matches (fixed records too).
     val boardQuery by manager.boardQuery.collectAsState()
     // 常用语、图片、表单返回和搜索都有明确的打开位置，不能被上次普通浏览覆盖，也不能反过来把常用语位置写成普通浏览记忆（#874）。
@@ -210,6 +216,7 @@ internal fun ConnectedClipboardBoard(
         },
         countCategory = { filter -> manager.countCategory(filter) }, cardMaxLines = CLIPBOARD_AUTO, cardTextPercent = cardTextPercent, imageHeight = ClipboardImageHeight.FULL,
         recentImageCount = CLIPBOARD_AUTO,
+        onSelectPart = onSelectPart?.takeIf { showSnippets },
         listLayout = listLayout,
         listPreviewLines = listPreviewLines,
         onListLayoutChange = { value ->
@@ -328,6 +335,15 @@ internal fun clipboardClosesAfterPaste(prefs: android.content.SharedPreferences)
 internal fun clipboardClosesAfterPaste(context: Context): Boolean =
     clipboardClosesAfterPaste(context.getSharedPreferences("clipboard_board", Context.MODE_PRIVATE))
 
+/**
+ * 「记录下显示可点的片段」（他 12-13，参照微信输入法）：每条文字记录下面一排小块（网址、号码、邮箱、短语、英文词组），
+ * 点一块只上屏那一段。默认开。拆法见 [com.kingzcheung.xime.clipboard.ClipboardSnippets]。
+ */
+internal const val CLIPBOARD_SNIPPETS_KEY = "snippet_chips"
+
+internal fun clipboardShowsSnippets(prefs: android.content.SharedPreferences): Boolean =
+    prefs.getBoolean(CLIPBOARD_SNIPPETS_KEY, true)
+
 /** 「粘贴后移到最前」（#299）：点一条历史记录上屏后，这条排回最前面。默认关，顺序照复制时间。 */
 internal const val CLIPBOARD_PASTE_TO_TOP_KEY = "paste_to_top"
 
@@ -361,6 +377,8 @@ internal fun ClipboardBoardView(
     onClearCategory: ((ClipboardFilter, List<ClipboardCard>) -> Unit)? = null,
     /** 这一类在整个历史里有几条没固定、没分组的文字记录，确认框用；null 时只数读到的。 */
     countCategory: (suspend (ClipboardFilter) -> Int)? = null,
+    /** 点记录下的一小块上屏：(那一段, 原文)；null 不画那一排小块。 */
+    onSelectPart: ((String, String) -> Unit)? = null,
     /** 文字卡片最多几行；[CLIPBOARD_AUTO] 按记录区高度和字号自己算（12-07 起面板都这样）。 */
     cardMaxLines: Int = 4,
     /** 记录卡片的字号，100 = 跟键盘一样（#497）。只放大卡片里的字，顶栏、分栏不变。 */
@@ -823,6 +841,9 @@ internal fun ClipboardBoardView(
                         masked = card is ClipboardCard.Text && card.item.sensitive && card.key !in revealed,
                         selecting = selecting, keyboardFocused = keyboard?.active == true && card.key == focused,
                         previewHeight = previewHeight,
+                        // 记下的密码不拆；折起来的固定行、多选时不画。
+                        onSnippet = (card as? ClipboardCard.Text)?.takeIf { !it.item.sensitive && !selecting && previewHeight == null }
+                            ?.let { text -> onSelectPart?.let { select -> { part: String -> select(part, text.item.text) } } },
                         imageHeight = imageHeight, recordsHeightDp = stableRecordsHeight,
                         modifier = modifier.onGloballyPositioned { cardBounds[card.key] = it.boundsInRoot() },
                         onClick = {
@@ -1162,6 +1183,8 @@ private fun ClipboardRecordCard(
     imageHeight: ClipboardImageHeight = ClipboardImageHeight.STANDARD, recordsHeightDp: Float = Float.MAX_VALUE,
     /** A kept password not asked to be shown: dots instead of its text (#95). */
     masked: Boolean = false,
+    /** 点记录下的一小块（他 12-13）；null 不画那一排。 */
+    onSnippet: ((String) -> Unit)? = null,
     onClick: () -> Unit, onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1188,21 +1211,39 @@ private fun ClipboardRecordCard(
             onClick = onClick, onLongClick = onLongClick,
             onLongClickLabel = if (selecting) "切换选择" else "更多操作")) {
         when (card) {
-            is ClipboardCard.Text -> Text(if (masked) com.kingzcheung.xime.clipboard.ClipboardLinkChoices.SENSITIVE_MASK
-                else clipboardPreviewText(card.item.text),
-                // A one-line record is as tall as a pinned row and its line sits in the middle; the old
-                // 48dp floor left a strip under the text (user 10-30). Longer text grows the card.
-                Modifier.align(Alignment.CenterStart).fillMaxWidth()
-                    .heightIn(min = if (previewHeight == null) ClipboardPinnedRowHeight else 0.dp)
-                    .wrapContentHeight(Alignment.CenterVertically)
-                    .padding(start = if (selecting || pinned) 28.dp else 8.dp,
-                        // 右下角「⋯」只让出 16dp（三个点画在最右边一窄条），一行记录照旧一行高（让 36dp 时 400dp 宽两列十个字就折成两行）。
-                        end = if (!selecting) 16.dp else if (pinned) 26.dp else 8.dp,
-                        top = if (oneLine) 0.dp else 8.dp, bottom = if (oneLine) 0.dp else 8.dp),
-                color = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
-                fontSize = 16.sp, lineHeight = 23.sp,
-                maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
-                overflow = TextOverflow.Ellipsis)
+            is ClipboardCard.Text -> {
+                val text = card.item.text
+                // 只在要画时拆，放到后台线程（长的一条手机上可能要几毫秒），拆过的从缓存直接拿，卡片高度不跳。
+                val snippets by produceState(
+                    if (onSnippet == null) emptyList() else com.kingzcheung.xime.clipboard.ClipboardSnippets.cached(text).orEmpty(),
+                    text, onSnippet != null) {
+                    value = if (onSnippet == null) emptyList()
+                        else com.kingzcheung.xime.clipboard.ClipboardSnippets.cached(text)
+                            ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                com.kingzcheung.xime.clipboard.ClipboardSnippets.of(text)
+                            }
+                }
+                Column(Modifier.align(Alignment.CenterStart).fillMaxWidth()) {
+                    Text(if (masked) com.kingzcheung.xime.clipboard.ClipboardLinkChoices.SENSITIVE_MASK
+                        else clipboardPreviewText(text),
+                        // A one-line record is as tall as a pinned row and its line sits in the middle; the old
+                        // 48dp floor left a strip under the text (user 10-30). Longer text grows the card.
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = if (previewHeight == null && snippets.isEmpty()) ClipboardPinnedRowHeight else 0.dp)
+                            .wrapContentHeight(Alignment.CenterVertically)
+                            .padding(start = if (selecting || pinned) 28.dp else 8.dp,
+                                // 右下角「⋯」只让出 16dp（三个点画在最右边一窄条），一行记录照旧一行高（让 36dp 时 400dp 宽两列十个字就折成两行）。
+                                end = if (!selecting) 16.dp else if (pinned) 26.dp else 8.dp,
+                                top = if (oneLine) 0.dp else 8.dp,
+                                bottom = if (oneLine) 0.dp else if (snippets.isNotEmpty()) 4.dp else 8.dp),
+                        color = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
+                        fontSize = 16.sp, lineHeight = 23.sp,
+                        maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
+                        overflow = TextOverflow.Ellipsis)
+                    if (snippets.isNotEmpty() && onSnippet != null) ClipboardSnippetRow(snippets, card.key, onSnippet,
+                        Modifier.padding(start = if (pinned) 28.dp else 8.dp, end = 24.dp, bottom = 8.dp))
+                }
+            }
             is ClipboardCard.Image -> {
                 val context = LocalContext.current
                 val density = LocalDensity.current
@@ -1260,6 +1301,30 @@ private fun ClipboardRecordCard(
             ClipboardCardBadge(if (chosen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 if (chosen) "已选" else "未选", Modifier.align(Alignment.TopStart).padding(4.dp)
                     .semantics { selected = chosen; role = Role.Checkbox }, "clipboard-selection:${card.key}")
+        }
+    }
+}
+
+/**
+ * 记录下面的小块（他 12-13，参照微信输入法）：点一块只上屏那一段，小块自己吃掉点击，不会同时上屏整条记录。
+ * 不做成左右滑的一排：记录区左右滑是换分类（clipboardCategorySwipe 在 Initial 阶段先拿手势），会抢掉横滑；
+ * 所以折行排，最多两行，放不下的不显示（最多 [com.kingzcheung.xime.clipboard.ClipboardSnippets.MAX_SNIPPETS] 块）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClipboardSnippetRow(snippets: List<String>, key: String, onSnippet: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(modifier.fillMaxWidth().testTag("clipboard-snippets:$key"), maxLines = 2,
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        snippets.forEachIndexed { index, part ->
+            Box(Modifier.heightIn(min = 30.dp).widthIn(max = 220.dp).clip(RoundedCornerShape(8.dp))
+                .background(colors.onSurface.copy(alpha = .07f))
+                .clickable(role = Role.Button, onClickLabel = "只上屏这一段") { onSnippet(part) }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .testTag("clipboard-snippet:$key:$index"), contentAlignment = Alignment.CenterStart) {
+                Text(part, color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

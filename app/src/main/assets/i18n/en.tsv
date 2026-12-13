@@ -1628,6 +1628,8 @@ CyIME 自己的格式，拼音按字用空格隔开：	CyIME's own format, with 
 只删这一类里没固定、没分组的；键盘上剪贴板在这一类时，⋯ 菜单里也能清空	Deletes only that type's unpinned, ungrouped records; on the keyboard, that tab's ⋯ menu can clear it too
 删除「{0}」里 {1} 条记录？	Delete {1} records in “{0}”?
 固定的和分组里的保留，其余删除后无法恢复。	Pinned and grouped records are kept; the rest can't be recovered.
+记录下显示可点的片段	Tappable snippets under records
+网址、号码、邮箱、短语、英文词组拆成小块，点一下只上屏那一段	Links, numbers, emails, short phrases and English phrases become chips; tap one to enter just that part
 显示	Display
 {0} 个	{0}
 卡片显示行数	Card lines

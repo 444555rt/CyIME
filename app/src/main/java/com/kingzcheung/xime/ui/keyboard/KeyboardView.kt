@@ -3311,6 +3311,12 @@ fun KeyboardView(
                         onOpenSearch = callbacks.onClipboardSearchOpen,
                         onTranslateText = callbacks.onClipboardTranslate?.takeIf { callbacks.clipboardTranslateAvailable() },
                         phrases = p.route.phrases,
+                        // 记录下的小块（他 12-13）：和整条一样按粘贴上屏、听「上屏后自动关闭」，带着原文判断固定/分组的私密上屏。
+                        onSelectPart = callbacks.onClipboardPartSelect?.let { select -> { part: String, source: String ->
+                            callbacks.onClipboardRecordCommitted?.invoke()
+                            select(part, source)
+                            if (com.kingzcheung.xime.ui.menubar.clipboardClosesAfterPaste(keyboardContext)) viewModel.leaveClipboard()
+                        } },
                     )
                     is OverlayRoute.ToolbarCustomize -> ToolbarCustomizeView(
                         toolbarButtons = state.toolbarButtons,
