@@ -4354,7 +4354,6 @@ private fun KeyboardDeployOverlay(
     if (!isDeploying) return
     SplitGapTouchCover()
     val isError = deploymentMessage.contains("超时") || deploymentMessage.contains("失败")
-    val autoRetrying = deploymentMessage.contains("自动重试") || deploymentMessage.contains("自动校验修复")
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -4398,8 +4397,8 @@ private fun KeyboardDeployOverlay(
             if (isError) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = if (autoRetrying) "正在自动处理，未就绪前无法输入" else "自动恢复未成功，可点下方「重新启动输入法」或先切换其他输入法",
-                    color = keyTextColor.copy(alpha = 0.65f),
+                    text = "正在自动处理，未就绪前无法输入",
+                    color = keyTextColor.copy(alpha = 0.5f),
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
@@ -4433,7 +4432,7 @@ private fun KeyboardDeployOverlay(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (stalled || (isError && !autoRetrying)) TextButton(onClick = { com.kingzcheung.xime.service.ImeRestart.restart() },
+                if (stalled) TextButton(onClick = { com.kingzcheung.xime.service.ImeRestart.restart() },
                     modifier = Modifier.testTag("deploy-restart")) {
                     Text("重新启动输入法", color = keyTextColor)
                 }
