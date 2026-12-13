@@ -21,3 +21,6 @@ com.kingzcheung.xime.settings.KeySettingsBackupTest
 com.kingzcheung.xime.settings.PortableBackupTest
 
 # 1.16.11 点手写闪退（remember 放在 && 后面）：静态检查 p0_lint.py remember-cond 一处都不许有
+
+# 1.16.11 点账号框闪退（#1056 #989）：自动填充建议条宽高超出系统规格，inflate 抛异常
+com.kingzcheung.xime.service.InlineSuggestionSizeTest
