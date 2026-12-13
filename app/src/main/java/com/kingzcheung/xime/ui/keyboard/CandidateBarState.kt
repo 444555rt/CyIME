@@ -53,7 +53,9 @@ sealed interface CandidateBarState {
             if (display.smsVerificationCode != null) return true
             return display.candidates.take(display.extractedCount + 1)
                 .any { com.kingzcheung.xime.clipboard.VerificationCodeExtractor.isCode(it.trim()) }
+        }
 
+        /**
          * 候选栏右边出不出 ▾：所有语言、所有打法同一条规矩——打字候选不止一个或后面还有一页，联想（含英文等直接上屏的补全）
          * 不止一个。不许在别处按语言另开关（12-14 英文就是被单独关掉的），LanguageFeatureMatrixTest 按每种语言跑这条。
          */
