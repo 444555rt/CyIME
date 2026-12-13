@@ -28,6 +28,10 @@ data class PerformanceSettings(
     /** 键缝动效的总开关（按键效果）；默认关，中低配关闭。 */
     val keyGapLight: Boolean = false,
     val keyHighlight: Boolean = true,
+    /** 玻璃效果（主题与外观）；液态玻璃建在它上面。低配关掉（12-13：低配和中配原来只差语音释放时间，选了看不出区别）。 */
+    val glass: Boolean = false,
+    /** 动态背景：键盘显示时每分钟多约 22 秒 CPU（平板 12-04 实测），是最大的一项耗电。低配关掉。 */
+    val backgroundMotion: Boolean = false,
 )
 
 /**
@@ -51,8 +55,8 @@ object PerformanceProfile {
             speechRefinerIdleMinutes = 30, speechEngineIdleMinutes = 0),
     )
 
-    /** 档位只关不开的几项（见 [PerformanceSettings]）：高配不动，中配关液态玻璃和键缝动效，低配全关。 */
-    enum class Extra { LIQUID_GLASS, PRESS_BUBBLE, GLIDE_PREVIEW, HANDWRITING_LIVE, KEY_GAP_LIGHT }
+    /** 档位只关不开的几项（见 [PerformanceSettings]）：高配不动，中配关液态玻璃和键缝动效，低配全关（连玻璃和动态背景）。 */
+    enum class Extra { LIQUID_GLASS, PRESS_BUBBLE, GLIDE_PREVIEW, HANDWRITING_LIVE, KEY_GAP_LIGHT, GLASS, BACKGROUND_MOTION }
 
     val turnsOff: Map<PerformanceTier, Set<Extra>> = mapOf(
         PerformanceTier.HIGH to emptySet(),
@@ -66,6 +70,8 @@ object PerformanceProfile {
         Extra.GLIDE_PREVIEW -> glidePreview
         Extra.HANDWRITING_LIVE -> handwritingLive
         Extra.KEY_GAP_LIGHT -> keyGapLight
+        Extra.GLASS -> glass
+        Extra.BACKGROUND_MOTION -> backgroundMotion
     }
 
     private fun PerformanceSettings.core() = PerformanceSettings(keyAnimation, keyGlow, speechRefinerIdleMinutes, speechEngineIdleMinutes, keyHighlight = keyHighlight)
@@ -75,11 +81,14 @@ object PerformanceProfile {
         val preset = checkNotNull(presets[tier])
         val off = turnsOff.getValue(tier)
         return preset.copy(
-            liquidGlass = current.liquidGlass && Extra.LIQUID_GLASS !in off,
+            // 液态玻璃建在玻璃上：玻璃这档要关，液态玻璃也一起算关。
+            liquidGlass = current.liquidGlass && Extra.LIQUID_GLASS !in off && Extra.GLASS !in off,
             pressBubble = current.pressBubble && Extra.PRESS_BUBBLE !in off,
             glidePreview = current.glidePreview && Extra.GLIDE_PREVIEW !in off,
             handwritingLive = current.handwritingLive && Extra.HANDWRITING_LIVE !in off,
             keyGapLight = current.keyGapLight && Extra.KEY_GAP_LIGHT !in off,
+            glass = current.glass && Extra.GLASS !in off,
+            backgroundMotion = current.backgroundMotion && Extra.BACKGROUND_MOTION !in off,
         )
     }
 
@@ -94,7 +103,9 @@ object PerformanceProfile {
             glidePreview = input.glidePreview,
             handwritingLive = input.handwritingRecognizeWhileWriting,
             keyHighlight = KeyEffectPreferences.highlightEnabled(prefs),
-            keyGapLight = KeyGapLightPreferences.enabled(prefs))
+            keyGapLight = KeyGapLightPreferences.enabled(prefs),
+            glass = FrostedGlassPreferences.readProfiles(context).dark.enabled,
+            backgroundMotion = BackgroundMotionPreferences.read(context).enabled)
     }
 
     /** 空闲释放时间的几个档：1、5、10、30、60 分钟和“永不”（0）。明细滑条和 [score] 共用。 */
@@ -240,6 +251,8 @@ object PerformanceProfile {
                 Extra.HANDWRITING_LIVE -> PerformanceCosts.Item.HANDWRITING_LIVE
                 // 只关总开关，各种动效的分项和细调项留着，再打开时还是原来那样。
                 Extra.KEY_GAP_LIGHT -> PerformanceCosts.Item.KEY_GAP_LIGHT
+                Extra.GLASS -> PerformanceCosts.Item.GLASS
+                Extra.BACKGROUND_MOTION -> PerformanceCosts.Item.BACKGROUND_MOTION
             }, false)
         }
     }

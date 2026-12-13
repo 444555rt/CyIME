@@ -743,6 +743,8 @@ object PerformanceCosts {
         Item.GLIDE_PREVIEW.id to { s: PerformanceSettings -> s.glidePreview },
         Item.HANDWRITING_LIVE.id to { s: PerformanceSettings -> s.handwritingLive },
         Item.KEY_GAP_LIGHT.id to { s: PerformanceSettings -> s.keyGapLight },
+        Item.GLASS.id to { s: PerformanceSettings -> s.glass },
+        Item.BACKGROUND_MOTION.id to { s: PerformanceSettings -> s.backgroundMotion },
     )
 
     /**
@@ -751,7 +753,7 @@ object PerformanceCosts {
      */
     fun projected(on: Set<String>, settings: PerformanceSettings): Set<String> {
         val tiered = (on - tierItems.keys) + tierItems.filter { (id, value) ->
-            value(settings) && (id != Item.LIQUID_GLASS.id || Item.GLASS.id in on)
+            value(settings) && (id != Item.LIQUID_GLASS.id || settings.glass)
         }.keys
         val next = if (Item.LIQUID_GLASS.id in tiered) tiered else tiered - liquidStrengthIds
         return if (Item.KEY_GAP_LIGHT.id in next) next else next - KeyGapLightPreferences.eventKeys
