@@ -542,7 +542,11 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         shiftState.doubleTap()
     }
 
+    internal var typedCharacterCount = 0L
+        private set
+
     fun onCharacterTyped() {
+        typedCharacterCount++
         shiftState.onCharacterTyped()
     }
 

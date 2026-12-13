@@ -2063,14 +2063,15 @@ internal fun ShiftCapsKeyButton(
             .onGloballyPositioned { bounds = Rect(dragSpace.point(it), it.size.toSize()) }
             .pointerInput(viewModel, targets) {
                 var lastTap = Long.MIN_VALUE
+                var typedAtLastTap = viewModel.typedCharacterCount
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()
                     keyDown = true
                     suppressCursorMove.value = true
                     currentPress?.invoke("shift")
-                    // Typing consumed the previous one-shot Shift; it cannot start a double tap.
-                    if (viewModel.shiftMode.value != ShiftMode.SINGLE) lastTap = Long.MIN_VALUE
+                    // An intervening letter breaks a double tap even if Shift started in uppercase.
+                    if (viewModel.typedCharacterCount != typedAtLastTap) lastTap = Long.MIN_VALUE
                     // 点按另有用途时（长音键、打拼音时的 Shift 分词）不一按下就亮 Shift：
                     // 按满时限或拖出按键才进入 Shift 按住/拖选，短按松手不闪大写（#464），同时保留组词中 Shift 拖选大写/候选转英文与按住大写。
                     val tapOutput = currentTapKey
@@ -2145,6 +2146,7 @@ internal fun ShiftCapsKeyButton(
                                 val doubleTap = lastTap != Long.MIN_VALUE && down.uptimeMillis - lastTap in 0..viewConfiguration.doubleTapTimeoutMillis
                                 val action = shiftTapAction(currentTapLocks, doubleTap)
                                 currentKey(action)
+                                typedAtLastTap = viewModel.typedCharacterCount
                                 lastTap = if (action == "shift_single") upTime else Long.MIN_VALUE
                             }
                         } else lastTap = Long.MIN_VALUE
