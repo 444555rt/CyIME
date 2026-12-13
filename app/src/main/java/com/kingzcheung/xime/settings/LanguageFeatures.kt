@@ -101,18 +101,12 @@ object LanguageFeatures {
                 "要用英文这套高斯落点模型重测，好了再换；14 键、九键的邻键还是写死的表") { t ->
             t.route == CandidateRoute.ENGINE && t.language == InputLanguage.CHINESE
         },
-        LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
-            "引擎方案里没配按键纠错（日语 azooKey、英文单词方案都没有）") { t ->
-            t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE
-        },
-        LanguageException(LanguageFeature.CONTEXT_RANK, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
-            "上屏前文只接了中文的长句模型") { t -> t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE },
-        LanguageException(LanguageFeature.NEXT_WORD, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
-            "上屏联想只查中文词表") { t -> t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE },
-        LanguageException(LanguageFeature.CANDIDATE_EMOJI, "日语、英文单词方案", LayoutExceptionKind.NOT_YET,
-            "表情候选只接在中文方案（拼音、双拼、注音、自定义编码）后面，日语和英文单词方案没接") { t ->
-            t.route == CandidateRoute.ENGINE && t.language != InputLanguage.CHINESE
-        },
+        LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "日语", LayoutExceptionKind.NOT_YET,
+            "azooKey 没配按键纠错") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+        LanguageException(LanguageFeature.CONTEXT_RANK, "日语", LayoutExceptionKind.NOT_YET,
+            "上屏前文没接进 azooKey") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+        LanguageException(LanguageFeature.NEXT_WORD, "日语", LayoutExceptionKind.NOT_YET,
+            "上屏联想只查中文词表") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
     )
 
     fun decide(feature: LanguageFeature, traits: LanguageTraits): LayoutDecision {

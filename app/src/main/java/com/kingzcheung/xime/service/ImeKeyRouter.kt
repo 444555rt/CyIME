@@ -1012,13 +1012,26 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private fun canSuggestEnglishNextWord(afterPick: Boolean = false): Boolean {
         if (!EnglishNextWords.isEnabled(service)) return false
         val ui = service.uiState.value
-        val english = ui.isAsciiMode || ui.inputProfile.typesLettersDirectly &&
-            ui.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.ENGLISH
+        // 英文单词方案（字母先进组字区）12-14 起也出：中文有上屏联想，英文哪种打法都要有下一词。
+        val english = EnglishWordsCandidates.suggestsNextWord(ui.isAsciiMode, ui.inputProfile.language, ui.inputProfile.scheme)
         return SelectedEnglishCompletion.allowed(english, service.isSecretEditor(), ui.inputTarget.isInternal,
             service.editorInputPolicy.field.scoped, afterPick && com.kingzcheung.xime.settings.IncognitoState.active)
     }
 
     internal val selectedEnglishCompletion = SelectedEnglishCompletion()
+
+    /**
+     * 英文单词方案（12-14）：上屏后光标前是「词 + 空格」（开着选词后自动加空格，或上屏后自己按了空格）时出下一词，
+     * 同直接上屏的英文。在主线程调。
+     */
+    private fun requestWordsSchemeNextWords() {
+        val ui = service.uiState.value
+        if (!typesEnglishWords(ui.inputProfile, ui.isAsciiMode)) return
+        val before = runCatching {
+            service.currentInputConnection?.getTextBeforeCursor(EnglishPreviousWord.SPAN, 0)?.toString()
+        }.getOrNull() ?: return
+        EnglishPreviousWord.before(before, "")?.let { requestEnglishNextWords(it) }
+    }
 
     private fun requestEnglishNextWords(word: String, pick: SelectedEnglishCompletion.Pick? = null) {
         if (!canSuggestEnglishNextWord(afterPick = pick != null) || EnglishNextWords.key(word) == null) return
@@ -2492,6 +2505,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     } else if (!state.isAsciiMode &&
                         hardwareEvent == null && SettingsPreferences.isSpaceCommitAssociationEnabled(service) &&
                         candState.associationCandidates.isNotEmpty() && !candState.isDeletionRecovery &&
+                        // 英文下一词只能点选：空格还是空格（空格的意思不改，他 11-30、12-07）。
+                        englishNextWordList != candState.associationCandidates &&
                         // 打数字给的短语只能点选：数字后面按空格还是空格。
                         !candState.isDigitPhraseList &&
                         // 邮箱后缀只能点选：@ 后面按空格还是空格。
@@ -2504,6 +2519,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             service.commitText(service.textCommit.keyboardLiteral(" "))
                             if (manualSpacePick != null && selectedEnglishCompletion.onSpaceCommitted(manualSpacePick))
                                 requestEnglishNextWords(manualSpacePick.word, manualSpacePick)
+                            else if (hardwareEvent == null) requestWordsSchemeNextWords()
                         }
                     }
                 }
@@ -3235,7 +3251,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         englishNextWordList = null
         // 英文选词后自动加空格（默认关）：只跟在英文补全词后面，中文联想、邮箱后缀不加。
         val autoSpace = (state.pendingEnglishText.isNotEmpty() || nextWordPick) && !emailSuffix &&
-            service.uiState.value.let { (it.isAsciiMode || it.inputProfile.typesLettersDirectly) && !it.inputTarget.isInternal } &&
+            service.uiState.value.let { (it.isAsciiMode || it.inputProfile.typesLettersDirectly ||
+                typesEnglishWords(it.inputProfile, it.isAsciiMode)) && !it.inputTarget.isInternal } &&
             SettingsPreferences.getPrefsPublic(service).getBoolean(EnglishAutoSpace.PREF_KEY, false)
         val picked = associationWordAt(state, index)
         val prefix = state.pendingEnglishText
@@ -3272,7 +3289,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (caret != null && picked != null) selectedEnglishCompletion.arm(prefix, picked,
             service.uiState.value.inputSessionId, caret, EnglishPhrases.isEnabled(service), spellingSuggestions)
         // 英文下一词没自动加空格：选的词当作刚打的词，接着打字母是在改它，按空格再出下一批。
-        val pending = if (nextWordPick && !autoSpace && picked != null && EnglishNextWords.key(picked) != null) picked else ""
+        // 英文单词方案不用 pendingEnglishText（字母进组字区），选的词就是上屏了，按空格再出下一批。
+        val wordsScheme = service.uiState.value.let { typesEnglishWords(it.inputProfile, it.isAsciiMode) }
+        val pending = if (nextWordPick && !autoSpace && !wordsScheme && picked != null && EnglishNextWords.key(picked) != null) picked else ""
         service.candidateState.value = service.candidateState.value.copy(
             pendingEnglishText = pending, associationCandidates = emptyList(), deletionRecovery = emptyList())
         // 选了同音字：刚才让开的建议条放回来（#929）。
@@ -3738,7 +3757,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     return
                 }
                 if (pendingAction.isPrivate) commitPrivateText(pendingAction.commitText, isT9Schema(service.uiState.value.currentSchemaId))
-                else commitSelectedText(pendingAction.commitText)
+                else {
+                    // 英文单词方案的改正词（ImeSessionController.scheduleWordsFixes）也跟「选词后自动加空格」、出下一词。
+                    val text = pendingAction.commitText
+                    val autoSpace = !isT9 && wordsAutoSpaceAfter(text)
+                    commitSelectedText(if (autoSpace) "$text " else text)
+                    if (autoSpace) {
+                        englishAutoSpace.arm(text)
+                        withEditor { requestWordsSchemeNextWords() }
+                    }
+                }
                 return
             }
         }
@@ -3848,7 +3876,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.uiState.value.inputSessionId == edit.inputSessionId &&
                 !com.kingzcheung.xime.settings.IncognitoState.active)
                 service.rimeEngine.learnEditedPairs(pairs, edit.schema)
-            if (autoSpace && delivered.accepted) englishAutoSpace.arm(fullCommitText)
+            if (autoSpace && delivered.accepted) {
+                englishAutoSpace.arm(fullCommitText)
+                withEditor { requestWordsSchemeNextWords() }
+            }
         } else {
             withEditor {
                 if (isT9) {
@@ -4458,7 +4489,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     InputCommandOwner.requireOwner(), if (autoSpace) "$committedText " else committedText, false
                 ))
                 if (delivered.accepted) learnGlide(glideEntry, snapshot)
-                if (autoSpace && delivered.accepted) englishAutoSpace.arm(committedText)
+                if (autoSpace && delivered.accepted) {
+                    englishAutoSpace.arm(committedText)
+                    withEditor { requestWordsSchemeNextWords() }
+                }
             } else {
                 // 引擎未产生 commit（选中后继续组句的多段场景）：刷新组合态
                 withEditor {

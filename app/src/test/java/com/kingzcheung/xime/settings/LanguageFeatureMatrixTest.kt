@@ -121,6 +121,83 @@ class LanguageFeatureMatrixTest {
         }
     }
 
+    private val englishWordsRow get() = rows.single { it.route == CandidateRoute.ENGINE && it.language == InputLanguage.ENGLISH }
+
+    private fun englishRanks(): Map<String, Int> = HashMap<String, Int>().also { rank ->
+        file("src/main/assets/english.txt").readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            .forEachIndexed { i, w -> rank.putIfAbsent(w, i) }
+    }
+
+    /** 英文单词方案（引擎组字）：打的不是词时首选不动、改正词插在后面，点了直接上屏；打的是词时不找改正词。 */
+    @Test fun englishWordsSchemeCorrectsTypos() {
+        if (!LanguageFeatures.decide(LanguageFeature.TYPO_BY_KEY_DISTANCE, englishWordsRow).supported) return
+        val rank = englishRanks()
+        val plan = com.kingzcheung.xime.service.EnglishWordsCandidates.plan("fime", listOf("fime"), emptySet())!!
+        assertTrue("fime 不是词，要找改正词", !plan.typedIsWord && plan.needsWork)
+        val fixes = TypoCorrection.scored("fime", "abcdefghijklmnopqrstuvwxyz", limit = TypoCorrection.LIMIT, splits = true,
+            keys = TypoCorrection.QWERTY) { w -> rank[w]?.let { w to it } }.map { it.first }
+        assertTrue("fime 的改正词里没有 fine（$fixes）", "fine" in fixes)
+        val rows = com.kingzcheung.xime.service.EnglishWordsCandidates.apply(listOf("fime"), emptyList(), emptyList(),
+            listOf(0), fixes)!!
+        assertEquals("首选要还是打的 fime（空格不改错）", "fime", rows.texts[0])
+        assertTrue("改正词要紧跟在首选后面（${rows.texts}）", rows.texts[1] in fixes)
+        assertTrue("改正词点了直接上屏", rows.actions[1].isPluginCandidate && rows.actions[0].engineIndex == 0)
+        val word = com.kingzcheung.xime.service.EnglishWordsCandidates.plan("the", listOf("the", "there", "these"), emptySet())!!
+        assertTrue("打的 the 是词，不找改正词", word.typedIsWord)
+    }
+
+    /** 英文单词方案：补全按前一个词排（前后词表 english_bigrams.txt），打的词、选过的词位置不动。 */
+    @Test fun englishWordsSchemeRanksByPreviousWord() {
+        if (!LanguageFeatures.decide(LanguageFeature.CONTEXT_RANK, englishWordsRow).supported) return
+        val afterAm = file("src/main/assets/english_bigrams.txt").readLines().mapNotNull { line ->
+            val parts = line.split(' ')
+            if (parts.size == 3 && parts[0] == "am") parts[1] to parts[2].toDouble() else null
+        }.toMap()
+        val words = listOf("go", "good", "got", "gone", "going")
+        val plan = com.kingzcheung.xime.service.EnglishWordsCandidates.plan("go", words, setOf("got"))!!
+        assertEquals("打的 go 和选过的 got 不动", listOf(1, 3, 4), plan.movable)
+        val order = com.kingzcheung.xime.service.EnglishWordsCandidates.order(words.size, plan.movable,
+            plan.movable.map { afterAm[words[it]] ?: 99.0 })
+        val ranked = order.map { words[it] }
+        assertEquals("I am go… 首选还是打的 go", "go", ranked[0])
+        assertEquals("I am go… 补全里 going 排最前（${ranked}）", "going", ranked[1])
+        assertEquals("选过的 got 位置不动", "got", ranked[2])
+    }
+
+    /** 表上说有下一词的英文打法（直接输入、单词方案）上屏后真的走下一词。 */
+    @Test fun nextWordRouteCoversEveryEnglishWayOfTyping() {
+        for (row in rows.filter { it.language == InputLanguage.ENGLISH && LanguageFeatures.decide(LanguageFeature.NEXT_WORD, it).supported }) {
+            val scheme = if (row.route == CandidateRoute.DIRECT) InputScheme.DIRECT else InputScheme.WORDS
+            assertTrue("${row.label}：表上有下一词，上屏后却不出", com.kingzcheung.xime.service.EnglishWordsCandidates
+                .suggestsNextWord(false, row.language, scheme))
+        }
+    }
+
+    /** 英文单词方案的表情：方案里接了 simplifier，和直接上屏用同一份 CLDR 表（打 dog 出 🐕；位置由引擎 emoji_limit 统一管）。 */
+    @Test fun englishWordsSchemeHasEmoji() {
+        if (!LanguageFeatures.decide(LanguageFeature.CANDIDATE_EMOJI, englishWordsRow).supported) return
+        val schema = file("src/main/assets/rime_chinese/cyime_english.schema.yaml").readText()
+        assertTrue("cyime_english 没接 simplifier@cyime_emoji_en", "    - simplifier@cyime_emoji_en\n" in schema)
+        assertTrue("cyime_emoji_en 要跟「候选里显示表情」的 emoji 选项", "\ncyime_emoji_en:\n  option_name: emoji\n  opencc_config: cyime_emoji_en.json\n" in schema)
+        val table = file("src/main/assets/rime_chinese/opencc/cyime_emoji_en.txt").readLines().toSet()
+        val direct = file("src/main/assets/emoji/emoji_candidates_en.tsv").readLines().map { it.split('\t') }.filter { it.size == 2 }
+        for ((word, emoji) in direct) assertTrue("单词方案的表情表少了 $word", "$word\t$word $emoji" in table)
+    }
+
+    /** 日语（azooKey 候选）的表情：两个日语方案都接了 simplifier，表里有 CLDR 日语读名（ラーメン 🍜）。 */
+    @Test fun japaneseHasEmoji() {
+        val row = rows.single { it.route == CandidateRoute.ENGINE && it.language == InputLanguage.JAPANESE }
+        if (!LanguageFeatures.decide(LanguageFeature.CANDIDATE_EMOJI, row).supported) return
+        for (id in listOf("japanese", "japanese_kana")) {
+            val schema = file("src/main/assets/rime_japanese/$id.schema.yaml").readText()
+            assertTrue("$id 没接 simplifier@cyime_emoji_ja", "    - simplifier@cyime_emoji_ja\n" in schema)
+            assertTrue("$id 的 cyime_emoji_ja 要跟 emoji 选项", "\ncyime_emoji_ja:\n  option_name: emoji\n  opencc_config: cyime_emoji_ja.json\n" in schema)
+        }
+        val table = file("src/main/assets/rime_chinese/opencc/cyime_emoji_ja.txt").readLines()
+        assertTrue("日语表情表太小（${table.size}）", table.size >= 500)
+        assertTrue("ラーメン 要出 🍜", "ラーメン\tラーメン 🍜" in table)
+    }
+
     /** 表上说会记住常选词的直接上屏语言：选过的词排到前面。 */
     @Test fun learnedPicksMoveUpForEveryLanguageThatClaimsIt() {
         for (row in rows.filter { it.route == CandidateRoute.DIRECT && LanguageFeatures.decide(LanguageFeature.LEARN_PICKS, it).supported }) {

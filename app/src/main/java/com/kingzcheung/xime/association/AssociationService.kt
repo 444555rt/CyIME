@@ -75,6 +75,41 @@ object AssociationService {
         }
     }
     
+    /**
+     * 英文单词方案（Rime cyime_english，字母先进组字区）用：打的字母不是词时的改正词，和直接上屏英文同一段纠错
+     * （[TypoCorrection]：这块键盘的实测键距 + 前一个词 + 拆连写词）。不是词、没开「拼错时给正确的词」、词表没读好时为空。
+     * [previousWord] 只在有前后词表时才读。
+     */
+    internal suspend fun englishWordFixes(
+        context: Context,
+        typed: String,
+        limit: Int,
+        previousWord: suspend () -> String?,
+    ): List<String> {
+        if (!typoCorrectionOn(context) || typed.length !in TypoCorrection.MIN_LENGTH..24 ||
+            !typed.all { it in 'a'..'z' || it in 'A'..'Z' }) return emptyList()
+        if (!initialize(context)) return emptyList()
+        val engine = trieEngine ?: return emptyList()
+        val lower = typed.lowercase()
+        if (engine.rankOf(lower) != null) return emptyList()
+        val lm = englishContext(context)
+        val previous = if (lm == null) null else try { previousWord() } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) { null }
+        return TypoCorrection.scored(lower, ENGLISH_LETTERS, limit = limit, previous = previous, context = lm,
+            splits = true, keys = keyDistance(), rank = engine::rankOf).map { WordLexicon.cased(it.first, typed) }
+    }
+
+    /**
+     * 英文前后词表给 [words] 接在 [previous] 后面的代价（-ln P，越小越常跟在后面），和直接上屏英文补全重排同一张表。
+     * 表还没读好、没有前一个词时为 null（照原来的顺序）。
+     */
+    internal fun englishContextCosts(context: Context, previous: String?, words: List<String>): List<Double>? {
+        val lm = englishContext(context) ?: return null
+        val before = TypoCorrection.contextKey(previous) ?: return null
+        return words.map { lm.cost(before, TypoCorrection.contextKey(it) ?: it.lowercase()).toDouble() }
+    }
+
     internal suspend fun getEnglishKeyboardWords(
         context: Context, prefix: String, topK: Int, completeWords: Boolean = true, englishOptions: Boolean = true,
         previousWord: (suspend () -> String?)? = null,
