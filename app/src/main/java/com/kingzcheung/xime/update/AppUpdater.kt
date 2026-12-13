@@ -81,9 +81,6 @@ object AppUpdater {
         null
     }
 
-    /** 自用版：只查不装，见 [fetchLatest]。 */
-    val privateBuild: Boolean get() = BuildConfig.DEV_TOOLS
-
     private val _state = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val state: StateFlow<AppUpdateState> = _state
 
@@ -163,9 +160,8 @@ object AppUpdater {
         for (fromModelScope in if (domestic) listOf(true, false) else listOf(false, true)) {
             try {
                 val latest = fetchFrom(fromModelScope) ?: continue
-                // 自用版（打包器「装到我的设备」）带个人九键模型、CyLM 和私有释义，公开包覆盖上去会把它们换掉：
-                // 只提示有新版，不给一键下载安装，点了去发布页。
-                return if (privateBuild) latest.copy(asset = null) else AppUpdateCatalog.withMirror(latest, fromModelScope)
+                // 作者的设备装的就是公开包（11-24）：自用版也照公开版下载安装，不另走一条路。
+                return AppUpdateCatalog.withMirror(latest, fromModelScope)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

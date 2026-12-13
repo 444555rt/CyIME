@@ -794,6 +794,9 @@ class Packager(ad.Delivery):
         self.state.setdefault("builds", {})
         self.staging = Staging(self.root, self.model, self.work)
         self.rerank_staging = RerankStaging(self.root, self.rerank, self.work)
+        # 作者的设备装的就是公开包（11-24）：装到设备的包不带私人九键模型、私人释义。老人包另有规格。
+        if opts.install and not opts.audience and (opts.private_gloss or opts.t9_model == "@best_private"):
+            raise DeliveryError("装到设备的包要和公开包一样：不带私人九键模型（@best_private）和私人释义包。")
         self.gloss = None
         if opts.private_gloss:
             if opts.audience or opts.publish:
