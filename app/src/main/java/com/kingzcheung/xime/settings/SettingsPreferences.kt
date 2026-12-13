@@ -1135,7 +1135,7 @@ object SettingsPreferences {
     }
 
     fun getVibrationPressDuration(context: Context): Int {
-        return getPrefs(context).getInt(KEY_VIBRATION_PRESS_DURATION, 0)
+        return VibrationStrength.safeDuration(getPrefs(context).getInt(KEY_VIBRATION_PRESS_DURATION, 0))
     }
 
     fun setVibrationPressDuration(context: Context, duration: Int) {
@@ -1143,7 +1143,7 @@ object SettingsPreferences {
     }
 
     fun getVibrationLongPressDuration(context: Context): Int {
-        return getPrefs(context).getInt(KEY_VIBRATION_LONG_PRESS_DURATION, 0)
+        return VibrationStrength.safeDuration(getPrefs(context).getInt(KEY_VIBRATION_LONG_PRESS_DURATION, 0))
     }
 
     fun setVibrationLongPressDuration(context: Context, duration: Int) {
@@ -1151,7 +1151,7 @@ object SettingsPreferences {
     }
 
     fun getVibrationPressAmplitude(context: Context): Int {
-        return getPrefs(context).getInt(KEY_VIBRATION_PRESS_AMPLITUDE, 0)
+        return VibrationStrength.safeAmplitude(getPrefs(context).getInt(KEY_VIBRATION_PRESS_AMPLITUDE, 0))
     }
 
     fun setVibrationPressAmplitude(context: Context, amplitude: Int) {
@@ -1159,7 +1159,7 @@ object SettingsPreferences {
     }
 
     fun getVibrationLongPressAmplitude(context: Context): Int {
-        return getPrefs(context).getInt(KEY_VIBRATION_LONG_PRESS_AMPLITUDE, 0)
+        return VibrationStrength.safeAmplitude(getPrefs(context).getInt(KEY_VIBRATION_LONG_PRESS_AMPLITUDE, 0))
     }
 
     fun setVibrationLongPressAmplitude(context: Context, amplitude: Int) {
