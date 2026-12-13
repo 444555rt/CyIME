@@ -137,6 +137,8 @@ internal fun Modifier.glideTyping(
     val currentOnEnd by rememberUpdatedState(onEnd)
     val currentOrigin by rememberUpdatedState(rootOrigin)
     val holdMs by rememberUpdatedState(LocalKeyboardInputPreferences.current.glideHoldMs)
+    // 「键盘上用笔写字」开着：笔不滑行（笔划过是写字或照手指按键，见 penKeyboardInk），只有手指滑行。
+    val penWrites by rememberUpdatedState(LocalPenWritesOnKeyboard.current)
     if (!enabled || letterGeometry == null) return this
     return pointerInput(letterGeometry, trail) { awaitEachGesture {
         var next: PointerInputChange? = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -147,6 +149,7 @@ internal fun Modifier.glideTyping(
             val down: PointerInputChange = next ?: break
             next = null
             if (!currentEvent.allowsGlide(down)) break
+            if (penWrites && down.type.isPen()) break
             val keys = letterGeometry.snapshot()
             if (keys.size < 26) break
             val origin = currentOrigin()

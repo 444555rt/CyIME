@@ -493,8 +493,9 @@ fun KeyboardLayout(
         !(isVoiceMode && !isVoiceSticky)
     // 键盘上手写（12-04）：中文全拼、双拼的字母键盘空闲时生效。12-13 起键上滑动按键盘选（KeySlides），合并键选了键盘手写时
     // 这个键盘的左右选字母已经关掉，不再冲突，14 键、自建合并键一样挂（GitHub 1044）；布局能不能用由 KeyboardView 按能力表判断。
+    // 只接手指（KeyboardInk.fingers）；「键盘上用笔写字」只开了笔时这里不挂，笔由 KeyboardView 键区外层接。
     val keyboardInk = LocalKeyboardInk.current?.takeIf {
-        !isAsciiMode && !glideEnabled && !zhuyinNeighbors && letterLayout?.honeycomb != true
+        it.fingers && !isAsciiMode && !glideEnabled && !zhuyinNeighbors && letterLayout?.honeycomb != true
     }
     val glideTrail = remember { GlideTrail() }
     val glideScope = rememberCoroutineScope()
@@ -726,7 +727,8 @@ fun KeyboardLayout(
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme),
             Modifier.matchParentSize().zIndex(1f))
         // 笔迹画在键帽上面（zIndex 高于按键那一列），不接触摸。
-        if (keyboardInk != null) KeyboardInkOverlay(keyboardInk, Modifier.matchParentSize().zIndex(2f))
+        // 笔也写字时整份笔迹由外层画（同一套笔画，免得画两遍）。
+        if (keyboardInk != null && !keyboardInk.pen) KeyboardInkOverlay(keyboardInk, Modifier.matchParentSize().zIndex(2f))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -29,6 +29,8 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     SURROUNDING_TEXT(Build.VERSION_CODES.S, "一次读光标前后文字和选区"),
     CURSOR_ANCHOR_FILTER(Build.VERSION_CODES.TIRAMISU, "按需订阅光标信息，读编辑框边界"),
     CURSOR_ANCHOR_LINES(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "读可见行边界和文字字号"),
+    STYLUS_HANDWRITING(Build.VERSION_CODES.TIRAMISU, "输入框上直接用笔写（系统手写接口；系统默认开是 Android 14 起）"),
+    EDITOR_TOOL_TYPE(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "知道输入框是用笔还是手指点开的（用笔点自动进手写）"),
 
     // —— 外观 ——
     WINDOW_BLUR(Build.VERSION_CODES.S, "跨窗口模糊（玻璃背景）"),
@@ -159,6 +161,10 @@ object AndroidPlatform {
     val cursorAnchorFilter: Boolean = has(PlatformFeature.CURSOR_ANCHOR_FILTER)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     val cursorAnchorLines: Boolean = has(PlatformFeature.CURSOR_ANCHOR_LINES)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    val stylusHandwriting: Boolean = has(PlatformFeature.STYLUS_HANDWRITING)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val editorToolType: Boolean = has(PlatformFeature.EDITOR_TOOL_TYPE)
 
     // —— 外观 ——
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)

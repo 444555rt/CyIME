@@ -503,6 +503,23 @@ internal fun InputExperienceSettings(
                         settings = settings.copy(handwritingRecognizeWhileWriting = it); settings.save(context)
                     })
             }
+            // 用笔（12-13 他：「S Pen 拔出来没有自动切换手写，也没有能直接在输入框写字」）：三项默认都开，关掉就是以前的样子。
+            PenSwitchRow("拔出笔自动手写",
+                "拔出 S Pen、或用笔点输入框时打开手写板；插回笔、或用手指点输入框时回到原来的键盘（小鹤、九键、14 键、自建布局照原样）。" +
+                    "号码、密码框不切",
+                settings.penAutoHandwriting, "pen-auto-handwriting") {
+                settings = settings.copy(penAutoHandwriting = it); settings.save(context)
+            }
+            PenSwitchRow("输入框上直接用笔写",
+                "不弹键盘，用笔在输入框上写字，停笔后直接上屏。" + stylusFieldStatus(context),
+                settings.stylusFieldHandwriting, "stylus-field-handwriting") {
+                settings = settings.copy(stylusFieldHandwriting = it); settings.save(context)
+            }
+            PenSwitchRow("键盘上用笔写字",
+                "任何中文键盘上，笔划过就是写字，笔点键照常打字；手指照常打字和滑动，笔不会滑行。笔在屏幕上时手掌碰到键不算",
+                settings.penKeyboardInk, "pen-keyboard-ink") {
+                settings = settings.copy(penKeyboardInk = it); settings.save(context)
+            }
             Column(Modifier.settingsSearchAnchor("手写公式两边的标记", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("手写公式两边的标记", style = MaterialTheme.typography.titleSmall)
                 Text("公式上屏时两边加的标记", style = MaterialTheme.typography.bodySmall)
@@ -662,3 +679,28 @@ private fun KeySlideKeyboardRow(
             key = { it.name.lowercase() }) { onChange(settings.withKeySlide(keyboard, it)) }
     }
 }
+
+/** 用笔的三个开关一行一个（同「手写边写边识别」的排法）。 */
+@Composable
+private fun PenSwitchRow(title: String, summary: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.settingsSearchAnchor(title, bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(summary, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, colors = settingsSwitchColors(), modifier = Modifier.testTag(tag), onCheckedChange = onChange)
+    }
+}
+
+/**
+ * 「输入框上直接用笔写」能不能用：系统要 Android 14 起，且系统设置里「在文本框中书写」开着（stylus_handwriting_enabled，
+ * 系统设置项，输入法只能读）。读不到这项按开算（系统默认开）。
+ */
+private fun stylusFieldStatus(context: android.content.Context): String {
+    if (!com.kingzcheung.xime.platform.AndroidPlatform.editorToolType) return "（需要 Android 14 及以上，这台手机用不了）"
+    val on = runCatching {
+        android.provider.Settings.Secure.getInt(context.contentResolver, "stylus_handwriting_enabled", 1)
+    }.getOrDefault(1) != 0
+    return if (on) "" else "（系统设置里「在文本框中书写」现在是关的，要在系统里打开）"
+}
+

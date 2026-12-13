@@ -115,6 +115,12 @@ data class KeyboardInputPreferences(
     val handwritingPauseSeconds: Float = 0.5f,
     /** 手写边写边识别：每写完一笔就在后台先认，停顿一到直接出候选（默认关，见 HandwritingInputSession）。 */
     val handwritingRecognizeWhileWriting: Boolean = false,
+    /** 拔出 S Pen、用笔点输入框自动进手写板，插回笔、用手指点输入框回到原来的键盘（12-13，默认开），见 service/StylusInput。 */
+    val penAutoHandwriting: Boolean = true,
+    /** 输入框上直接用笔写（系统手写接口，Android 14 起；12-13，默认开），见 service/StylusInput。 */
+    val stylusFieldHandwriting: Boolean = true,
+    /** 键盘上用笔写字 + 键盘防手掌误触（12-13，默认开），见 [penKeyboardInk]。 */
+    val penKeyboardInk: Boolean = true,
     val showPressBubble: Boolean = false,
     val showPreeditPreview: Boolean = true,
     /** 候选滑到头回弹展开（默认关）：关着时展开页里左右划不收回，同 1.15.101，见 [SettingsPreferences.isCandidateSwipeExpand]。 */
@@ -530,6 +536,10 @@ data class KeyboardInputPreferences(
         /** 按键区挡住屏幕边缘手势，见 [edgeGestureExclusion]。新键（11-20），读不到就是关。 */
         const val EDGE_GESTURE_EXCLUSION_KEY = "keyboard_edge_gesture_exclusion"
         const val HANDWRITING_RECOGNIZE_EARLY_KEY = "handwriting_recognize_while_writing"
+        /** 用笔（12-13）：新键，读不到就是开。 */
+        const val PEN_AUTO_HANDWRITING_KEY = "pen_auto_handwriting"
+        const val STYLUS_FIELD_HANDWRITING_KEY = "stylus_field_handwriting"
+        const val PEN_KEYBOARD_INK_KEY = "pen_keyboard_ink"
         const val LANGUAGE_KEY_IME_PICKER_KEY = "language_key_ime_picker"
         /** 九键去掉 0 键合并大回车，见 [t9MergeZeroIntoEnter]。新键（11-15），读不到就是关。 */
         const val T9_MERGE_ZERO_ENTER_KEY = "t9_merge_zero_enter"
@@ -574,6 +584,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
+                PEN_AUTO_HANDWRITING_KEY, STYLUS_FIELD_HANDWRITING_KEY, PEN_KEYBOARD_INK_KEY,
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -771,6 +782,9 @@ data class KeyboardInputPreferences(
                 chineseUppercaseKeyLabels = prefs.getBoolean(CHINESE_UPPERCASE_KEY_LABELS_KEY, false),
                 handwritingPauseSeconds = normalizeHandwritingPause(pause),
                 handwritingRecognizeWhileWriting = prefs.getBoolean(HANDWRITING_RECOGNIZE_EARLY_KEY, false),
+                penAutoHandwriting = prefs.getBoolean(PEN_AUTO_HANDWRITING_KEY, true),
+                stylusFieldHandwriting = prefs.getBoolean(STYLUS_FIELD_HANDWRITING_KEY, true),
+                penKeyboardInk = prefs.getBoolean(PEN_KEYBOARD_INK_KEY, true),
                 formulaDelimiter = FormulaDelimiter.entries.firstOrNull { it.name == prefs.getString("handwriting_formula_delimiter", null) }
                     ?: FormulaDelimiter.DOLLAR,
                 fixedSymbols = prefs.getString("fixed_symbols", "").orEmpty(),
@@ -873,6 +887,9 @@ data class KeyboardInputPreferences(
             .putFloat("handwriting_pause_seconds_v2", normalizeHandwritingPause(handwritingPauseSeconds))
             .putFloat("handwriting_pause_seconds", normalizeHandwritingPause(handwritingPauseSeconds))
             .putBoolean(HANDWRITING_RECOGNIZE_EARLY_KEY, handwritingRecognizeWhileWriting)
+            .putBoolean(PEN_AUTO_HANDWRITING_KEY, penAutoHandwriting)
+            .putBoolean(STYLUS_FIELD_HANDWRITING_KEY, stylusFieldHandwriting)
+            .putBoolean(PEN_KEYBOARD_INK_KEY, penKeyboardInk)
             .remove("handwriting_external_engine")
             .putString("handwriting_formula_delimiter", formulaDelimiter.name)
             .putString("fixed_symbols", fixedSymbols)

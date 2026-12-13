@@ -751,6 +751,34 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         model.enterTemporaryHandwriting()
     }
 
+    /** 手写板此刻开着（临时手写或手写方案页），给拔笔自动手写判断（[PenAutoHandwriting]）。 */
+    internal fun handwritingShowing(): Boolean = handwritingOpen()
+
+    /**
+     * 拔笔、用笔点输入框自动进手写（[PenAutoHandwriting]）：和工具栏「手写」同一个临时手写（记住原来的键盘），
+     * 但不弹提示、不跳下载页——自动的事做不了就安静地不做（模型没装、这种语言不能手写、密码框）。
+     */
+    internal fun enterHandwritingForPen(): Boolean {
+        if (service.editorInputPolicy.locksNativeInput || handwritingOpen()) return false
+        val language = service.uiState.value.inputProfile.language
+        val templateHandwriting = com.kingzcheung.xime.handwriting.HandwritingTemplates.Script.forLanguage(language)
+            ?.available(service) == true
+        val recognitionLanguage = com.kingzcheung.xime.handwriting.HandwritingLanguages.recognitionLanguageForKeyboard(language)
+        if (!templateHandwriting && (recognitionLanguage == null ||
+                !com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(service, recognitionLanguage))) {
+            FileLogger.w(XimeInputMethodService.TAG, "pen auto handwriting skipped: no handwriting for $language")
+            return false
+        }
+        service.editorInputPolicy.choose(false)
+        service.keyboardViewModel.enterTemporaryHandwriting()
+        return service.keyboardViewModel.hasTemporaryHandwriting
+    }
+
+    /** 插回笔、用手指点输入框：退出自动开的临时手写，回到进之前的键盘（小鹤、九键、14 键、自建照原样）。 */
+    internal fun leaveHandwritingForPen() {
+        if (service.keyboardViewModel.exitTemporaryHandwriting()) com.kingzcheung.xime.handwriting.HandwritingEngine.release()
+    }
+
     /**
      * [stayInHandwriting]：手写开着时换方案，新语言能手写就留在手写（换语言的老规矩）；
      * 从布局选择里点了布局时为 false，回到所选键盘（平板复现：手写时点 26 键仍停在手写）。

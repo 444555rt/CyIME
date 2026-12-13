@@ -36,6 +36,12 @@ enum class LayoutFeature(
     KEY_SLIDE_STROKE("键上滑动：笔画筛选", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_OR_DIGIT_KEYS)),
     /** 键上滑动选了「键盘手写」：在字母键上直接写字（12-13 起合并键也能，GitHub 1044）。 */
     KEYBOARD_HANDWRITING("键上滑动：键盘手写", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_KEYS)),
+    /**
+     * 键盘上用笔写字（12-13 他「手指打字、笔写字，不用手动切换」）：笔划过就是写字，手指照常打字、照常做这个键盘的滑动。
+     * 只要键盘有键就行（26 键、九键、14 键、笔画、注音、自建都开）：笔写字只看笔走了多远，不看键上是什么。
+     * 手写板本来就用笔写，数字键盘点数字，所以要求键送编码。认出的是汉字，所以只管中文方案。
+     */
+    PEN_KEYBOARD_INK("键盘上用笔写字", CHINESE_SCHEMES, setOf(LayoutNeed.TYPED_KEYS)),
     /** 按住删除键连删以后下滑撤回，放回这次连删掉的字（12-07 长按优化）。每种布局都有删除键，什么都不要求。 */
     HELD_DELETE_UNDO("按住删除连删后下滑撤回", ALL_SCHEMES, emptySet()),
     /** 长按删除候选以后键盘顶上 3 秒「撤销」（12-07 长按优化）。候选栏各布局共用。 */
@@ -67,6 +73,10 @@ enum class LayoutFeature(
 
 private val PINYIN_FAMILY: Set<InputScheme> get() = setOf(InputScheme.PINYIN, InputScheme.DOUBLE_PINYIN)
 
+/** 打中文的方案（笔写出来的是汉字）。 */
+private val CHINESE_SCHEMES: Set<InputScheme> get() = setOf(InputScheme.PINYIN, InputScheme.DOUBLE_PINYIN, InputScheme.WUBI,
+    InputScheme.WUBI_PINYIN, InputScheme.STROKE, InputScheme.EXTERNAL, InputScheme.ZHUYIN, InputScheme.CANGJIE)
+
 /** 和输入方案无关的功能（删除键、候选栏、工具栏上的）。 */
 private val ALL_SCHEMES: Set<InputScheme> get() = InputScheme.entries.toSet()
 
@@ -77,6 +87,7 @@ enum class LayoutNeed(val text: String, val met: (LayoutTraits) -> Boolean) {
     TAP_EXTENDS_CODE("按的键不能原样接到编码后面（键送大写、符号，或不送编码）",
         { it.tap == TapCode.LOWERCASE_LETTER || it.tap == TapCode.MERGED_CAPITAL || it.tap == TapCode.DIGIT }),
     ONE_KEY_PER_LETTER("不是 26 个字母各占一个键", { it.oneKeyPerLetter }),
+    TYPED_KEYS("键不送编码（手写板本来就用笔写，数字键盘点数字）", { it.tap != TapCode.NONE }),
 }
 
 /** 点一下键，送进编码的是什么。 */

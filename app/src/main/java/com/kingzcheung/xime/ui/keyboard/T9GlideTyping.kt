@@ -111,6 +111,8 @@ internal fun Modifier.t9GlideTyping(
     val finish = rememberUpdatedState(onEnd)
     // 「长按输入」时数字按满设定时长就已上屏，之后再拖动不能又滑出一串键。
     val holdMs = rememberUpdatedState(LocalKeyboardInputPreferences.current.glideHoldMs)
+    // 「键盘上用笔写字」开着：笔不滑行，只有手指滑行（见 penKeyboardInk）。
+    val penWrites = rememberUpdatedState(LocalPenWritesOnKeyboard.current)
     if (keys == null) return this
     return pointerInput(keys, trail) {
         awaitEachGesture {
@@ -121,6 +123,7 @@ internal fun Modifier.t9GlideTyping(
                 val down: PointerInputChange = next ?: break
                 next = null
                 if (!currentEvent.allowsGlide(down)) break
+                if (penWrites.value && down.type.isPen()) break
                 val startSlop = glideStartSlop(down)
                 val offset = origin.value()
                 val first = keys.entries.firstOrNull { it.value.contains(down.position + offset) }

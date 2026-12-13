@@ -1251,6 +1251,77 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal val sessionController = ImeSessionController(this)
 
     internal val schemaController = ImeSchemaController(this)
+
+    /** 键盘弹出着（onStartInputView 到 onFinishInputView 之间），给拔笔自动手写判断能不能马上切。 */
+    private var penInputViewActive = false
+
+    /** 用笔（12-13）：拔出 S Pen、用笔点输入框进手写板，插回、用手指点回原来的键盘（StylusInput.kt）。 */
+    private val penAutoHandwriting = PenAutoHandwriting(object : PenAutoHandwriting.Host {
+        override val enabled: Boolean get() = SettingsPreferences.getPrefsPublic(this@XimeInputMethodService)
+            .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.PEN_AUTO_HANDWRITING_KEY, true)
+        override fun keyboardShown() = penInputViewActive
+        override fun fieldAcceptsHandwriting() = penTextField(currentInputEditorInfo)
+        override fun inHandwriting() = schemaController.handwritingShowing()
+        override fun enterHandwriting() = schemaController.enterHandwritingForPen()
+        override fun leaveHandwriting() = schemaController.leaveHandwritingForPen()
+    })
+    private var stopPenSlot: (() -> Unit)? = null
+
+    /** 输入框上直接用笔写（系统手写接口，Android 13 起有）；旧系统为 null。 */
+    private val stylusFieldInk: StylusFieldInk? by lazy {
+        if (!com.kingzcheung.xime.platform.AndroidPlatform.stylusHandwriting) null
+        else StylusFieldInk(this, serviceScope, object : StylusFieldInk.Host {
+            override val enabled: Boolean get() = SettingsPreferences.getPrefsPublic(this@XimeInputMethodService)
+                .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.STYLUS_FIELD_HANDWRITING_KEY, true)
+            override fun fieldAllowsInk() = penTextField(currentInputEditorInfo)
+            override val pauseMs: Long get() = (SettingsPreferences.getPrefsPublic(this@XimeInputMethodService)
+                .getFloat("handwriting_pause_seconds_v2", 0.5f).coerceIn(0.1f, 2.5f) * 1000).toLong()
+            @RequiresApi(33) override fun window(): android.view.Window? = stylusHandwritingWindow
+            override fun commit(text: String) { currentInputConnection?.commitText(text, 1) }
+            @RequiresApi(33) override fun finish() { finishStylusHandwriting() }
+        })
+    }
+
+    /** 能用笔写字的输入框：普通文字框，不是密码、号码、日期，也不是被锁成只能打英文的框。 */
+    private fun penTextField(info: EditorInfo?): Boolean {
+        val type = info?.inputType ?: return false
+        if (type and android.text.InputType.TYPE_MASK_CLASS != android.text.InputType.TYPE_CLASS_TEXT) return false
+        val variation = type and android.text.InputType.TYPE_MASK_VARIATION
+        if (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return false
+        return !editorInputPolicy.locksNativeInput
+    }
+
+    /** 系统告诉我们输入框是用什么点开的（Android 14 起；在 onStartInput 之后、onStartInputView 之前）。 */
+    @RequiresApi(34)
+    override fun onUpdateEditorToolType(toolType: Int) {
+        super.onUpdateEditorToolType(toolType)
+        when (toolType) {
+            android.view.MotionEvent.TOOL_TYPE_STYLUS, android.view.MotionEvent.TOOL_TYPE_ERASER ->
+                penAutoHandwriting.onEditorToolType(stylus = true)
+            android.view.MotionEvent.TOOL_TYPE_FINGER -> penAutoHandwriting.onEditorToolType(stylus = false)
+        }
+    }
+
+    @RequiresApi(33)
+    override fun onPrepareStylusHandwriting() {
+        super.onPrepareStylusHandwriting()
+        stylusFieldInk?.prepare()
+    }
+
+    @RequiresApi(33)
+    override fun onStartStylusHandwriting(): Boolean {
+        val started = stylusFieldInk?.start() == true
+        FileLogger.w(TAG, "stylus field handwriting start=$started")
+        return started
+    }
+
+    @RequiresApi(33)
+    override fun onFinishStylusHandwriting() {
+        super.onFinishStylusHandwriting()
+        stylusFieldInk?.finished()
+    }
     internal val japaneseInputController = JapaneseInputController(this)
 
     internal val textCommit = ImeTextCommit(this)
@@ -1530,6 +1601,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         rimeEngine.onSchemaSwitched = schemaSwitchPrefetch
         // 折叠屏：折痕位置和半折姿态（分体两半居中在折痕两边、半折时键盘铺满下半屏）。
         KeyboardFoldWatcher.start(this, serviceScope)
+        // 三星笔槽插拔（12-13）：拔笔进手写、插回回原来的键盘；没有笔槽的设备收不到，什么都不做。
+        stopPenSlot = SamsungPenSlot.listen(this) { out, initial -> penAutoHandwriting.onPenSlot(out, initial) }
         // 记录与打字速度有关的本机状态（用户词库体积、可选模型、内存余量），只记数量不记内容。
         serviceScope.launch(Dispatchers.IO) {
             delay(5_000)
@@ -5166,6 +5239,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         // #404「打开键盘时退出英文」：每次弹出都查（收起再打开、回到应用时系统不一定再调 onStartInput）。
         EditorInputPreparation(this).leaveEnglishOnShow(restarting)
+        // 键盘没弹出时拔了笔、或这次是用笔点开的输入框：现在进手写（插回了就回原来的键盘）。
+        penInputViewActive = true
+        penAutoHandwriting.onKeyboardShown()
         // 每次弹出都查一次：遮罩还盖着、却没有准备在跑，就重新准备，不让人等到重启手机。
         recoverStrandedOverlay("keyboard shown")
         // 收起后很快又弹出（游戏里一句一句发）：手写模型不卸载；已经卸载了而手写板开着，就趁弹出先在后台加载，
@@ -5839,6 +5915,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        penInputViewActive = false
         // 先记下停在哪页，后面关工具页、复位键盘都在这之后。
         if (imeWindowShown) leaveKeyboardPage()
         keyRouter.cancelPendingSendFallback()
@@ -6628,6 +6705,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (rimeEngine.onSchemaSwitched === schemaSwitchPrefetch) rimeEngine.onSchemaSwitched = null
         KeyboardFoldWatcher.stop()
         KeyboardPanelLaunch.previewVisible = false
+        stopPenSlot?.invoke()
+        stopPenSlot = null
         com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = false
         if (com.kingzcheung.xime.ui.keyboard.HandwritingGlassRegion.reporter === handwritingGlassRegionReporter)
             com.kingzcheung.xime.ui.keyboard.HandwritingGlassRegion.reporter = null
