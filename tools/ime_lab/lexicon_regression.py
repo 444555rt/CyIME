@@ -400,6 +400,10 @@ def run(dll_dir, data, jobs):
             rime.RimeSetOption(session, b"ascii_mode", False)
             if neighbors:
                 rime.RimeSetProperty(session, b"cyime_neighbors", neighbors.encode())
+            # CYIME_AUX_AUTO: a shape table file as the app sends it (AuxCodeTables.directTable, "#qp" first for
+            # 全拼直接辅助), set on the 26-key sessions the way RimeEngine.setAuxAuto does.
+            if os.environ.get("CYIME_AUX_AUTO") and name.startswith("rime_ice"):
+                rime.RimeSetProperty(session, b"cyime_aux_auto", Path(os.environ["CYIME_AUX_AUTO"]).read_bytes())
             sessions.append(session)
         for i, case in enumerate(cases):
             # Alternate which variant types a case first, so neither always meets a warm cache.
