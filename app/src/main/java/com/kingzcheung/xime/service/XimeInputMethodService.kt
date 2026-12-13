@@ -3674,13 +3674,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                              SettingsPreferences.setSplitKeyboardEnabled(this@XimeInputMethodService, enabled)
                                      },
                                      // 「单手」按钮（他 12-13）：和菜单「单手模式」同一个宽度和停靠侧，确认时照常记下。
-                                     oneHandedToggle = { current, hostW ->
+                                     oneHandedToggle = if (com.kingzcheung.xime.settings.LayoutFeatures.supports(
+                                             com.kingzcheung.xime.settings.LayoutFeature.ONE_HANDED_RESIZE_BUTTON, kbState.inputProfile)) { current, hostW ->
                                          com.kingzcheung.xime.ui.keyboard.oneHandedResizeToggleRect(
                                              current, hostW, resources.displayMetrics.density,
                                              SettingsPreferences.getLastOneHandedWidthDp(this@XimeInputMethodService, screenIsLandscape),
                                              SettingsPreferences.getOneHandedSide(this@XimeInputMethodService),
                                          )
-                                     },
+                                     } else null,
                                      onPositionDrag = { dx, dy -> callbacks.onFloatingKeyboardDrag?.invoke(dx, dy) },
                                      onPositionDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
                                      onSnapFeedback = { feedbackManager.hapticFeedback(hapticView) },
