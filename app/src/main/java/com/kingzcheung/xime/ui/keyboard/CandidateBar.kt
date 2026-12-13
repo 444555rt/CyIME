@@ -542,14 +542,18 @@ fun CandidateBar(
         animationSpec = tween(200, easing = FastOutSlowInEasing), label = "candidateExpansion",
     )
     val previewPrefs = LocalKeyboardInputPreferences.current
+    val chineseCandidates = state as? CandidateBarState.ChineseCandidates
     val existingPreedit = if (previewPrefs.showCodeInCandidateBar) {
-        (state as? CandidateBarState.ChineseCandidates)?.let {
+        chineseCandidates?.let {
             it.preeditText.ifEmpty { it.inputText }
         }.orEmpty()
-    } else ""
-    val preeditText = listOf(existingPreedit, strokePreedit, glidePreviewText)
+    } else {
+        chineseCandidates?.let { com.kingzcheung.xime.service.extractTrailingAuxCodeLabel(it.preeditText) }.orEmpty()
+    }
+    val visibleGlidePreview = if (previewPrefs.showCodeInCandidateBar) glidePreviewText else ""
+    val preeditText = listOf(existingPreedit, strokePreedit, visibleGlidePreview)
         .filter { it.isNotBlank() }.joinToString(" ")
-    // 编码只显示在选中的一处：显示在输入框时不再另浮拼音气泡，但正在输入笔画筛选（strokePreedit 不空）时仍在顶部拼音栏显示笔画。
+    // 编码只显示在选中的一处：显示在输入框时不再另浮拼音气泡，但正在输入辅助码/声调（辅 …）或笔画筛选（strokePreedit 不空）时仍在顶部预编辑区显示状态。
     val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty()
     // 分体时工具栏和候选栏也分到中缝两侧；剪贴板预览与自动填充建议仍是整条。
     // 浮窗不受中缝裁剪影响，排进键盘的整行编码也要完整保留（#805）。

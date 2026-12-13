@@ -5282,7 +5282,7 @@ CyIME 隐私策略	CyIME Privacy Policy
 「滑动移动光标」已选为键盘滑动，需在「按键与手势」改回长按空格或关闭后才能用键盘滑动筛笔画	"Slide to move cursor" is set to keyboard slide; switch it back to long-press Space or off in "Keys & gestures" first
 未生效 · 「滑动移动光标」已选为键盘滑动，需在「按键与手势」改回长按空格或关闭后才能用键盘滑动筛笔画	Inactive · "Slide to move cursor" is set to keyboard slide; switch it back to long-press Space or off in "Keys & gestures" first
 配合分号键、「辅」键或实体键盘 ` 引导输入 1–5（或右手对称 6–9、0）按声调筛字	Filter characters by tone 1–5 (or symmetric right-hand 6–9, 0) after pressing ;, "Aux", or hardware `
-全布局通用：打拼音后输入左手 1–5 或右手对称 6–9、0 直接给当前音节标 1–5 声（含九键长按数字、角标数字、数字行与物理键盘），无需引导键	Works on all layouts: enter left-hand 1–5 or symmetric right-hand 6–9, 0 while composing Pinyin to mark tones 1–5 directly (including 9-key long-press digits, corner digits, number row, and hardware keyboard) without a guide key
+触屏布局通用：打拼音后输入左手 1–5 或右手对称 6–9、0 直接给当前音节标 1–5 声（含九键长按数字、角标数字与数字行）；物理键盘保持数字选词，用 ; 或 ` 引导声调	Works across touch layouts: enter left-hand 1–5 or symmetric right-hand 6–9, 0 while composing Pinyin to mark tones 1–5 directly (including 9-key long-press digits, corner digits, and number row); physical keyboards keep number keys for candidate selection and use ; or ` for guided tones
 当前双拼方案已将 ; 用作 ing 韵母，打字中分号优先输入韵母；全拼与其他双拼可按 ; 引导已开启的形码、笔画或声调	Current double-pinyin scheme uses ; for the ing final while composing; full Pinyin and other double-pinyin schemes can press ; to enter enabled shape, stroke, or tone codes
 打拼音时按 ; 引导已开启的形码、五笔画 hspnz 或声调（如 xiao;ld），空闲按 ; 正常输入分号，不显示「辅」键	Press ; while composing Pinyin to enter enabled shape codes, 5-stroke keys (hspnz), or tones (e.g. xiao;ld); idle ; types a normal semicolon, hides "Aux" button
 请先选择形码表，或开启笔画筛选、声调筛选	Select a shape table, or enable stroke filter or tone filter first

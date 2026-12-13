@@ -62,7 +62,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
 
     /** 「辅」开着、正在补码（九键 / 14 键 / 没选形码表的 26 键这时显示笔画声调小键盘）。 */
     @Volatile var open: Boolean = false
-        private set
+        internal set
 
     /** 开着时是不是用小键盘（不是字母形码）。 */
     @Volatile var padOpen: Boolean = false
@@ -283,14 +283,14 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
 
     private fun toneDigitsOn(): Boolean = prefs().getBoolean(TONE_DIGITS_KEY, false)
 
-    /** 实体键盘的 1–5 与对称 6–9、0 要不要交给辅助码（主线程，按键还没排队时问）：补码开着，或开了「数字键直接打声调」且正在打字。 */
+    /**
+     * 实体键盘的 1–5 与对称 6–9、0 要不要交给辅助码（主线程，按键还没排队时问）：
+     * 仅在已通过 `;`、`` ` `` 或「辅」显式打开引导补码且开启声调时接管；触屏「数字键直接打声调」绝不抢占物理键盘数字选词。
+     */
     fun takesHardwareDigit(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode !in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 || event.isShiftPressed || event.isCtrlPressed ||
             event.isAltPressed || event.isMetaPressed) return false
-        if (open && (toneOn() || toneDigitsOn())) return true
-        val digitText = ('0' + (keyCode - KeyEvent.KEYCODE_0)).toString()
-        if (service.keyRouter.unicodeCodeDigit(digitText) || service.keyRouter.continuesPhraseCode(digitText)) return false
-        return toneDigitsOn() && service.candidateState.value.isComposing && available(hardware = true)
+        return open && (toneOn() || toneDigitsOn()) && available(hardware = true)
     }
 
     /**
@@ -328,7 +328,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
             it.isLetter() && (isShifted || hardwareEvent?.isShiftPressed == true || it in 'A'..'Z') &&
                 !hardwareEvent.hasCtrlAltMeta()
         }
-        val toneDigitCandidate = tone != null && toneDigitsOn() &&
+        val toneDigitCandidate = !hardware && tone != null && toneDigitsOn() &&
             service.keyboardViewModel.keyboardState.value !is com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState.Number &&
             !service.keyRouter.unicodeCodeDigit(key) && !service.keyRouter.continuesPhraseCode(key)
         val candidate = key == KEY || key.startsWith(PAD_PREFIX) || (key == SpellingPatches.AUX_CODE_TRIGGER && hardware) ||

@@ -1900,9 +1900,13 @@ fun KeyboardView(
                         candidates = shownTexts,
                         candidateComments = shownComments,
                         inputText = cs.inputText,
-                        // 辅助码只显示在拼音后面（“辅 ky·ˋ”），不进编码、不随回车上屏。
-                        preeditText = cs.shownPreedit(state.inputProfile).let { shown ->
-                            if (cs.auxCodeLabel.isEmpty() || shown.isEmpty()) shown else shown + " " + cs.auxCodeLabel
+                        // 辅助码只显示在拼音后面（“辅 ky·ˋ”），不进编码、不随回车上屏；无拼音展示串时也保留辅助码标签。
+                        preeditText = cs.shownPreedit(state.inputProfile).ifEmpty { cs.inputText }.let { shown ->
+                            when {
+                                cs.auxCodeLabel.isEmpty() -> shown
+                                shown.isEmpty() -> cs.auxCodeLabel
+                                else -> "$shown ${cs.auxCodeLabel}"
+                            }
                         },
                         isComposing = cs.isComposing,
                         associationCandidates = if (cs.showsTypedEnglishWord) {
