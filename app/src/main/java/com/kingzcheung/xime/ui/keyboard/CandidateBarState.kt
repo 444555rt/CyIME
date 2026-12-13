@@ -44,6 +44,17 @@ sealed interface CandidateBarState {
     ) : CandidateBarState
 
     companion object {
+        /**
+         * 栏里正摆着刚到的短信验证码，或刚复制的一串 4–8 位纯数字验证码：它比密码管理器的账号建议更急，
+         * 先给它，不必先点「<」收起账号提示再选验证码（12-12 用户反馈）。点「<」收起剪贴板后照旧出账号建议。
+         */
+        fun verificationCodeFirst(state: CandidateBarState): Boolean {
+            val display = state as? ClipboardDisplay ?: return false
+            if (display.smsVerificationCode != null) return true
+            return display.candidates.take(display.extractedCount + 1)
+                .any { com.kingzcheung.xime.clipboard.VerificationCodeExtractor.isCode(it.trim()) }
+        }
+
         /** 只留刚到的短信验证码，别的复制内容都不出；没有验证码就是空栏。 */
         fun smsCodeOnly(display: ClipboardDisplay): CandidateBarState =
             display.smsVerificationCode?.let { ClipboardDisplay(candidates = listOf(it), smsVerificationCode = it) } ?: Idle

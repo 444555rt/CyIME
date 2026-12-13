@@ -304,7 +304,10 @@ fun CandidateBar(
     onAuxCode: (() -> Unit)? = null,
 ) {
     // 自动填充建议（密码框、账号框里密码管理器给的账号）在未开始输入时优先显示，不被 30 秒内复制过的旧剪贴板预览挡住；点「<」收起后仍可看到剪贴板或工具栏。
-    val autofillChips = if (state is CandidateBarState.Idle || state is CandidateBarState.ClipboardDisplay) inlineSuggestions else emptyList<Any>()
+    // 例外：栏里是刚到或刚复制的验证码时验证码优先（见 verificationCodeFirst）。
+    val autofillChips = if (state is CandidateBarState.Idle ||
+        (state is CandidateBarState.ClipboardDisplay && !CandidateBarState.verificationCodeFirst(state))) inlineSuggestions
+        else emptyList<Any>()
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val glassEnabled = glass.enabled
     val themeSurface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
