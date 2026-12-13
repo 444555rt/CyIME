@@ -299,6 +299,35 @@ class P0GateTest(unittest.TestCase):
             cp.Packager.p0_safety_gate(me)
             self.assertEqual(len(calls), 2)  # re-runs when commit changes
 
+    def test_release_suite_picks_up_every_gate_test_by_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / "app/src/test/java/com/x"
+            base.mkdir(parents=True)
+            for name in ("NewThingGateTest", "FooGuardTest", "BarMatrixTest", "BazCoverageTest", "PlainTest"):
+                (base / f"{name}.kt").write_text(f"package com.x\n\nclass {name}\n", encoding="utf-8")
+            suite = cp.release_test_suite(Path(d), "p1")
+            for name in ("NewThingGateTest", "FooGuardTest", "BarMatrixTest", "BazCoverageTest"):
+                self.assertIn(f"com.x.{name}", suite)
+            self.assertNotIn("com.x.PlainTest", suite)
+            for listed in cp.P0_SAFETY_TEST_CLASSES + cp.P1_REGRESSION_TEST_CLASSES:
+                self.assertIn(listed, suite)
+            self.assertEqual(len(suite), len(set(suite)))
+
+    def test_p0_safety_gate_reruns_when_a_gate_test_is_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls = []
+            me = type("P", (), {
+                "work": Path(d) / ".gradle/packager", "root": Path(d), "commit": "abcdef1234567890", "version": "1.16.12",
+                "r": type("R", (), {"run": staticmethod(lambda cmd, **_: calls.append(cmd) or "OK")})(),
+            })()
+            cp.Packager.p0_safety_gate(me)
+            base = Path(d) / "app/src/test/java/com/x"
+            base.mkdir(parents=True)
+            (base / "LateGateTest.kt").write_text("package com.x\nclass LateGateTest\n", encoding="utf-8")
+            cp.Packager.p0_safety_gate(me)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("com.x.LateGateTest", calls[1])
+
     def test_classify_release_blast_radius_tiers_low_medium_high(self):
         low = cp.classify_release_blast_radius([
             "app/src/main/java/com/kingzcheung/xime/ui/keyboard/FloatingKeyboardContainer.kt",

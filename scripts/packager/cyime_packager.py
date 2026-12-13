@@ -651,6 +651,30 @@ P1_REGRESSION_TEST_CLASSES = (
     "com.kingzcheung.xime.ui.settings.SettingsSearchCoverageTest",
 )
 
+# 门禁测试按名字认：*GateTest / *GuardTest / *MatrixTest / *CoverageTest / *MustPassTest。写进仓库就是发版门禁，
+# 不用再记得往上面两张表里加（12-14 审计：18 个门禁只有 6 个在表里，其余 12 个发版时从不跑）。
+GATE_TEST_NAME = re.compile(r"(?:Gate|Guard|Matrix|Coverage|MustPass)Test\.kt$")
+
+
+def discover_gate_tests(root: Path) -> tuple[str, ...]:
+    """Every unit test class under app/src/test/java whose file name marks it as a gate, as a --tests filter."""
+    base = Path(root) / "app/src/test/java"
+    found = []
+    if base.is_dir():
+        for path in sorted(base.rglob("*Test.kt")):
+            if not GATE_TEST_NAME.search(path.name):
+                continue
+            package = re.search(r"(?m)^package\s+([\w.]+)", path.read_text(encoding="utf-8", errors="ignore"))
+            if package:
+                found.append(f"{package.group(1)}.{path.stem}")
+    return tuple(found)
+
+
+def release_test_suite(root: Path, tier: str) -> tuple[str, ...]:
+    listed = P0_SAFETY_TEST_CLASSES + (P1_REGRESSION_TEST_CLASSES if tier == "p1" else ())
+    return tuple(dict.fromkeys(listed + discover_gate_tests(root)))
+
+
 CRITICAL_RELEASE_ARTERIES = {
     "keyboard_ui": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/",
     "ime_service": "app/src/main/java/com/kingzcheung/xime/service/",
@@ -1027,15 +1051,17 @@ class Packager(ad.Delivery):
         return {"baseTag": base_tag, **classify_release_blast_radius(diff.splitlines())}
 
     def p0_safety_gate(self, tier: str = "p1"):
-        suite = P0_SAFETY_TEST_CLASSES + (P1_REGRESSION_TEST_CLASSES if tier == "p1" else ())
+        suite = release_test_suite(self.root, tier)
         gate_file = self.work / "p0-safety-gate.json"
         if gate_file.is_file():
             try:
                 recorded = ad.read_json(gate_file)
             except (OSError, ValueError):
                 recorded = {}
+            # 回执要同一个提交、同一组测试：新加的门禁不能借旧回执跳过。
             if (recorded.get("commit") == self.commit
                     and recorded.get("passed") is True
+                    and recorded.get("suite") == list(suite)
                     and (recorded.get("tier") == "p1" or recorded.get("tier") == tier)):
                 say(f"[PUBLISH] P0/P1 发布质量门禁回执已就绪（tier={recorded.get('tier', 'p0')}，commit {self.commit[:8]}）。")
                 return
@@ -1046,7 +1072,8 @@ class Packager(ad.Delivery):
             cmd.extend(["--tests", cls])
         self.r.run(cmd, timeout=1800, live=True)
         self.work.mkdir(parents=True, exist_ok=True)
-        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "tier": tier, "passed": True})
+        ad.write_json(gate_file, {"commit": self.commit, "version": self.version, "tier": tier, "passed": True,
+                                  "suite": list(suite)})
         say(f"[PUBLISH] {tier.upper()} 事前安全与回归单测门禁全部通过（commit {self.commit[:8]}）。")
 
     def publication_gate(self, editions):
