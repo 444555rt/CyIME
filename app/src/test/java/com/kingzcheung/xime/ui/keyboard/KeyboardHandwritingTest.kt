@@ -53,14 +53,20 @@ class KeyboardHandwritingTest {
         assertTrue(englishGlidePlusChineseHandwriting.keyboardHandwritingActive)
     }
 
-    @Test fun `keyboard swipe cursor locks handwriting and corners go to long press`() {
-        val cursor = base.copy(cursorGesture = CursorGestureMode.KEYBOARD, keyboardHandwriting = true)
-        assertFalse(cursor.keyboardHandwritingActive)
-        assertNotNull(LetterDragChoice.lockFor(cursor, LetterDragChoice.HANDWRITING))
-        assertNull(LetterDragChoice.lockFor(cursor, LetterDragChoice.SYMBOLS))
-        val hw = base.copy(keyboardHandwriting = true)
-        assertNull(LetterDragChoice.lockFor(hw, LetterDragChoice.HANDWRITING))
-        assertTrue(InputGestureLocks.of(hw).any { it.option == InputGestureLock.Option.SYMBOL_INPUT_MODE })
+    @Test fun `handwriting and keyboard cursor are separate per keyboard choices`() {
+        // 12-13：键盘手写、移动光标都是「键上滑动」的一项；同一个键盘只会有其中一种，别的键盘不受影响。
+        val prefs = base.withKeySlide(SlideKeyboard.CHINESE_LETTERS, KeySlide.HANDWRITING)
+            .withKeySlide(SlideKeyboard.T9, KeySlide.CURSOR)
+        val chinese = prefs.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS)
+        assertTrue(chinese.keyboardHandwritingActive)
+        assertFalse(chinese.cursorGesture == CursorGestureMode.KEYBOARD)
+        assertTrue(chinese.cornersOnLongPress)
+        val nine = prefs.forSlideKeyboard(SlideKeyboard.T9)
+        assertFalse(nine.keyboardHandwritingActive)
+        assertTrue(nine.cursorGesture == CursorGestureMode.KEYBOARD)
+        // 14 键也能选键盘手写（GitHub 1044）。
+        assertTrue(base.withKeySlide(SlideKeyboard.MERGED, KeySlide.HANDWRITING).forSlideKeyboard(SlideKeyboard.MERGED).keyboardHandwritingActive)
+        assertTrue(InputGestureLocks.of(prefs).none { it.option == InputGestureLock.Option.SYMBOL_INPUT_MODE })
     }
 
     @Test fun `handwriting claims only after one and a half keys`() {

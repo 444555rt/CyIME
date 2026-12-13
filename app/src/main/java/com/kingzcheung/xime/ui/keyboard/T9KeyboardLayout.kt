@@ -553,7 +553,9 @@ private fun T9KeyboardContent(
     // 设置 › 九键手势 里给数字键设的动作（#297），盖过 xime.yaml 里下方角标那一滑；仅九键滑行/拂动或当前正在组词划笔画时让位。
     val t9Prefs = LocalKeyboardInputPreferences.current
     val t9StrokeSlideOwnsDrag = LocalStrokeAssistSlideActive.current == true
-    val t9SwipeBindings = if (LocalT9GlideKeys.current != null || t9Prefs.t9FlickLettersActive || t9StrokeSlideOwnsDrag) {
+    // 九键的键上滑动选了角标以外的功能（12-13 按键盘选，见 KeySlides）时，自定义的上下滑动作也让出：一个键盘只有一种滑动。
+    val t9SwipeBindings = if (LocalT9GlideKeys.current != null || t9Prefs.t9FlickLettersActive || t9StrokeSlideOwnsDrag ||
+        t9Prefs.cornersOnLongPress) {
         emptyMap()
     } else t9Prefs.t9Swipes
     val t9SwipeAction = LocalKeyboardInputActions.current.onLetterSwipeAction

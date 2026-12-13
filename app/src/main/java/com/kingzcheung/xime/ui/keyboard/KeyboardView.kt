@@ -420,9 +420,13 @@ fun KeyboardView(
     // 手机竖屏、屏幕太窄时分体自动用完整键盘：整个键盘（字母区、中缝、调节框）都按不分体排；
     // 转到够宽的方向、折叠屏展开（窗口跨折痕）再分开。存着的「分体键盘」不改。读折痕：开合时跟着重组。
     val splitFitsScreen = SplitKeyboardGeometry.fitsScreen(LocalConfiguration.current, KeyboardFoldState.fold)
-    val inputPreferences = remember(storedInputPreferences, splitFitsScreen) {
-        if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
-            storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences
+    // 键上滑动按键盘选（他 12-13）：屏幕上是哪类键盘就只留那类键盘选的一种，下面所有按键代码读这一份（见 KeySlides）。
+    // 数字、符号页、注音、假名、笔画键盘为 null：键上滑行、笔画筛选、键盘手写都关，角标照存着的方式。
+    val slideKeyboard = SlideKeyboard.of(state.inputProfile, state.isAsciiMode, keyboardState.isFullKeyboard)
+    val inputPreferences = remember(storedInputPreferences, splitFitsScreen, slideKeyboard) {
+        (if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
+            storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences)
+            .forSlideKeyboard(slideKeyboard).copy(slideView = true)
     }
     // 「ing 放在 Shift 键上」与「中排显示分号键」决定 26 键第二排补不补分号键；只由输入法自己的键盘交给 KeysConfigHelper（设置页的预览不改它）。
     LaunchedEffect(inputPreferences.doublePinyinSemicolonOnShift, inputPreferences.qwertySemicolonKey) {
@@ -1296,9 +1300,8 @@ fun KeyboardView(
                     ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC ->
                         if (item.button.appliesTo(state.inputProfile.layout.kind) &&
                             // 滑行开关：英文 26 键开关英文滑行，中文全拼、双拼 26 键开关中文滑行，九键开关九键滑行；
-                            // 被「键盘滑动」占用时不出现。
-                            (item.button != ToolbarButton.GLIDE ||
-                                ((nineGlideMenu || state.isAsciiMode || chineseGlideMenu) && inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD)))
+                            // 12-13：点它就是把当前键盘的「键上滑动」换成滑行（关掉退回角标），不再因别的滑动被占而隐藏。
+                            (item.button != ToolbarButton.GLIDE || nineGlideMenu || state.isAsciiMode || chineseGlideMenu))
                             ({ item.button.flipGesture(quickContext, inputPreferences, chineseGlideMenu, nineGlideMenu) }) else return null
                     ToolbarButton.SOUND -> ({
                         SettingsPreferences.setSoundAndVibrationEnabled(quickContext, !(quickToggles.sound || quickToggles.vibration))
@@ -1509,9 +1512,11 @@ fun KeyboardView(
             }
             // 键盘上手写（12-04，和角标上下滑、滑行三选一）：中文键盘上开着、没在手写板上时，键盘层接笔画，
             // 认出的字和手写板一样进 handwritingPending、候选栏。KeyboardLayout 再挡掉 14 键、注音等（见 LocalKeyboardInk）。
+            // 12-13 起 14 键、自建合并键也能在键上手写（GitHub 1044、群友）：布局要求只看能力表（LayoutFeature.KEYBOARD_HANDWRITING）。
             val keyboardInkOn = inputPreferences.keyboardHandwritingActive && !isHandwritingPage && !state.isAsciiMode &&
                 state.inputProfile.language == InputLanguage.CHINESE && underlyingPage is KeyboardPage.Main &&
-                com.kingzcheung.xime.settings.LayoutTraits.of(state.inputProfile.layout).oneKeyPerLetter
+                com.kingzcheung.xime.settings.LayoutFeatures.supports(
+                    com.kingzcheung.xime.settings.LayoutFeature.KEYBOARD_HANDWRITING, state.inputProfile)
             // 认完以后的按键（[HandwritingInputSession.press] 先认完这一笔再交过来）：同手写板，空格上屏首选，删除删候选。
             // 按键处理写在下面键盘那一段（要用到 fullScreenOnKeyPress），这里只留个位置；不是 State，改它不重组。
             val keyboardInkKey = remember { arrayOfNulls<(String) -> Unit>(1) }
@@ -2843,7 +2848,10 @@ fun KeyboardView(
                                 isT9DragTyping,
                             ) {
                                 androidx.compose.runtime.derivedStateOf {
+                                    // 只在中文拼音、双拼且布局能用辅助码时（GitHub 999：假名九键打一个假名后上滑被当成笔画）。
                                     inputPreferences.strokeAssistSlideActive && !state.isAsciiMode && !auxPad &&
+                                        com.kingzcheung.xime.settings.LayoutFeatures.supports(
+                                            com.kingzcheung.xime.settings.LayoutFeature.KEY_SLIDE_STROKE, state.inputProfile) &&
                                         strokeTable != null && !showHandwritingCandidates &&
                                         !isMergedLetterSwipeTyping && !isChineseGlideTyping && !isT9DragTyping &&
                                         candidateState.value.isComposing

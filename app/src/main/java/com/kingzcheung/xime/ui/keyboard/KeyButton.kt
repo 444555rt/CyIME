@@ -381,7 +381,10 @@ fun SwipeableKeyButton(
     val liveStrokeSlide = LocalStrokeAssistSlideActive.current
     val strokeSlideOwnsDrag = if (liveStrokeSlide != null) (liveStrokeSlide && isTypingKey)
         else (inputPreferences.strokeAssistSlideActive && !inputActions.englishLetters && !mergedLetterSwipeActive && isTypingKey)
-    val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag
+    // 这个键盘的键上滑动给了别的功能（笔画筛选、键盘手写、移动光标、关…，见 KeySlides）：打字键的角标一律改为长按弹出，
+    // 空闲和打拼音时一样，不再「空闲出角标、打字时筛笔画」（他 12-13）。
+    val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag ||
+        inputPreferences.cornersOnLongPress && isTypingKey
     val symbolInputMode = if (symbolLongPressOnly || (nonCornerSlide && !t9GlideOwnsDrag)) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
     val letters = fourteenKeyLetters(letterGroup, mergedLetterSwipeActive && onLetterSelection != null)
     var isPressed by remember { mutableStateOf(false) }

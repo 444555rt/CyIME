@@ -9,6 +9,7 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe
 import com.kingzcheung.xime.ui.keyboard.InputGestureLock
 import com.kingzcheung.xime.ui.keyboard.InputGestureLocks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 import com.kingzcheung.xime.settings.DoublePinyinScheme
 import com.kingzcheung.xime.settings.DoublePinyinSchemes
 import com.kingzcheung.xime.settings.InputLanguage
@@ -323,8 +324,11 @@ object SetupGuide {
         val to = if (wanted.glide != from.glide && wanted.glide != GlideChoice.OFF &&
             glideLock(KeyboardInputPreferences.read(app)) != null) wanted.copy(glide = from.glide) else wanted
         if (to.glide != from.glide)
-            KeyboardInputPreferences.read(app).let { it.copy(glideTyping = to.glide.english, chineseGlideTyping = to.glide.chinese,
-                keyboardHandwriting = it.keyboardHandwriting && to.glide == GlideChoice.OFF) }.save(app)
+            // 12-13：和设置页「英文滑行」「中文滑行」同一个写法：只改英文键盘、中文字母键盘各自的「键上滑动」，别的键盘不动。
+            KeyboardInputPreferences.read(app)
+                .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.english)
+                .toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, to.glide.chinese)
+                .save(app)
         // 和设置页三张卡同一个写法（选长按顺带打开九键拂动）。
         if (to.corner != from.corner) to.corner.applyTo(KeyboardInputPreferences.read(app)).save(app)
         if (to.reverseSwipe != from.reverseSwipe)

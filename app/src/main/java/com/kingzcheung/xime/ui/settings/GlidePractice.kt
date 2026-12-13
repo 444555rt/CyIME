@@ -49,6 +49,7 @@ import java.io.IOException
 import java.util.zip.GZIPOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 
 private val practiceClient by lazy { OkHttpClient() }
 
@@ -99,9 +100,10 @@ internal enum class GlideContributeMode(val title: String, val layout: String, v
     }
 
     fun with(prefs: KeyboardInputPreferences, on: Boolean): KeyboardInputPreferences = when (this) {
-        English -> prefs.copy(glideTyping = on)
-        Chinese -> prefs.copy(chineseGlideTyping = on)
-        Nine -> prefs.copy(t9GlideTyping = on)
+        // 12-13：就是这个键盘「键上滑动」选不选滑行，只改这一个键盘。
+        English -> prefs.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on)
+        Chinese -> prefs.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on)
+        Nine -> prefs.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, on)
     }
 
     /**

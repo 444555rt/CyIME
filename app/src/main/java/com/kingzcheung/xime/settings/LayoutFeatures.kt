@@ -32,6 +32,10 @@ enum class LayoutFeature(
     AUX_CODE("辅助码", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_OR_DIGIT_KEYS)),
     /** 中文滑行输入（字母键上划过一串字母出词）。 */
     CHINESE_GLIDE("中文滑行输入", PINYIN_FAMILY + InputScheme.EXTERNAL, setOf(LayoutNeed.ONE_KEY_PER_LETTER)),
+    /** 键上滑动选了「笔画筛选」：打拼音时在键上划横竖撇点折筛字（12-13 按键盘选，见 ui/keyboard/KeySlides）。 */
+    KEY_SLIDE_STROKE("键上滑动：笔画筛选", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_OR_DIGIT_KEYS)),
+    /** 键上滑动选了「键盘手写」：在字母键上直接写字（12-13 起合并键也能，GitHub 1044）。 */
+    KEYBOARD_HANDWRITING("键上滑动：键盘手写", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_KEYS)),
     /** 按住删除键连删以后下滑撤回，放回这次连删掉的字（12-07 长按优化）。每种布局都有删除键，什么都不要求。 */
     HELD_DELETE_UNDO("按住删除连删后下滑撤回", ALL_SCHEMES, emptySet()),
     /** 长按删除候选以后键盘顶上 3 秒「撤销」（12-07 长按优化）。候选栏各布局共用。 */

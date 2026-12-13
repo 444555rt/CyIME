@@ -491,9 +491,10 @@ fun KeyboardLayout(
     val englishGlide = isAsciiMode && !mergedLetterLayout && !zhuyinNeighbors && glidePrefs.englishGlideActive && callbacks.onGlideWord != null
     val glideEnabled = (englishGlide || chineseGlide && callbacks.onGlideCode != null) &&
         !(isVoiceMode && !isVoiceSticky)
-    // 键盘上手写（12-04）：只在中文全拼、双拼 26 键单字母布局空闲生效；14 键及一切自建合并键布局绝不挂载，保持上下角标与左右选字母同时可用。
+    // 键盘上手写（12-04）：中文全拼、双拼的字母键盘空闲时生效。12-13 起键上滑动按键盘选（KeySlides），合并键选了键盘手写时
+    // 这个键盘的左右选字母已经关掉，不再冲突，14 键、自建合并键一样挂（GitHub 1044）；布局能不能用由 KeyboardView 按能力表判断。
     val keyboardInk = LocalKeyboardInk.current?.takeIf {
-        !isAsciiMode && !glideEnabled && !mergedLetterLayout && !zhuyinNeighbors && letterLayout?.honeycomb != true
+        !isAsciiMode && !glideEnabled && !zhuyinNeighbors && letterLayout?.honeycomb != true
     }
     val glideTrail = remember { GlideTrail() }
     val glideScope = rememberCoroutineScope()

@@ -9,6 +9,7 @@ import com.kingzcheung.xime.settings.KeyEffectPreferences
 import com.kingzcheung.xime.settings.KeyFaceLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -34,8 +35,8 @@ class KeyboardInputPreferencesTest {
         assertEquals(SpaceHoldAction.CURSOR, cursorOnSpace.effectiveSpaceHold)
         val voice = cursorOnSpace.withSpaceHold(SpaceHoldAction.VOICE_TOGGLE)
         assertEquals(SpaceHoldAction.VOICE_TOGGLE, voice.effectiveSpaceHold)
-        assertEquals(CursorGestureMode.KEYBOARD, voice.cursorGesture)
-        // 英文滑行锁着键盘滑动：移动光标关掉，不去占用滑行。
+        // 12-13：不再顺带打开整个键盘移光标（那是各键盘「键上滑动」的一项，会占掉所有键盘的滑动）；空格横滑照样移光标。
+        assertEquals(CursorGestureMode.NONE, voice.cursorGesture)
         val glide = cursorOnSpace.copy(glideTyping = true).withSpaceHold(SpaceHoldAction.REPEAT)
         assertEquals(SpaceHoldAction.REPEAT, glide.effectiveSpaceHold)
         assertEquals(CursorGestureMode.NONE, glide.cursorGesture)
@@ -123,13 +124,16 @@ class KeyboardInputPreferencesTest {
         val chinese = KeyboardInputPreferences.read(context)
         assertEquals(true, chinese.chineseGlideTyping)
         assertEquals(true, chinese.glideTyping)
-        // 只开中文滑行时同样锁住键盘滑动移光标。
+        // 12-13：中文滑行只是中文字母键盘「键上滑动」选了滑行；英文键盘照旧（英文滑行），合并键、九键不受影响，没有锁。
+        assertEquals(KeySlide.GLIDE, chinese.keySlides.chineseLetters)
+        assertEquals(KeySlide.GLIDE, chinese.keySlides.otherLetters)
+        assertEquals(KeySlide.KEY_LETTERS, chinese.keySlides.merged)
+        assertEquals(KeySlide.CORNER, chinese.keySlides.t9)
+        // 角标方式不被锁成长按；只在中文字母键盘上改长按弹出。
         val onlyChinese = KeyboardInputPreferences(chineseGlideTyping = true)
-        assertEquals("已被「中文滑行」锁定", InputGestureLocks.lockFor(onlyChinese,
-            InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD)?.message)
-        // 用户 11-08：开着滑行时字母键的滑动都给滑行，角标锁在「长按输入」，并说明是中文滑行锁的。
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(CornerInputChoice.SWIPE.applyTo(onlyChinese)))
-        assertEquals("已被「中文滑行」锁定", InputGestureLocks.glideCornerLock(onlyChinese)?.message)
+        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(CornerInputChoice.SWIPE.applyTo(onlyChinese)))
+        assertTrue(chinese.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).cornersOnLongPress)
+        assertFalse(chinese.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
     }
 
     @Test fun `comma and period keys are both on by default and the old saved period default does not turn it off`() {
