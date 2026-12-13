@@ -791,6 +791,10 @@ fun KeyboardView(
         var preeditEditSession by remember(state.inputSessionId, state.currentSchemaId, state.isAsciiMode) {
             mutableStateOf<com.kingzcheung.xime.rime.PinyinEditSession?>(null)
         }
+        // 放在笔画筛选前面：划笔画时要看是不是在改句子里的词（addCandidateStroke）。
+        var sentenceEdit by remember(state.inputSessionId, state.currentSchemaId, state.isAsciiMode) {
+            mutableStateOf<com.kingzcheung.xime.service.SentenceEditSession?>(null)
+        }
         val strokeTable = rememberCandidateStrokeTable()
         var strokeCode by remember(state.inputSessionId, state.currentSchemaId) { mutableStateOf("") }
         var strokeWindow by remember { mutableStateOf(false) }
@@ -798,6 +802,13 @@ fun KeyboardView(
         var strokeRevision by remember { mutableIntStateOf(0) }
         fun clearCandidateStroke() { strokeCode = ""; strokeWindow = false }
         fun addCandidateStroke(code: Char) {
+            // 12-13（GitHub 991，他：两套笔画筛选要统一）：正在打拼音时，键盘上划的笔画、展开页笔画行点的笔画都交给引擎，
+            // 和「辅」小键盘的笔画是同一条条件：整句候选都筛，空格上屏的是筛过的，退格一笔一笔退。
+            // 只剩联想词（已上屏）或在改句子里某个词时，没有引擎输入可挂，照旧在界面上筛眼前这几个词。
+            if (candidateState.value.isComposing && sentenceEdit == null) {
+                callbacks.onKeyPress(com.kingzcheung.xime.service.AuxCodeController.STROKE_FILTER_PREFIX + code.lowercaseChar(), false)
+                return
+            }
             if (strokeTable == null) return
             strokeCode += code
             strokeWindow = true
@@ -821,9 +832,6 @@ fun KeyboardView(
         LaunchedEffect(state.inputSessionId) {
             snapshotFlow { candidateState.value.inputText to candidateState.value.associationCandidates }
                 .drop(1).collect { strokeCode = ""; strokeWindow = false }
-        }
-        var sentenceEdit by remember(state.inputSessionId, state.currentSchemaId, state.isAsciiMode) {
-            mutableStateOf<com.kingzcheung.xime.service.SentenceEditSession?>(null)
         }
         // 拖选范围只给拼音条读：把 State 本身交下去，拖动每换一个字只重绘拼音条，不重绘整块键盘（1.15.100 放大镜卡）。
         val sentenceDragOwnerState = remember { mutableStateOf<com.kingzcheung.xime.service.SentenceEditSession?>(null) }

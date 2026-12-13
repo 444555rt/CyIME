@@ -28,6 +28,29 @@ class AuxCodeSessionTest {
         assertEquals(23, s.conditions().single().offset)
     }
 
+    /** 12-13（GitHub 991）：键盘上划的笔画、展开页笔画行走同一条条件，不打开补码态，后面的字母照常是拼音，退格一笔一笔退。 */
+    @Test fun swipedStrokesJoinTheSameConditionWithoutOpeningAux() {
+        val s = AuxCodeSession()
+        assertTrue(s.addStrokeAtEnd("zai", 'H'))
+        assertTrue(s.addStrokeAtEnd("zai", 'S'))
+        assertFalse(s.isOpen)
+        assertEquals(listOf(AuxCodeSession.Condition(3, "HS")), s.conditions())
+        assertEquals("辅 一丨", s.label())
+        assertFalse(s.addStrokeAtEnd("zai", 'x'))
+        assertFalse(s.addStrokeAtEnd("", 'H'))
+        // 接着打下一个字：条件留在「在」上。
+        assertTrue(s.addStrokeAtEnd("zaitao", 'P'))
+        assertEquals(listOf(AuxCodeSession.Condition(3, "HS"), AuxCodeSession.Condition(6, "P")), s.conditions())
+        assertTrue(s.backspace("zaitao"))
+        assertEquals(listOf(AuxCodeSession.Condition(3, "HS")), s.conditions())
+        // 「辅」开着时划的笔画加进开着的那条。
+        val open = AuxCodeSession()
+        assertTrue(open.toggle("zai"))
+        assertTrue(open.addStrokeAtEnd("zai", 'N'))
+        assertTrue(open.isOpen)
+        assertEquals(listOf(AuxCodeSession.Condition(3, "N")), open.conditions())
+    }
+
     @Test fun backspacePastTheConditionDropsIt() {
         val s = AuxCodeSession()
         s.toggle(upToZai); s.add('4'); s.close()

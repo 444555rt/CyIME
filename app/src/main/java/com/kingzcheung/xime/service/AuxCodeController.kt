@@ -75,6 +75,12 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         const val DONE = "aux_done"
         const val CANCEL = "aux_cancel"
         const val BACK = "aux_back"
+        /**
+         * 键盘上划的一笔、展开页笔画行点的一笔（"stroke_filter:h"）：直接给当前输入结尾那个字加笔画条件，走引擎，整句候选都筛
+         * （以前只在界面上筛已经载入的候选，空格上屏的还是没筛的，GitHub 991）。不以 aux_ 开头，免得被当成「辅」小键盘的键。
+         * 只要布局能用辅助码就收，不看「笔画筛选」开关：这是用户在「键上滑动」里自己选的。
+         */
+        const val STROKE_FILTER_PREFIX = "stroke_filter:"
         /** 旧版合并开关（笔画+声调），仅用于向后兼容读取默认值；新版拆分为 [STROKE_KEY] 与 [TONE_KEY]。 */
         const val ENABLED_KEY = "aux_code_enabled"
         /** 笔画筛选开关（展开候选页底部五笔画 + 引导输入 hspnz + 无形码表时的双拼直接笔画），默认关。 */
@@ -194,6 +200,12 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         val state = service.uiState.value
         if (state.isAsciiMode || !layoutSupports(state.inputProfile)) return false
         return strokeOrToneOn() || toneDigitsOn() || activeShapeSchema(state.inputProfile, hardware) != null
+    }
+
+    /** 键盘划笔画、展开页笔画行：中文、布局能用辅助码就行（不要求打开「笔画筛选」等辅助码开关）。 */
+    private fun strokeFilterAvailable(): Boolean {
+        val state = service.uiState.value
+        return !state.isAsciiMode && layoutSupports(state.inputProfile)
     }
 
     /** 当前组合是否挂着有效的辅助码筛选条件（供九键滑行备选等跳过未筛同音词）。 */
@@ -331,14 +343,19 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         val toneDigitCandidate = !hardware && tone != null && toneDigitsOn() &&
             service.keyboardViewModel.keyboardState.value !is com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState.Number &&
             !service.keyRouter.unicodeCodeDigit(key) && !service.keyRouter.continuesPhraseCode(key)
-        val candidate = key == KEY || key.startsWith(PAD_PREFIX) || (key == SpellingPatches.AUX_CODE_TRIGGER && hardware) ||
+        val strokeFilter = key.startsWith(STROKE_FILTER_PREFIX)
+        val candidate = key == KEY || key.startsWith(PAD_PREFIX) || strokeFilter || (key == SpellingPatches.AUX_CODE_TRIGGER && hardware) ||
             semicolonAux || toneDigitCandidate || (uppercaseChar != null && uppercaseAuxOn()) || !session.isEmpty
         if (!candidate) return false
-        if (!available(hardware) || (padOpen && !strokeOrToneOn())) {
+        // 这几种键只给辅助码用：用不了时也吃掉，不能当文字打出去。
+        val ownKey = key == KEY || key.startsWith(PAD_PREFIX) || strokeFilter
+        // 只开了「键上滑动：笔画筛选」、没开别的辅助码时，划下的笔画条件要一直留到上屏（空格上屏的是筛过的，GitHub 991）。
+        val usable = available(hardware) || (strokeFilter || !session.isEmpty) && strokeFilterAvailable()
+        if (!usable || (padOpen && !strokeOrToneOn())) {
             if (!session.isEmpty || open || padOpen) reset()
-            if (!available(hardware)) return key == KEY || key.startsWith(PAD_PREFIX)
+            if (!usable) return ownKey
         }
-        if (!hasActiveOrQueuedComposition() && session.isEmpty) return key == KEY || key.startsWith(PAD_PREFIX)
+        if (!hasActiveOrQueuedComposition() && session.isEmpty) return ownKey
         var consumed = false
         var closeAfter = false
         val result = service.rimeEngine.editAuxCode { input ->
@@ -400,6 +417,11 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
                 return true
             }
             key == BACK -> { session.backspace(input); return true }
+            key.startsWith(STROKE_FILTER_PREFIX) -> {
+                val stroke = key.removePrefix(STROKE_FILTER_PREFIX).singleOrNull()?.uppercaseChar() ?: return true
+                session.addStrokeAtEnd(input, stroke)
+                return true
+            }
             key.startsWith(PAD_PREFIX) -> {
                 val code = key.removePrefix(PAD_PREFIX).singleOrNull() ?: return true
                 if (!session.isOpen) session.toggle(input)
