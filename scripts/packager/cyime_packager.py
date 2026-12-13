@@ -1066,6 +1066,7 @@ class Packager(ad.Delivery):
     def publish(self, artifacts):
         self.stage("PUBLISH")
         self.publication_gate([a["edition"] for a in artifacts])
+        self.require_p0_gate(artifacts)
         self.check_remote_tag()
         info = self.release_info()
         if info is None:
