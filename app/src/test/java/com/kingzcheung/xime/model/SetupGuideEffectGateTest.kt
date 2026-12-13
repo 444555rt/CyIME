@@ -73,7 +73,10 @@ class SetupGuideEffectGateTest {
             { CandidateEdgeRules.typingCancelAtLeft(SettingsPreferences.shouldShowCandidateCancelButton(it),
                 SettingsPreferences.isCandidateSwipeExpand(it), SettingsPreferences.isCandidateCloseOnRight(it)) })
         MoreQuestion.SPACE_HOLD -> Probe<com.kingzcheung.xime.ui.keyboard.SpaceHoldAction>({ CursorChoices.spaceHoldChoices }, { c, v -> c.copy(spaceHold = v) }, { it.spaceHold },
-            { keys().effectiveSpaceHold })
+            // 键盘上读的是各键盘那一份（forSlideKeyboard）：选了「移动光标」键上滑动的键盘，空格长按让给滑动；其余键盘都要照选的做。
+            { val k = keys(); SlideKeyboard.entries.filter { k.keySlides[it] != KeySlide.CURSOR }
+                .map { k.forSlideKeyboard(it).effectiveSpaceHold }.toSet().ifEmpty { setOf(k.effectiveSpaceHold) } },
+            { setOf(it) })
         // 键盘每次按退格现读（ImeKeyRouter）。
         MoreQuestion.DELETE_SKIPS_ASSOCIATION -> Probe<Boolean>({ listOf(false, true) }, { c, v -> c.copy(deleteSkipsAssociation = v) },
             { it.deleteSkipsAssociation }, { SettingsPreferences.isDeleteSkipsAssociation(it) })
