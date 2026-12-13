@@ -568,7 +568,7 @@ private fun ModelsMarketTab(
                                 },
                                 versions = item.model.downloadableVersions.map { it.version },
                                 selectedVersion = uiState.selectedVersions[item.model.id]
-                                    ?: item.model.downloadableVersions.firstOrNull()?.version.orEmpty(),
+                                    ?: shownModelVersion(item),
                                 onSelectVersion = { viewModel.selectVersion(item.model.id, it) },
                                 onCardClick = { onNavigateToDetail(item.model.id) },
                                 trailing = {
@@ -1339,8 +1339,7 @@ private fun ModelDetailBody(
 ) {
     val model = item.model
     val (iconContainer, iconContent) = modelCategoryColors(model.category)
-    val selectedVersion = uiState.selectedVersions[model.id]
-        ?: model.downloadableVersions.firstOrNull()?.version.orEmpty()
+    val selectedVersion = uiState.selectedVersions[model.id] ?: shownModelVersion(item)
     val selectedVersionObj = model.downloadableVersions.firstOrNull { it.version == selectedVersion }
     var confirmDelete by remember { mutableStateOf(false) }
     if (confirmDelete && item.isDownloaded) ModelDeleteDialog(
@@ -1867,4 +1866,14 @@ internal fun retiredPluginNote(id: String): String = when (id.substringAfterLast
     "typing_stats" -> "已内置：打字统计，可以卸载"
     "kaomoji" -> "已内置：颜文字键盘，可以卸载"
     else -> "已不再提供，可以卸载"
+}
+
+/**
+ * 模型卡片和详情页默认选中的版本：装着的那一版（#1007：选了 v10d 增强版，退出重进又显示 v10d，
+ * 因为默认总是选列表第一个）；没装或装的不在可下载列表里才选第一个（最新）。
+ */
+internal fun shownModelVersion(item: ModelItemState): String {
+    val versions = item.model.downloadableVersions
+    return item.installedVersion?.takeIf { item.isDownloaded && versions.any { v -> v.version == it } }
+        ?: versions.firstOrNull()?.version.orEmpty()
 }
