@@ -154,20 +154,28 @@ object AppUpdater {
         }
     }
 
-    /** 国内先查魔搭，海外先查 GitHub；一边连不上、被限流或没有内容就换另一边。两边都失败才算失败。 */
+    /**
+     * 国内先查魔搭，海外先查 GitHub；一边连不上、被限流、没有内容，或者给的不比装着的新（魔搭同步晚了，A81），
+     * 就再查另一边，取版本大的。两边都失败才算失败。
+     */
     private fun fetchLatest(domestic: Boolean): AppRelease? {
         var firstError: Exception? = null
+        var best: Pair<AppRelease, Boolean>? = null
         for (fromModelScope in if (domestic) listOf(true, false) else listOf(false, true)) {
+            if (!AppUpdateCatalog.needsOtherSource(best?.first, BuildConfig.VERSION_NAME)) break
             try {
                 val latest = fetchFrom(fromModelScope) ?: continue
-                // 作者的设备装的就是公开包（11-24）：自用版也照公开版下载安装，不另走一条路。
-                return AppUpdateCatalog.withMirror(latest, fromModelScope)
+                best = AppUpdateCatalog.newerOf(best, latest to fromModelScope)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 FileLogger.w(TAG, "${if (fromModelScope) "魔搭" else "GitHub"} 查不到更新：${e.message}")
                 if (firstError == null) firstError = e
             }
+        }
+        best?.let { (latest, fromModelScope) ->
+            // 作者的设备装的就是公开包（11-24）：自用版也照公开版下载安装，不另走一条路。
+            return AppUpdateCatalog.withMirror(latest, fromModelScope)
         }
         firstError?.let { throw it }
         return null
