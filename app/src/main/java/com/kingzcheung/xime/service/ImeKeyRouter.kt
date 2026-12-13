@@ -3303,8 +3303,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      */
     private fun characterAboutToBeDeleted(): Pair<String, String>? {
         val state = service.uiState.value
+        // QQ 聊天框、浏览器搜索框带 NO_SUGGESTIONS：只拦密码框与终端（isSecretEditor），与英文补全及联想口径一致。
         if (state.isAsciiMode || !service.isChineseMode || state.isVoiceMode || state.isCompact ||
-            state.inputTarget.isInternal || service.isSecretEditor() || service.isEditorRestricted() ||
+            state.inputTarget.isInternal || service.isSecretEditor() ||
             service.traditionalChineseOutput()) return null
         val ic = service.currentInputConnection ?: return null
         if (runCatching { !ic.getSelectedText(0).isNullOrEmpty() }.getOrDefault(true)) return null

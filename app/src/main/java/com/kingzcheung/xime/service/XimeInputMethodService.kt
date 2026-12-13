@@ -4743,7 +4743,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val editorPresentation = beginEditorField(attribute, restarting)
         inlineSuggestionManager?.onStartInput(attribute?.packageName)
         // 新输入框从框架给的初始光标开始记；刚撤掉过定格的编码时光标已变，等宿主报来。密码框、终端不记。
-        (currentInputConnection as? TrackedInputConnection)?.memory?.started(
+        val startConnection = currentInputConnection
+        (startConnection as? TrackedInputConnection)?.memory?.started(
             if (detachedComposition == null) attribute?.initialSelStart ?: -1 else -1,
             if (detachedComposition == null) attribute?.initialSelEnd ?: -1 else -1,
             enabled = !editorSecret && !TerminalEditor.active)
@@ -4758,6 +4759,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 旧组合区已在 onStartInput 开头脱离（重启输入时框架也会定格它），此处不再保留标记，
         // 避免 endComposingInputBox 对新连接执行 setComposingText("")（选中文字时等于删除选区）。
 
+        val previousDeletionRecovery = candidateState.value.deletionRecovery
+        val previousCommittedBeforeDelete = predictionManager.lastCommittedText
         predictionManager.clearCommittedText()
         // 换了输入框（QQ 收起键盘后再点回草稿）：上一个输入框里还没回来的联想、按下退格时留的「在等联想」一并作废。
         // 不作废的话，回来后的第一下退格会被当成「取消联想」吞掉，看起来就是要按两下（用户 11-02）。同一输入框重启不动。
@@ -4838,6 +4841,31 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
 
         clipboardBarObserver.update(imeWindowShown, ::clipboardManager.isInitialized)
+        if (previousDeletionRecovery.isNotEmpty() && sameField) {
+            val liveBefore = ((if (AndroidPlatform.initialSurroundingText)
+                attribute?.getInitialTextBeforeCursor(DeletionRecovery.CONTEXT_WINDOW, 0) else null)
+                ?: runCatching { startConnection?.getTextBeforeCursor(DeletionRecovery.CONTEXT_WINDOW, 0) }.getOrNull())?.toString()
+            if (DeletionRecovery.keepAcrossSameFieldRestart(
+                    sameField = sameField,
+                    secretOrTerminal = editorSecret || TerminalEditor.active,
+                    selStart = attribute?.initialSelStart ?: -1,
+                    selEnd = attribute?.initialSelEnd ?: -1,
+                    previousRecovery = previousDeletionRecovery,
+                    committedBeforeDelete = previousCommittedBeforeDelete,
+                    liveTextBeforeCursor = liveBefore,
+                )) {
+                predictionManager.replaceCommittedText(previousCommittedBeforeDelete)
+                if (candidateState.value.isShowingRecentClipboard) parkClipboardStrip(candidateState.value)
+                candidateState.value = CandidateState(
+                    associationCandidates = previousDeletionRecovery,
+                    deletionRecovery = previousDeletionRecovery,
+                )
+                val sessionOwner = uiState.value.inputSessionId
+                mainHandler.postDelayed({
+                    if (sessionOwner == uiState.value.inputSessionId) keyRouter.dismissDeletionRecovery(previousDeletionRecovery)
+                }, DeletionRecovery.VISIBLE_MS)
+            }
+        }
 
         // 引擎准备（换方案、读方案列表、恢复开关，平板每次 150–340 ms）等键盘真弹出来再做：键盘收着时每换一次应用
         // 都会来 onStartInput，以前每次都在按键线程上白干一遍（12-04 平板 30 分钟 118 次、21.7 秒）。接着实体键盘时
@@ -4906,7 +4934,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onStartInputView(info, restarting)
         if (AuxCodeController.directEnabled(SettingsPreferences.getPrefsPublic(this)))
             inputCommands.submit { keyRouter.auxCode.prepareDirect(refresh = true) }
-        if (SettingsPreferences.isDeleteRecovery(this) && !isEditorRestricted()) DeletionHomophones.warmUp(this)
+        if (SettingsPreferences.isDeleteRecovery(this) && !isSecretEditor()) DeletionHomophones.warmUp(this)
         // 进框时留下的引擎准备在这里做，排在下面「退出英文」前面（同一个引擎队列，先后执行）。
         pendingEditorPreparation?.let {
             pendingEditorPreparation = null
