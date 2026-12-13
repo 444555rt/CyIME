@@ -69,6 +69,8 @@ data class KeyboardUiState(
     val keyboardOpacity: Float = 1f,
     val isDeploying: Boolean = false,
     val deploymentMessage: String = "",
+    /** 引擎起不来：加载页换成基础键盘（见 BasicFallbackKeyboard）。 */
+    val engineUnavailable: Boolean = false,
     val clipboardItems: List<ClipboardItem> = emptyList(),
     val quickSendItems: List<ClipboardItem> = emptyList(),
     val recentClipboardItems: List<ClipboardItem> = emptyList(),

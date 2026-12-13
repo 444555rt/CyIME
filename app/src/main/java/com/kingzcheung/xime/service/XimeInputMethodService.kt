@@ -1652,6 +1652,28 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     private var rimeInitializationJob: kotlinx.coroutines.Job? = null
 
+    /** 准备失败几次了、要不要绕开保存的方案、该不该给基础键盘（12-13 P0 排查 R02：以前无限重试，坏了就永远在加载）。 */
+    internal val engineRecovery = EngineStartupRecovery()
+
+    /** 基础键盘（引擎起不来时）：直接上屏，不经过引擎和按键队列。 */
+    internal fun basicFallbackText(text: String) {
+        currentInputConnection?.commitText(text, 1)
+    }
+
+    /** 基础键盘的删除、回车：发系统按键，输入框自己处理（回车在搜索框里照样是搜索）。 */
+    internal fun basicFallbackKey(keyCode: Int) {
+        sendDownUpKeyEvents(keyCode)
+    }
+
+    /** 基础键盘上点「重试」：马上再准备一次；失败了回到基础键盘，不会又连着自动重试。 */
+    internal fun retryEngineNow() {
+        if (rimeInitializationJob?.isActive == true) return
+        engineRecovery.manualRetry()
+        FileLogger.w(TAG, "initRimeEngine: manual retry after ${engineRecovery.failureCount} failures")
+        uiState.value = uiState.value.copy(deploymentMessage = "正在重试…先用基础键盘打字")
+        initRimeEngine()
+    }
+
     /** [languagesOnly]：设置里只改了启用的语言。方案已部署好时静默刷新语言列表，不弹「正在准备」遮罩；
      * 真要部署（新开的语言带方案）时由 prepareAutomatically 报出在准备哪种语言。 */
     private fun initRimeEngine(languagesOnly: Boolean = false) {
@@ -1700,7 +1722,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     val currentSchema = rimeEngine.getCurrentSchema()
                     Log.d(TAG, "initRimeEngine: currentSchema=$currentSchema, savedSchema=$savedSchema, availableSchemas=${availableSchemas.joinToString()}")
                     
+                    val safeSchema = availableSchemas.firstOrNull()?.takeIf { engineRecovery.useSafeSchema && it != savedSchema }
                     when {
+                        safeSchema != null -> {
+                            // 前面连着失败两次：这次不切保存的方案（可能就是它坏了），用可用方案里的第一个；不改保存值，
+                            // 下次正常启动照样先试用户自己的方案。
+                            FileLogger.w(TAG, "initRimeEngine: safe start with $safeSchema instead of $savedSchema " +
+                                "after ${engineRecovery.failureCount} failures")
+                            withContext(Dispatchers.IO) {
+                                schemaController.applyPageSizeSetting(safeSchema)
+                                check(rimeEngine.switchSchema(safeSchema)) { "输入方案加载失败" }
+                            }
+                        }
                         isHandwritingSchema(savedSchema) -> {
                             // 手写方案：不要调 rimeEngine.switchSchema（Rime 没有手写引擎），
                             // 也不要覆盖 savedSchema（由 onStartInput 恢复 UI）
@@ -1779,8 +1812,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     keyboardViewModel.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(
                         ascii, rimeEngine.getCurrentSchema()))
                     updateUI()
+                    engineRecovery.onSuccess()
                     inputReadiness.completeStartup()
-                    uiState.value = uiState.value.copy(isDeploying = false, deploymentMessage = "")
+                    uiState.value = uiState.value.copy(isDeploying = false, deploymentMessage = "", engineUnavailable = false)
                     // 部署期间点了还没编译好的方案：现在换上（用户 11-23）。
                     schemaController.resumePendingSwitch()
                     // Focus may have changed while native initialization was suspended.
@@ -1795,9 +1829,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 FileLogger.e(TAG, "initRimeEngine: Failed to initialize Rime engine", e)
-                notifyDeploymentStatus(true, "输入准备未完成，3 秒后自动重试")
-                delay(3_000)
-                withContext(Dispatchers.Main) { rimeInitializationJob = null; initRimeEngine() }
+                when (val step = engineRecovery.onFailure()) {
+                    is EngineStartupRecovery.Step.Retry -> {
+                        notifyDeploymentStatus(true, if (step.safeSchema) "输入准备未完成，换默认方案再试一次"
+                            else "输入准备未完成，${step.delayMs / 1000} 秒后自动重试")
+                        delay(step.delayMs)
+                        withContext(Dispatchers.Main) { rimeInitializationJob = null; initRimeEngine() }
+                    }
+                    EngineStartupRecovery.Step.BasicKeyboard -> withContext(Dispatchers.Main) {
+                        // 不再自动重试（以前每 3 秒一次、没有上限，坏了就永远「正在加载」）：换成基础键盘，照样能打字。
+                        FileLogger.w(TAG, "initRimeEngine: ${engineRecovery.failureCount} failures, basic keyboard until a retry succeeds")
+                        rimeInitializationJob = null
+                        inputReadiness.deployment(true)
+                        uiState.value = uiState.value.copy(isDeploying = true, engineUnavailable = true,
+                            deploymentMessage = "输入法引擎没能启动（${e.message ?: e.javaClass.simpleName}），先用基础键盘打字")
+                    }
+                }
             }
         }
         
@@ -1810,10 +1857,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         serviceScope.launch(Dispatchers.Main) {
             delay(190_000L)
             if (rimeInitializationJob === attempt && attempt?.isActive == true && uiState.value.isDeploying) {
-                FileLogger.w(TAG, "initRimeEngine: Watchdog triggered - native init appears stuck, keeping input blocked")
+                FileLogger.w(TAG, "initRimeEngine: Watchdog triggered - native init appears stuck, basic keyboard meanwhile")
+                // 原生调用卡住取消不了：准备照样在后台等，这期间给基础键盘能打字；准备做完自动换回正常键盘。
+                engineRecovery.onStalled()
                 uiState.value = uiState.value.copy(
                     isDeploying = true,
-                    deploymentMessage = "准备时间较长，仍在后台处理中，可先切换输入法"
+                    engineUnavailable = true,
+                    deploymentMessage = "准备时间较长，仍在后台处理中，先用基础键盘打字"
                 )
             }
         }
@@ -1825,6 +1875,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     private fun recoverStrandedOverlay(why: String) {
         if (inputReadiness.ticket() != null || rimeInitializationJob?.isActive == true) return
+        // 已经停了自动重试、在用基础键盘：弹出键盘最多一分钟试一次，不在每次弹出都重新准备。
+        if (!engineRecovery.mayRetryOnShow()) return
+        if (engineRecovery.unavailable) engineRecovery.manualRetry()
         FileLogger.w(TAG, "initRimeEngine: loading panel left without a running preparation ($why), preparing again")
         initRimeEngine()
     }
@@ -3430,6 +3483,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     // 词库部署/加载期间键盘区显示加载页（之前没传进来，加载页从不出现）。
                                     isDeploying = state.isDeploying,
                                     deploymentMessage = state.deploymentMessage,
+                                    engineUnavailable = state.engineUnavailable,
                                     clipboardItems = clipboardItemsState.value,
                                     quickSendItems = quickSendItemsState.value,
                                     recentClipboardItems = recentClipboardItemsState.value,

@@ -3175,7 +3175,9 @@ fun KeyboardView(
         }
 
         KeyboardDeployOverlay(state.isDeploying, state.deploymentMessage, keyTextColor, keyboardBgColor,
-            callbacks.onSwitchKeyboard, callbacks.onHideKeyboard)
+            callbacks.onSwitchKeyboard, callbacks.onHideKeyboard,
+            engineUnavailable = state.engineUnavailable, onBasicText = callbacks.onBasicText,
+            onBasicKeyCode = callbacks.onBasicKeyCode, onRetryEngine = callbacks.onRetryEngine)
 
         // 长按候选忘掉学习记录：键盘视图内确认覆盖层（同窗口不夺焦点，
         // 避免焦点型弹窗导致 IME 被系统收起）；确认后按来源分发——
@@ -4289,6 +4291,10 @@ private fun androidx.compose.foundation.layout.BoxScope.KeyboardSchemePreparingL
 private fun KeyboardDeployOverlay(
     isDeploying: Boolean, deploymentMessage: String, keyTextColor: Color, keyboardBgColor: Color,
     onSwitchKeyboard: (() -> Unit)?, onHideKeyboard: (() -> Unit)?,
+    engineUnavailable: Boolean = false,
+    onBasicText: ((String) -> Unit)? = null,
+    onBasicKeyCode: ((Int) -> Unit)? = null,
+    onRetryEngine: (() -> Unit)? = null,
 ) {
     var deployNoticeVisible by remember { mutableStateOf(false) }
     LaunchedEffect(isDeploying) {
@@ -4353,6 +4359,14 @@ private fun KeyboardDeployOverlay(
     }
     if (!isDeploying) return
     SplitGapTouchCover()
+    // 引擎连着失败或卡住：不再盖一张只能等的加载页，给不经过引擎的基础键盘，照样能打字（12-13 P0 排查 R02）。
+    if (engineUnavailable && onBasicText != null && onBasicKeyCode != null) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight().testTag("deploy-overlay")) {
+            BasicFallbackKeyboard(deploymentMessage.ifEmpty { "输入法引擎没能启动，先用基础键盘打字" },
+                keyTextColor, keyboardBgColor.copy(alpha = 0.97f), onBasicText, onBasicKeyCode, onRetryEngine, onSwitchKeyboard)
+        }
+        return
+    }
     val isError = deploymentMessage.contains("超时") || deploymentMessage.contains("失败")
     Box(
         modifier = Modifier

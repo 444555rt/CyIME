@@ -60,6 +60,8 @@ data class InputUIState(
     val stretchFactor: Float = 1f,
     val isDeploying: Boolean = false,
     val deploymentMessage: String = "",
+    /** 引擎准备连着失败或卡住：键盘区换成不经过引擎的基础键盘（[EngineStartupRecovery]）。 */
+    val engineUnavailable: Boolean = false,
     val isAddressField: Boolean = false,
     val inputSessionId: Long = 0,
     val t9ResetSignal: Long = 0,

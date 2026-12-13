@@ -50,6 +50,10 @@ data class KeyboardCallbacks(
     val onToggleSchemaSwitch: ((SchemaSwitchUiState) -> Unit)? = null,
     val onHideKeyboard: (() -> Unit)? = null,
     val onSwitchKeyboard: (() -> Unit)? = null,
+    /** 引擎起不来时的基础键盘：文字直接上屏、删除回车发系统按键、「重试」马上再准备一次（12-13 P0 排查 R02）。 */
+    val onBasicText: ((String) -> Unit)? = null,
+    val onBasicKeyCode: ((Int) -> Unit)? = null,
+    val onRetryEngine: (() -> Unit)? = null,
     /** 「正在准备」时点「先不换」：不等了，留在现在的键盘。 */
     val onCancelSchemePreparing: (() -> Unit)? = null,
     val onToolbarEditingAction: ((String) -> Unit)? = null,
