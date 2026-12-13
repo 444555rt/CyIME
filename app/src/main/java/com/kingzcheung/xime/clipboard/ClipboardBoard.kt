@@ -74,7 +74,7 @@ private val phonePatterns: List<Pair<Regex, IntRange>> = listOf(
 
 /** 这段文字里有没有电话号码：邮箱、网址先挖掉，再按 [phonePatterns] 的格式和位数认。 */
 internal fun containsPhoneNumber(text: String): Boolean {
-    val rest = linkPattern.replace(emailPattern.replace(text, " "), " ")
+    val rest = linkPattern.replace(blankEmails(text), " ")
     return phonePatterns.any { (pattern, digits) ->
         pattern.findAll(rest).any { match -> match.value.count { it in '0'..'9' } in digits }
     }
@@ -84,11 +84,52 @@ internal fun containsPhoneNumber(text: String): Boolean {
 internal fun clipboardTextMatches(text: String, filter: ClipboardFilter): Boolean = when (filter) {
     ClipboardFilter.ALL, ClipboardFilter.TEXT -> true
     ClipboardFilter.LINK -> linkPattern.containsMatchIn(text)
-    ClipboardFilter.EMAIL -> emailPattern.containsMatchIn(text)
-    ClipboardFilter.ADDRESS -> addressPattern.containsMatchIn(text)
+    ClipboardFilter.EMAIL -> containsEmail(text)
+    ClipboardFilter.ADDRESS -> containsAddress(text)
     ClipboardFilter.PHONE -> containsPhoneNumber(text)
     ClipboardFilter.UNGROUPED, ClipboardFilter.IMAGE -> false
 }
+
+/*
+ * 分类在打开剪贴板时于主线程逐条判断（12-14 #1016 #1023：点「邮箱」立即闪退）。邮箱和地址的正则在一条很长、
+ * 没有 @ 的记录（一段 base64、长日志）上要从每个位置重试到行尾，耗时是长度的平方：2 万字 2.8 秒、5 万字 18 秒
+ * （电脑 JDK 实测），主线程卡住，系统判无响应把输入法杀掉。现在邮箱只在每个 @ 前后一小段里找（「电话」先挖掉邮箱
+ * 也一样，原来整段 emailPattern.replace 同样是平方），耗时和记录长度成正比；短记录的判断结果不变。
+ * 地址的正则 12-13 起跨度限 30 字，本身就是线性的，整段照查，不截行。
+ */
+private const val EMAIL_LOCAL_CHARS = 64
+private const val EMAIL_DOMAIN_CHARS = 255
+private const val EMAIL_AT_LIMIT = 64
+
+internal fun containsEmail(text: String): Boolean {
+    var at = text.indexOf('@')
+    var checked = 0
+    while (at >= 0 && checked < EMAIL_AT_LIMIT) {
+        val window = text.substring(maxOf(0, at - EMAIL_LOCAL_CHARS), minOf(text.length, at + 1 + EMAIL_DOMAIN_CHARS))
+        if (emailPattern.containsMatchIn(window)) return true
+        at = text.indexOf('@', at + 1)
+        checked++
+    }
+    return false
+}
+
+/** 把每个 @ 前后那一小段里的邮箱换成空格（电话分类用，邮箱里的数字不当电话）。 */
+private fun blankEmails(text: String): String {
+    if (text.indexOf('@') < 0) return text
+    val out = StringBuilder(text)
+    var at = text.indexOf('@')
+    var checked = 0
+    while (at >= 0 && checked < EMAIL_AT_LIMIT) {
+        val from = maxOf(0, at - EMAIL_LOCAL_CHARS)
+        val window = text.substring(from, minOf(text.length, at + 1 + EMAIL_DOMAIN_CHARS))
+        for (m in emailPattern.findAll(window)) for (i in m.range) out.setCharAt(from + i, ' ')
+        at = text.indexOf('@', at + 1)
+        checked++
+    }
+    return out.toString()
+}
+
+internal fun containsAddress(text: String): Boolean = addressPattern.containsMatchIn(text)
 
 internal fun clipboardMatches(card: ClipboardCard, filter: ClipboardFilter): Boolean {
     if (filter == ClipboardFilter.ALL) return true
