@@ -1694,6 +1694,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 空串会越界崩溃（2026-09-14 真机实证：滑动手势 commit 值为空时触发）。
         if (key.isEmpty()) return
         val admission = service.inputReadiness.ticket() ?: return
+        // 笔画筛选后空格上屏所见首选（#991）。和退格的 onConsumeStrokeDelete 一样在提交命令前问一下键盘。
+        if (key == "space" && hardwareEvent == null && service.keyboardCallbacks?.onStrokeFilterSpace?.invoke() == true) return
         if (key != "delete" && service.candidateState.value.isDeletionRecovery) dismissDeletionRecovery()
         val manualSpacePick = selectedEnglishCompletion.take(key, hardwareEvent != null)
         // Capture what Space meant at touch time; a later Next tap must not change this queued commit.

@@ -1208,6 +1208,7 @@ fun KeyboardView(
                 callbacks.onExitPreeditEditor = null
                 callbacks.onPreeditKeyInput = null
                 callbacks.onConsumeStrokeDelete = null
+                callbacks.onStrokeFilterSpace = null
                 callbacks.onSentenceHorizontalDelete = null
                 callbacks.onPreeditCursorMove = null
                 preeditRequest++
@@ -1816,6 +1817,26 @@ fun KeyboardView(
                 }
             } else {
                 emptyList()
+            }
+            // 笔画筛选后按空格：上屏筛出来的第一个（所见首选），不是引擎原来的首选（#991：hc 首选「号」，筛横折后首选「好」，
+            // 空格却上了「号」）。和点栏里第一个候选走同一条换算；筛完首选本来就是原首选时照旧走空格自己的路。
+            val strokeSpaceGlobal = !showHandwritingCandidates && expandedDataMode && !cs.showsCalculator
+            val strokeSpaceOriginal = when {
+                !strokeActive || sentenceEdit != null || showHandwritingCandidates || liveGlide != null || englishGlide != null -> null
+                strokeSpaceGlobal -> railExpanded.firstOrNull()?.first
+                else -> barStrokeIndices?.firstOrNull()?.takeIf { it != 0 }
+            }
+            androidx.compose.runtime.SideEffect {
+                callbacks.onStrokeFilterSpace = strokeSpaceOriginal?.let { original -> {
+                    val selected = if (callbacks.isCandidateSnapshotCurrent(cs)) original
+                        else callbacks.candidateMenu.updatedTapIndex(cs, original, strokeSpaceGlobal)
+                    if (selected == null) false
+                    else if (strokeSpaceGlobal) {
+                        callbacks.onGlobalCandidateSelect?.let { closePreeditEditor(); clearCandidateStroke(); it(selected); true } ?: false
+                    } else {
+                        closePreeditEditor(); clearCandidateStroke(); callbacks.onCandidateSelect(selected); true
+                    }
+                } }
             }
             // 释义 / 辅助码模式只换显示用注释；点选仍按索引回到原候选数据（九键靠其中的拼音定位）。
             val glossRevision = CandidateGlossary.revision

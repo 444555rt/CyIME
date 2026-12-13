@@ -162,6 +162,10 @@ data class KeyboardCallbacks(
     var onConsumeStrokeDelete: (() -> Boolean)?
         get() = preeditEdit.onConsumeStrokeDelete
         set(value) { preeditEdit.onConsumeStrokeDelete = value }
+    /** 笔画筛选开着时空格上屏筛出来的首选（#991）；返回 true 表示已处理。 */
+    var onStrokeFilterSpace: (() -> Boolean)?
+        get() = preeditEdit.onStrokeFilterSpace
+        set(value) { preeditEdit.onStrokeFilterSpace = value }
     var onSentenceHorizontalDelete: (() -> Unit)?
         get() = preeditEdit.onSentenceHorizontalDelete
         set(value) { preeditEdit.onSentenceHorizontalDelete = value }
@@ -341,6 +345,7 @@ data class PreeditEditCallbacks(
     var onExitPreeditEditor: (() -> Unit)? = null,
     var onPreeditKeyInput: ((String) -> Boolean)? = null,
     var onConsumeStrokeDelete: (() -> Boolean)? = null,
+    var onStrokeFilterSpace: (() -> Boolean)? = null,
     var onSentenceHorizontalDelete: (() -> Unit)? = null,
     /** Touch cursor gestures can enter preedit editing; physical arrows never call this. */
     var onPreeditCursorMove: ((String) -> Boolean)? = null,
