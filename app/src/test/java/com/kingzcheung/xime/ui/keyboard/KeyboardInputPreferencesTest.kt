@@ -431,7 +431,10 @@ class KeyboardInputPreferencesTest {
         val hold = KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
             spaceHold = SpaceHoldAction.VOICE_TOGGLE, cursorGesture = CursorGestureMode.KEYBOARD, showPressBubble = true)
         hold.save(context)
-        assertEquals(hold, KeyboardInputPreferences.read(context))
+        // 键盘面板滑动光标（cursorGesture=KEYBOARD）= 四类键盘的键上滑动都选「移动光标」（12-13），存了读回就是那样。
+        val back = KeyboardInputPreferences.read(context)
+        assertTrue(SlideKeyboard.entries.all { back.keySlides[it] == KeySlide.CURSOR })
+        assertEquals(hold.copy(keySlides = back.keySlides, fourteenLetterSwipe = false), back)
         hold.copy(symbolInputMode = SymbolInputMode.SWIPE_UP).save(context)
         assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)
         values["symbol_input_mode"] = "unknown-future-mode"

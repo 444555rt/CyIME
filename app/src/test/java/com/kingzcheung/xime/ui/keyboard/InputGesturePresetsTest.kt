@@ -37,10 +37,10 @@ class InputGesturePresetsTest {
         val bubble = CornerInputChoice.SWIPE_BUBBLE.applyTo(base)
         assertEquals(SymbolInputMode.SWIPE_UP, bubble.symbolInputMode)
         assertTrue(bubble.letterLongPressMenu)
-        // 选长按：照旧顺带打开九键拂动，字母气泡关掉（长按被角标占了）。
+        // 选长按：字母气泡关掉（长按被角标占了）；不再顺带打开九键拂动，九键滑动是九键自己那一行的选择（12-13）。
         val longPress = CornerInputChoice.LONG_PRESS.applyTo(base.copy(letterLongPressMenu = true))
         assertEquals(SymbolInputMode.LONG_PRESS, longPress.symbolInputMode)
-        assertTrue(longPress.t9FlickLetters)
+        assertFalse(longPress.t9FlickLetters)
         assertFalse(longPress.letterLongPressMenu)
     }
 

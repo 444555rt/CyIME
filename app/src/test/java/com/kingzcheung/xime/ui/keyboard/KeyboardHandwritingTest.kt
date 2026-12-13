@@ -46,7 +46,10 @@ class KeyboardHandwritingTest {
     @Test fun `old saved state with chinese glide and handwriting on behaves as glide while english glide coexists`() {
         val bothChinese = base.copy(chineseGlideTyping = true, keyboardHandwriting = true)
         assertEquals(LetterDragChoice.GLIDE, LetterDragChoice.of(bothChinese))
-        assertFalse(bothChinese.keyboardHandwritingActive)
+        // 12-13 起按键盘选：升级换算时中文字母键盘取滑行，键盘上那份就只有滑行（见 KeySlides.migrate）。
+        val slides = KeySlides.migrate(bothChinese.legacySlideFlags, bothChinese.cornerSymbolInput)
+        assertEquals(KeySlide.GLIDE, slides.chineseLetters)
+        assertFalse(bothChinese.copy(keySlides = slides).withLegacyFromSlides().keyboardHandwritingActive)
 
         val englishGlidePlusChineseHandwriting = base.copy(glideTyping = true, chineseGlideTyping = false, keyboardHandwriting = true)
         assertTrue(englishGlidePlusChineseHandwriting.englishGlideActive)
