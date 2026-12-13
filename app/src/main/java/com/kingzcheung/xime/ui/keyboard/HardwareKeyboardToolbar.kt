@@ -543,9 +543,12 @@ internal fun HardwareKeyboardToolbar(
                     }
                 }
                 DisposableEffect(Unit) { onDispose { candidateBoxInWindow = null } }
+                // 每打一个字候选换一批都会从下方滑上来，看着在抖（#1057）：跟「候选出现动效」走，默认关。
+                val candidateMotion = rememberKeyboardInputPreferences().candidateMotionEnabled
                 Box(Modifier.weight(1f)
                     .onGloballyPositioned { candidateBoxInWindow = it.boundsInWindow() }
-                    .testTag("hardware-docked-candidates").cySwapFadeIn(candidatesRevision)) {
+                    .testTag("hardware-docked-candidates")
+                    .then(if (candidateMotion) Modifier.cySwapFadeIn(candidatesRevision) else Modifier)) {
                     if (statusText != null) HardwareToolbarStatus(statusText, protectedContentColor)
                     else if (showCandidateContent) bottomCandidateContent?.invoke()
                 }
