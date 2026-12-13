@@ -236,6 +236,46 @@ private fun EmojiContent(
         if (pager.settledPage != 0) recentEmojis = updated
     }
     Column(Modifier.fillMaxSize().onPlaced { panelCoords[0] = it }) {
+        // 分类栏在上面（他 12-13）：表情从上面工具栏打开，操作就放上面；从下面键打开的符号、数字面板栏在下面。
+        // 12-05 合入时照符号面板挪到了底部，改回来。栏高占 1/4，和右列第一个键（删除）对齐。
+        ExpressionPanelBar(textColor, Modifier.weight(1f)) {
+            ExpressionIconAction(if (returnAfterPick) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                if (returnAfterPick) "选完 Emoji 回打字键盘" else "锁定在表情页",
+                if (returnAfterPick) accentColor else textColor, Modifier.testTag("emoji-lock")) {
+                onHapticFeedback?.invoke()
+                returnAfterPick = !returnAfterPick
+                SettingsPreferences.setEmojiReturnAfterPickEnabled(context, returnAfterPick)
+            }
+            // 搜索放在分类最前面（11-29「像 Gboard 那样」），点了换成键盘上方的搜索框。
+            onOpenSearch?.let { open ->
+                ExpressionIconAction(Icons.Default.Search, "搜索表情", textColor,
+                    Modifier.testTag("emoji-search"), onClick = open)
+            }
+            LazyRow(Modifier.weight(1f).wheelPages(pager).testTag("emoji-categories"), state = tabs,
+                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(categories) { index, category ->
+                    val samePlugin = category.isPlugin && categories.count { it.isPlugin && it.pluginId == category.pluginId } > 1
+                    val label = if (index == 0) "最近" else if (category.isPlugin) {
+                        if (samePlugin) category.name else category.pluginIcon?.text ?: category.icon
+                    } else category.icon
+                    // Asset-only plugin icons keep their image; the category name is
+                    // always exposed for accessibility and multi-category plugins.
+                    val asset = category.pluginIcon?.assetName.takeIf { category.isPlugin && !samePlugin }
+                    if (asset != null) {
+                        Box(Modifier.size(32.dp).testTag("emoji-category:$index").clip(RoundedCornerShape(8.dp))
+                            .background(if (index == pager.currentPage) accentColor.copy(alpha = .22f) else Color.Transparent)
+                            .tolerantClick { onHapticFeedback?.invoke(); scope.launch { pager.animateScrollToPage(index) } }
+                            .padding(4.dp)) {
+                            AsyncImage(asset, category.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        }
+                    } else ExpressionTab(label, index == pager.currentPage, textColor, accentColor,
+                        Modifier.testTag("emoji-category:$index"), description = category.name) {
+                        onHapticFeedback?.invoke()
+                        scope.launch { pager.animateScrollToPage(index) }
+                    }
+                }
+            }
+        }
         HorizontalPager(pager, Modifier.weight(3f).fillMaxWidth().testTag("emoji-pages")) { page ->
             val category = categories[page]
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
@@ -293,44 +333,6 @@ private fun EmojiContent(
                                 repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                    }
-                }
-            }
-        }
-        ExpressionPanelBar(textColor, Modifier.weight(1f)) {
-            ExpressionIconAction(if (returnAfterPick) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                if (returnAfterPick) "选完 Emoji 回打字键盘" else "锁定在表情页",
-                if (returnAfterPick) accentColor else textColor, Modifier.testTag("emoji-lock")) {
-                onHapticFeedback?.invoke()
-                returnAfterPick = !returnAfterPick
-                SettingsPreferences.setEmojiReturnAfterPickEnabled(context, returnAfterPick)
-            }
-            // 搜索放在分类最前面（11-29「像 Gboard 那样」），点了换成键盘上方的搜索框。
-            onOpenSearch?.let { open ->
-                ExpressionIconAction(Icons.Default.Search, "搜索表情", textColor,
-                    Modifier.testTag("emoji-search"), onClick = open)
-            }
-            LazyRow(Modifier.weight(1f).wheelPages(pager).testTag("emoji-categories"), state = tabs,
-                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                itemsIndexed(categories) { index, category ->
-                    val samePlugin = category.isPlugin && categories.count { it.isPlugin && it.pluginId == category.pluginId } > 1
-                    val label = if (index == 0) "最近" else if (category.isPlugin) {
-                        if (samePlugin) category.name else category.pluginIcon?.text ?: category.icon
-                    } else category.icon
-                    // Asset-only plugin icons keep their image; the category name is
-                    // always exposed for accessibility and multi-category plugins.
-                    val asset = category.pluginIcon?.assetName.takeIf { category.isPlugin && !samePlugin }
-                    if (asset != null) {
-                        Box(Modifier.size(32.dp).testTag("emoji-category:$index").clip(RoundedCornerShape(8.dp))
-                            .background(if (index == pager.currentPage) accentColor.copy(alpha = .22f) else Color.Transparent)
-                            .tolerantClick { onHapticFeedback?.invoke(); scope.launch { pager.animateScrollToPage(index) } }
-                            .padding(4.dp)) {
-                            AsyncImage(asset, category.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        }
-                    } else ExpressionTab(label, index == pager.currentPage, textColor, accentColor,
-                        Modifier.testTag("emoji-category:$index"), description = category.name) {
-                        onHapticFeedback?.invoke()
-                        scope.launch { pager.animateScrollToPage(index) }
                     }
                 }
             }
