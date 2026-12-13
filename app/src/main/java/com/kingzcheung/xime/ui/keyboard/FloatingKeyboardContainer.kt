@@ -209,7 +209,8 @@ internal fun FloatingKeyboardContainer(
     // Keys, toolbar and the resize frame now use the same geometry before release.
     val previewRect = previewRectState?.value
     val splitJoin = if (previewRect != null) LocalSplitJoinMotion.current else null
-    val geometryLocked = isFloatingMode && rememberFloatingGeometryLocked()
+    val floatingGeometryLocked = rememberFloatingGeometryLocked()
+    val geometryLocked = isFloatingMode && floatingGeometryLocked
     val lockedNow by rememberUpdatedState(geometryLocked)
     val hideDragBar = previewRect != null && LocalKeyboardResizeOpacityEditing.current?.value == true
 

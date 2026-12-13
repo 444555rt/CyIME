@@ -182,7 +182,8 @@ internal fun KeyboardResizeOverlay(
     var currentWidthDp by remember { mutableFloatStateOf(initialWidthDp.toFloat()) }
     var currentBottomPaddingDpState by remember { mutableFloatStateOf(currentBottomPaddingDp.toFloat()) }
     var floatingMode by remember(isFloatingMode) { mutableStateOf(isFloatingMode) }
-    if (floatingMode && rememberFloatingGeometryLocked()) {
+    val floatingGeometryLocked = rememberFloatingGeometryLocked()
+    if (floatingMode && floatingGeometryLocked) {
         LaunchedEffect(Unit) { onCancel() }
         return
     }

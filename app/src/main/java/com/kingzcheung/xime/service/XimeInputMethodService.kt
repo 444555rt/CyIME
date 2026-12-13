@@ -3314,8 +3314,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         // 浮动模式：卡片由 KeyboardView 内部 FloatingKeyboardContainer 自绘背景与定位，此处不做背景/偏移。
                         // 固定卡片在窗口里的位置：导航条的渐变/图片接着卡片底边铺，不另起一段。
                         // 「填满留空处」：固定卡片两侧的留空用键盘背景铺满（默认镂空，透出后面的应用）。
-                        if (!state.isFloatingMode && !handwritingExpanded &&
-                            com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(isDark).fillBlankAreas &&
+                        // 先无条件取一次设置：放在 && / || 后面时，前面为假就跳过这次 remember，后面的 remember 槽位错位，
+                        // 全屏手写（handwritingExpanded）时把 MutableState 当成 onBounds 的 lambda 读出来，一进手写就闪退
+                        // （1.16.11 #1041 #1012 #996，ClassCastException: ParcelableSnapshotMutableState cannot be cast to Function1）。
+                        val fillBlankAreas = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(isDark).fillBlankAreas
+                        if (!state.isFloatingMode && !handwritingExpanded && fillBlankAreas &&
                             !fixedSideControlsActive(state)) {
                             val corner = com.kingzcheung.xime.ui.keyboard.FloatingKeyboardCardCorner
                             Box(
@@ -3329,9 +3332,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             )
                         }
                         if (!state.isFloatingMode && !roundedKeyboardBottom) {
-                            val filledSides = !handwritingExpanded &&
-                                (com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(isDark).fillBlankAreas ||
-                                    fixedSideControlsActive(state))
+                            val filledSides = !handwritingExpanded && (fillBlankAreas || fixedSideControlsActive(state))
                             // 卡片底下系统按钮那条只和卡片一样宽，卡片底色接到屏幕底边；「填满留空处」开着时仍整宽。
                             // 全屏手写：画板透明，这条接着底下那块按键（11-09：以前整宽另铺，和按键那块断开）。
                             val stripCard = { if (handwritingExpanded) handwritingFooterCard.value else navigationStripCard.value }

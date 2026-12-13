@@ -235,7 +235,9 @@ fun LanguageKeyButton(
     val menuPanel = if (menuGeometry.bounds.top < keyboardPanel.top)
         keyboardPanel.copy(top = menuGeometry.bounds.top) else keyboardPanel
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && rememberLanguageMenuBlurAvailable()
+    // 记忆型调用不放在 && 后面（条件为假时跳过会让后面的 remember 槽位错位，见 XimeInputMethodService fillBlankAreas）。
+    val menuBlurAvailable = rememberLanguageMenuBlurAvailable()
+    val blurBehind = glass.enabled && glass.normalized().blurRadiusDp >= 1f && menuBlurAvailable
     // 玻璃下菜单和面板一样透出后面：菜单区域先叠一层实时模糊（盖在按键上面），再画半透明主题色。
     // 必须先于下面的 Popup 加入窗口，同类子窗口按加入顺序叠放。
     if (menuOpen && blurBehind) {
