@@ -101,6 +101,23 @@ internal object InlineSuggestionViews {
         if (views.containsKey(key)) return
         // null 表示已向系统请求。撤下建议时会移除此项，迟到的回调不能把它加回来。
         views[key] = null
+        // 系统要求 inflate 的大小落在请求时给的规格里（高 44dp），超出直接抛 IllegalArgumentException 把输入法带崩
+        // （1.16.11 #1056：调过候选栏高度或平板横屏时候选栏不是 44dp，「size is neither between min:110x110 and max:2213x110」）。
+        // 高度夹到这条建议自己的规格里；还是不行就不显示这一条，不崩。
+        val fitted = runCatching { suggestion.info.inlinePresentationSpec }.getOrNull()?.let { spec ->
+            Size(size.width, size.height.coerceIn(spec.minSize.height, spec.maxSize.height.coerceAtLeast(spec.minSize.height)))
+        } ?: size
+        try {
+            inflateFitted(suggestion, context, fitted, key)
+        } catch (e: IllegalArgumentException) {
+            android.util.Log.w("InlineSuggestion", "inflate rejected size $fitted: ${e.message}")
+            views.remove(key)
+            widths.remove(key)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun inflateFitted(suggestion: InlineSuggestion, context: Context, size: Size, key: InlineSuggestionKey) {
         suggestion.inflate(context, size, inflateExecutor) { contentView ->
             if (!views.containsKey(key)) return@inflate
             if (contentView == null) {
