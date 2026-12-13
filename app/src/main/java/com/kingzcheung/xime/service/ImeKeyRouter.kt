@@ -4251,6 +4251,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
+    /** 左右滑走「已忘记…」那一行（12-11）：只收起提示，和 3 秒到时、按键收起同一条路。 */
+    internal fun dismissForgetUndo() = forgetUndo.dismiss()
+
     private fun refreshAfterForget(schemaId: String) {
         val refreshT9 = service.keyboardCallbacks?.onT9RefreshAfterPreeditEdit
         if (isT9Schema(schemaId) && refreshT9 != null) refreshT9() else service.updateUI()

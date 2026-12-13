@@ -93,6 +93,7 @@ internal fun rememberImeKeyboardCallbacks(
                     DeleteHoldSession(held::finish)
                 },
                 onUndoForget = { service.keyRouter.undoForgetCandidate() },
+                onDismissForgetUndo = { service.keyRouter.dismissForgetUndo() },
             ),
             isDeleteDragging = { service.deleteDragActive.value },
             onLetterNeighbors = { schema, encoded -> service.keyRouter.letterNeighbors = schema to encoded },
