@@ -552,7 +552,7 @@ fun KeyboardView(
             chinese = !state.isAsciiMode && state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE),
         LocalKeyboardInputPreferences provides inputPreferences,
         LocalDeleteDrag provides callbacks.startDeleteDrag.takeUnless {
-            page.textMainType() == MainType.HANDWRITING || !inputPreferences.swipeDistanceDelete },
+            (page is KeyboardPage.Main && page.type == MainType.HANDWRITING) || !inputPreferences.swipeDistanceDelete },
         LocalDeleteHold provides callbacks.startDeleteHold,
         LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(state.themeId, state.isDarkTheme), specialKeyTextColor),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBgColor, specialKeyTextColor),
@@ -1562,6 +1562,42 @@ fun KeyboardView(
                     },
                     onCancel = { callbacks.onHideQuickSendForm?.invoke(); viewModel.closeOverlay() },
                     onRetake = { callbacks.onHideQuickSendForm?.invoke(); viewModel.showOverlay(OverlayRoute.Ocr) },
+                )
+            } else if (state.showQuickSendForm && state.kaomojiDraft) {
+                val kaomojiContext = LocalContext.current
+                QuickSendFormArea(
+                    title = "添加颜文字",
+                    hintText = "直接输入颜文字，如 ( ᗜ ˬ ᗜ )",
+                    saveText = "添加",
+                    singleLineEditor = true,
+                    emptyErrorText = com.kingzcheung.xime.data.PersonalKaomoji.RejectReason.EMPTY.message,
+                    backgroundColor = Color.Transparent,
+                    textColor = keyTextColor,
+                    accentColor = accentColor,
+                    isFocused = state.quickSendFormFocused,
+                    initialText = state.quickSendEditingItemText,
+                    cardBgColor = keyBgColor,
+                    onClose = { text: String, _: String ->
+                        when (val checked = com.kingzcheung.xime.data.PersonalKaomoji.validate(kaomojiContext, text)) {
+                            is com.kingzcheung.xime.data.PersonalKaomoji.ValidationResult.Valid -> {
+                                com.kingzcheung.xime.data.PersonalKaomoji.add(kaomojiContext, checked.face)
+                                callbacks.onHideQuickSendForm?.invoke()
+                            }
+                            is com.kingzcheung.xime.data.PersonalKaomoji.ValidationResult.Invalid -> {
+                                QuickSendFormEditTextHolder.editText?.apply {
+                                    error = checked.message
+                                    requestFocus()
+                                }
+                            }
+                        }
+                    },
+                    onCancel = { callbacks.onHideQuickSendForm?.invoke() },
+                    onFocusChange = { focused: Boolean ->
+                        callbacks.onQuickSendFormFocusChange?.invoke(focused)
+                    },
+                    onCodeFocusChange = { focused: Boolean ->
+                        callbacks.onQuickSendCodeFocusChange?.invoke(focused)
+                    },
                 )
             } else if (state.showQuickSendForm) {
                 val clipboardGroups = com.kingzcheung.xime.clipboard.ClipboardGroupStore.getInstance(LocalContext.current)
@@ -3269,6 +3305,7 @@ fun KeyboardView(
                     }
                     is OverlayRoute.Emoji -> EmojiKeyboardLayout(
                         onOpenSearch = callbacks.onEmojiSearchOpen?.let { open -> { toolbarFeedback(); open() } },
+                        onAddPersonalKaomoji = callbacks.onAddPersonalKaomoji,
                         onDeleteFace = callbacks.onDeleteKaomoji,
                         pickedKaomoji = pickedKaomoji,
                         onAction = { callbacks.onKeyPress(it, false) },

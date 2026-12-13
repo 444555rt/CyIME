@@ -668,10 +668,16 @@ internal fun rememberImeKeyboardCallbacks(
                 // 同 onShowQuickSendForm：编辑入口在剪贴板面板内，先退出 Overlay 防表单被盖
                 onQuickSendEditItem = { id, text, code -> service.openQuickSend(itemId = id, text = text, code = code) },
                 onReviewOcrText = { text -> service.openQuickSend(text = text, ocr = true) },
+                onAddPersonalKaomoji = {
+                    com.kingzcheung.xime.data.ExpressionPanelMemory.setKaomojiMode(service, true)
+                    com.kingzcheung.xime.data.ExpressionPanelMemory.setKaomojiPage(service, "personal")
+                    service.openQuickSend(kaomoji = true)
+                },
                 onHideQuickSendForm = {
-                    android.util.Log.d("QuickSendForm", "onHideQuickSendForm invoked")
+                    val reopenEmoji = service.uiState.value.kaomojiDraft
+                    android.util.Log.d("QuickSendForm", "onHideQuickSendForm invoked (kaomoji=$reopenEmoji)")
                     service.closeQuickSend()
-                    service.keyboardViewModel.showOverlay(OverlayRoute.Clipboard(0))
+                    service.keyboardViewModel.showOverlay(if (reopenEmoji) OverlayRoute.Emoji else OverlayRoute.Clipboard(0))
                 },
                 // 关闭表单时由 closeQuickSend 统一还原回车键。
                 onQuickSendFormFocusChange = { focused: Boolean ->

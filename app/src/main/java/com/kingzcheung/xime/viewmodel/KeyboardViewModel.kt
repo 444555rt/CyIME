@@ -150,6 +150,9 @@ data class KeyboardUiState(
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
         return com.kingzcheung.xime.settings.InputProfiles.current(currentSchemaId, isAsciiMode, entry?.language, entry?.scheme)
     }
+
+    val kaomojiDraft: Boolean
+        get() = showQuickSendForm && quickSendEditingItemCode == com.kingzcheung.xime.service.KAOMOJI_DRAFT_SENTINEL
 }
 
 class KeyboardViewModel(application: Application) : AndroidViewModel(application) {

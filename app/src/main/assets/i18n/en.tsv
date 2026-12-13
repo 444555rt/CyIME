@@ -1639,12 +1639,20 @@ CyIME 自己的格式，拼音按字用空格隔开：	CyIME's own format, with 
 未分类	Ungrouped
 更多操作	More actions
 我的	Mine
-从剪贴板添加	Add from clipboard
+添加颜文字	Add kaomoji
 暂无自定义颜文字	No personal kaomoji yet
-请先复制一枚单行颜文字	Copy a single-line kaomoji first
+直接输入颜文字，如 ( ᗜ ˬ ᗜ )	Type a kaomoji directly, e.g. ( ᗜ ˬ ᗜ )
+请输入颜文字	Enter a kaomoji
+颜文字不能包含换行	Kaomoji cannot contain line breaks
+颜文字过长（最多 48 个字符）	Kaomoji is too long (up to 48 characters)
+请输入颜文字，不能添加普通文字或链接	Enter a kaomoji; plain text and links aren’t allowed
+已移除 {0}	Removed {0}
 无痕输入时不能添加颜文字	You can’t add kaomoji during private input
 已添加过这枚颜文字	This kaomoji is already saved
 移除颜文字	Remove kaomoji
+极简	Minimal
+无语	Blank
+委屈	Pouty
 粘贴后移到最前	Move to top after pasting
 点一条记录上屏后，这条排到最前面	A record you tap to paste moves to the top
 同步	Sync

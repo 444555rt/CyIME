@@ -224,6 +224,7 @@ data class KeyboardCallbacks(
     val onQuickSendEditItem: ((Long, String, String) -> Unit)? get() = toolPanel.onQuickSendEditItem
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendFormFocusChange
     val onQuickSendCodeFocusChange: ((Boolean) -> Unit)? get() = toolPanel.onQuickSendCodeFocusChange
+    val onAddPersonalKaomoji: (() -> Unit)? get() = toolPanel.onAddPersonalKaomoji
     // FloatingCallbacks
     val onFloatingModeChange: ((Boolean) -> Unit)? get() = floating.onFloatingModeChange
     val onFloatingKeyboardDrag: ((dx: Float, dy: Float) -> Unit)? get() = floating.onFloatingKeyboardDrag
@@ -475,6 +476,8 @@ data class ToolPanelCallbacks(
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? = null,
     /** 快捷发送表单"触发编码"输入框焦点变化（决定按键输入路由到编码框）。 */
     val onQuickSendCodeFocusChange: ((Boolean) -> Unit)? = null,
+    /** 打开「添加颜文字」键盘输入框，保存或取消后回到「颜文字 › 我的」。 */
+    val onAddPersonalKaomoji: (() -> Unit)? = null,
 )
 
 /** 悬浮键盘：切换、拖动、旋转、改大小。见 [KeyboardCallbacks]。 */

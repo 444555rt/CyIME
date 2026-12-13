@@ -38,6 +38,7 @@ internal fun KaomojiKeyboard(onSelect: (String) -> Unit, modifier: Modifier = Mo
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onCategoryFeedback: (() -> Unit)? = null,
     picked: ArrayDeque<String> = remember { ArrayDeque() },
+    onAddPersonalKaomoji: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var recent by remember { mutableStateOf(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_KAOMOJI)) }
@@ -77,7 +78,13 @@ internal fun KaomojiKeyboard(onSelect: (String) -> Unit, modifier: Modifier = Mo
     Column(modifier.fillMaxSize()) {
         HorizontalPager(pager, Modifier.weight(3f).fillMaxWidth().testTag("kaomoji-pages")) { page ->
         if (page == personalPage) {
-            PersonalKaomojiPage(textColor, accentColor, pick, onCategoryFeedback) {
+            PersonalKaomojiPage(
+                text = textColor,
+                accent = accentColor,
+                pick = pick,
+                feedback = onCategoryFeedback,
+                onOpenInput = onAddPersonalKaomoji,
+            ) {
                 recent = RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_KAOMOJI)
             }
             return@HorizontalPager

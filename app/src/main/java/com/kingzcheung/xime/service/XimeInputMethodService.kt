@@ -7278,15 +7278,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val state = candidateState.value
         if (inputReadiness.ticket() == null || state.isComposing || state.inputText.isNotEmpty() ||
             state.preeditText.isNotEmpty() || state.pendingEnglishText.isNotEmpty() || t9PartialSegments.isNotEmpty()) return null
+        val personal = com.kingzcheung.xime.data.PersonalKaomoji.get(this)
+        val limit = maxOf(
+            KaomojiData.maxFaceLength,
+            personal.maxOfOrNull { it.length } ?: 0,
+            picked?.length ?: 0,
+        )
         val target = uiState.value.inputTarget
-        val limit = KaomojiData.maxFaceLength
         if (target.isInternal) {
             val editor = target.editText() ?: return null
             val text = editor.text ?: return null
             val end = editor.selectionEnd
             if (end !in 1..text.length || end != editor.selectionStart) return null
             val before = text.subSequence((end - limit).coerceAtLeast(0), end)
-            val face = KaomojiData.faceBeforeCursor(before, picked) ?: return null
+            val face = KaomojiData.faceBeforeCursor(before, picked, personal) ?: return null
             text.delete(end - face.length, end)
             return face
         }
@@ -7303,7 +7308,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 if (!host.getSelectedText(0).isNullOrEmpty()) return null
                 host.getTextBeforeCursor(limit, 0)
             }
-            val face = KaomojiData.faceBeforeCursor(before, picked) ?: return null
+            val face = KaomojiData.faceBeforeCursor(before, picked, personal) ?: return null
             face.takeIf { connection.deleteSurroundingText(it.length, 0) }
         }.getOrNull() ?: return null
         predictionManager.invalidatePendingPredictions()

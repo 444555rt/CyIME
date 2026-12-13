@@ -83,6 +83,8 @@ fun EmojiKeyboardLayout(
     shadowShapeRadius: Dp = 8.dp,
     /** 打开表情搜索（键盘上方的搜索框，同剪贴板搜索）；null 时没有搜索按钮。 */
     onOpenSearch: (() -> Unit)? = null,
+    /** 打开「添加颜文字」键盘输入框；null 时在面板内展开单行输入框（预览与测试用）。 */
+    onAddPersonalKaomoji: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // 上次在 Emoji 还是颜文字，打开回到那里。
@@ -91,13 +93,29 @@ fun EmojiKeyboardLayout(
         faces = value
         ExpressionPanelMemory.setKaomojiMode(context, value)
     }
+    val deleteStep: () -> Unit = {
+        if (faces && onDeleteFace != null) {
+            val last = pickedKaomoji.lastOrNull()
+            val removed = onDeleteFace(last)
+            if (removed != null) {
+                if (last != null && removed == last) pickedKaomoji.removeLast() else pickedKaomoji.clear()
+            } else {
+                pickedKaomoji.clear()
+                onAction("delete")
+            }
+        } else {
+            if (faces) pickedKaomoji.clear()
+            onAction("delete")
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize().keyboardPanelBackground(backgroundColor).padding(bottom = bottomPaddingDp.dp)) {
         val bottom = QwertyBottomRowWeights.Standard
         val actionWidth = (maxWidth * (bottom.enter / bottom.total)).coerceIn(48.dp, 88.dp)
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 if (faces) KaomojiKeyboard(onEmojiSelect, textColor = textColor, accentColor = accentColor,
-                    onCategoryFeedback = onHapticFeedback, picked = pickedKaomoji)
+                    onCategoryFeedback = onHapticFeedback, picked = pickedKaomoji,
+                    onAddPersonalKaomoji = onAddPersonalKaomoji)
                 else EmojiContent(onEmojiSelect, onImageEmojiSelect, backgroundColor, textColor,
                     accentColor, onHapticFeedback, onOpenSearch, onBack)
             }
@@ -108,11 +126,7 @@ fun EmojiKeyboardLayout(
                         if (faces) pickedKaomoji.clear()
                         onAction(action)
                     },
-                    onDeleteWhole = if (!faces || onDeleteFace == null) null else ({
-                        val last = pickedKaomoji.lastOrNull()
-                        val removed = onDeleteFace(last)
-                        if (last != null && removed == last) pickedKaomoji.removeLast() else pickedKaomoji.clear()
-                    }),
+                    onDeleteStep = deleteStep,
                     onKeyPressDown = onKeyPressDown, onKeyRelease = onKeyRelease, onHapticFeedback = onHapticFeedback,
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,

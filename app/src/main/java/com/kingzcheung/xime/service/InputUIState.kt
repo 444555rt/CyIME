@@ -127,6 +127,9 @@ data class InputUIState(
         return com.kingzcheung.xime.settings.InputProfiles.current(currentSchemaId, isAsciiMode, entry?.language, entry?.scheme)
     }
 
+    val kaomojiDraft: Boolean
+        get() = showQuickSendForm && quickSendEditingItemCode == KAOMOJI_DRAFT_SENTINEL
+
     /** 直接英文仍挂在母语方案上，单词模式则需沿用切换前的布局。 */
     internal fun nativeKeyboardLayout(): LayoutKind? {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
