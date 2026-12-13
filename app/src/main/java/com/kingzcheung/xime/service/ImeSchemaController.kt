@@ -533,7 +533,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         if (!target.isInternal && service.isTerminalEditor()) return TerminalEditor.forward(ic, event)
         editorCursor.movePhysical(ic, event.keyCode, event.isShiftPressed,
             byWord = event.isCtrlPressed, toBoundary = event.isAltPressed || event.isMetaPressed,
-            lines = internalEditor?.takeIf { target.isInternal }?.let(::InternalEditorLines))
+            lines = internalEditor?.takeIf { target.isInternal }?.let(::InternalEditorLines),
+            multiLine = !target.isInternal && editorIsMultiLine())
     }
 
     /**
