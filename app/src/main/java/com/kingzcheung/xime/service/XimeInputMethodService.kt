@@ -2921,10 +2921,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     available = !handwritingExpanded && !state.isCompact && !state.voiceCollapsed && !state.showKeyboardResize &&
                         !(state.isFloatingMode && com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation)))
                 SideEffect { currentPreeditStripDp = preeditStripExtra }
+                val clipboardBoardPrefs = remember { getSharedPreferences("clipboard_board", android.content.Context.MODE_PRIVATE) }
                 val clipboardExpansion = rememberClipboardPanelExpansion(
                     clipboardPanelOpen, state.inputSessionId,
                     clipboardPanelBounds(keyboardHeight, effectiveScreenH, clipboardBottomSpace + toolPanelAboveBar + preeditStripExtra + bottomRowExtra),
                     state.clipboardImagesExpanded,
+                    pull = com.kingzcheung.xime.ui.keyboard.clipboardPanelPull(clipboardBoardPrefs),
+                    onPullChange = { share ->
+                        clipboardBoardPrefs.edit().putFloat(com.kingzcheung.xime.ui.keyboard.CLIPBOARD_PANEL_PULL_KEY, share).apply()
+                    },
                 ) { expanded ->
                     uiState.value = uiState.value.copy(clipboardImagesExpanded = expanded)
                 }
@@ -4072,7 +4077,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             fixed.toolPanelVisible, fixed.toolPanelDisplay,
             com.kingzcheung.xime.ui.keyboard.toolPanelCompact(normal.height, resources.configuration.screenHeightDp - clipboardBottom))
         val contentHeight = if (clipboardPanelCanExpand(page, false, fixed.isCompact) && fixed.clipboardImagesExpanded)
-            clipboardPanelBounds(normal.height, resources.configuration.screenHeightDp, clipboardBottom + toolExtra).expanded
+            clipboardPanelBounds(normal.height, resources.configuration.screenHeightDp, clipboardBottom + toolExtra)
+                .pulled(com.kingzcheung.xime.ui.keyboard.clipboardPanelPull(getSharedPreferences("clipboard_board", android.content.Context.MODE_PRIVATE)))
             else normal.height
         val row = fixed.fixedButtonRowDp(availableWidthDp, resources.configuration.screenHeightDp, normal.height, bottom)
         val extra = (row - fixed.keyboardBottomPaddingDp).coerceAtLeast(0)
