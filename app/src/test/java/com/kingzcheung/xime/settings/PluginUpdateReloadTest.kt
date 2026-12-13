@@ -75,6 +75,22 @@ class PluginUpdateReloadTest {
         assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
     }
 
+    /** #1036：别的应用分享进来的插件装好先关着，不加载；正在运行的同名旧版也停掉。 */
+    @Test fun pluginSharedFromOtherAppStartsDisabled() = runBlocking {
+        val r = ImportManager.import(app, Uri.fromFile(xipk("1.0.0", "old")), fromOtherApp = true)
+        assertTrue(r is ImportManager.ImportResult.Plugin && r.startedDisabled)
+        assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
+        PluginManager.loadEnabledPlugins()
+        assertEquals(null, PluginManager.getPluginInstance(id))
+
+        // 已经开着在跑的，被分享进来的包覆盖：停掉，等用户再打开。
+        SettingsPreferences.setPluginEnabled(app, id, true)
+        assertTrue(PluginManager.launchPlugin(id))
+        assertTrue(ImportManager.import(app, Uri.fromFile(xipk("1.1.0", "new")), fromOtherApp = true) is ImportManager.ImportResult.Plugin)
+        assertEquals(null, PluginManager.getPluginInstance(id))
+        assertEquals(false, SettingsPreferences.isPluginEnabled(app, id))
+    }
+
     @Test fun uninstallForgetsSwitchAndButtonsSoReinstallStartsFresh() = runBlocking {
         assertTrue(ImportManager.import(app, Uri.fromFile(xipk("1.0.0", "old"))) is ImportManager.ImportResult.Plugin)
         com.kingzcheung.xime.ui.settings.setToolPluginEnabled(app, id, true)

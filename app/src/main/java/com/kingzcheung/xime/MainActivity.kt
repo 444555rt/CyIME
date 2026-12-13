@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
     
     private fun importSchema(uri: android.net.Uri) {
         prewarmScope.launch {
-            when (val result = ImportManager.import(this@MainActivity, uri)) {
+            when (val result = ImportManager.import(this@MainActivity, uri, fromOtherApp = true)) {
                 is ImportManager.ImportResult.Content -> {
                     launch(Dispatchers.Main) {
                         // 同名文件确认在「已安装的方案」页；装好的方案由 ImportManager 自动应用（#340）。
@@ -367,11 +367,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 is ImportManager.ImportResult.Plugin -> {
-                    com.kingzcheung.xime.plugin.core.runtime.PluginManager.loadEnabledPlugins()
+                    // #1036：分享进来的插件装好先关着，不自动加载；到「插件」页看过再打开。
                     launch(Dispatchers.Main) {
                         com.kingzcheung.xime.ui.i18n.UiToast.makeText(
                             this@MainActivity,
-                            "插件「${result.pluginInfo?.name}」安装成功",
+                            "插件「${result.pluginInfo?.name}」已装好，还没打开：到「设置 → 插件」看过再打开",
                             Toast.LENGTH_LONG
                         ).show()
                     }
