@@ -644,7 +644,6 @@ internal fun KeySlideModeToggles(
     )?.message ?: com.kingzcheung.xime.ui.keyboard.InputGestureLocks.lockFor(
         settings, com.kingzcheung.xime.ui.keyboard.InputGestureLock.Option.T9_FLICK_LETTERS, false,
     )?.takeIf { settings.t9FlickLetters }?.message
-    val anyGlideOn = settings.englishGlideActive || settings.chineseGlideActive || settings.t9GlideActive
     fun flip(mode: com.kingzcheung.xime.ui.keyboard.KeySlideMode, on: Boolean) {
         onChange(com.kingzcheung.xime.ui.keyboard.KeySlideMode.toggle(settings, mode, on))
     }
@@ -669,12 +668,6 @@ internal fun KeySlideModeToggles(
             checked = settings.t9FlickLettersActive && !settings.t9GlideActive,
             lockMessage = cursorLock?.takeIf { !settings.t9FlickLetters } ?: t9FlickLock,
             onCheckedChange = { flip(com.kingzcheung.xime.ui.keyboard.KeySlideMode.FLICK, it) })
-        HorizontalDivider()
-        SettingsToggleItem(Icons.TwoTone.Gesture, "滑行输入",
-            "一笔划过多个按键输入整词；英文、中文 26 键与九键可在「键盘布局 › 滑行输入」分别开关",
-            checked = anyGlideOn,
-            lockMessage = cursorLock?.takeIf { !anyGlideOn },
-            onCheckedChange = { flip(com.kingzcheung.xime.ui.keyboard.KeySlideMode.GLIDE, it) })
         HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.FilterAlt, "笔画辅助",
             "打拼音时在键盘上划横竖撇点折筛候选字，未打拼音时不影响角标滑动与键盘手写",

@@ -356,7 +356,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("盲打模式", theme, SettingsRoutes.Theme, "盲打 空白键帽 隐藏字母 数字 角标 按键文字 无字键盘"),
         SettingsSearchEntry("键帽字母大小写", theme, SettingsRoutes.Theme, "大写 小写 大小写 字母 键帽 按键文字 显示 干净 简洁 中英 中文 英文 分辨 区分 搜狗 盲打 大写QWER 字母键显示大写 中文键盘字母显示大写"),
         SettingsSearchEntry("键盘上显示的字", theme, SettingsRoutes.Theme, "按键文字 键帽文字 字母 显示 键上 字"),
-        SettingsSearchEntry("键盘滑动", gestures, gesturePage, "并存 共存 字母键上滑动 角标符号 双字母键左右滑 拂动输入 滑行输入 笔画辅助 键盘手写 键盘上手写 滑动手写 直接手写 滑动"),
+        SettingsSearchEntry("键盘滑动", gestures, gesturePage, "并存 共存 字母键上滑动 角标符号 双字母键左右滑 拂动输入 笔画辅助 键盘手写 键盘上手写 滑动手写 直接手写 滑动"),
         SettingsSearchEntry("角标符号", gestures, gesturePage, "上下滑输入符号 角标 符号 数字 上滑 下滑 键盘滑动", section = "键盘滑动"),
         SettingsSearchEntry("双字母键左右滑", gestures, gesturePage, "14键 18键 合并键 双字母键 左右滑 左右滑动选字母 左滑 右滑 选字母 角标并存 键盘滑动", section = "键盘滑动"),
         SettingsSearchEntry("拂动输入", gestures, gesturePage, "拂动 九键拂动 选字母 上下左右 键盘滑动", section = "键盘滑动"),
