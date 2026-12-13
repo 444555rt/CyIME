@@ -223,6 +223,8 @@ data class KeyboardInputPreferences(
     val auxCodeToneDigits: Boolean = false,
     /** 双拼直接辅助开关（语言与方案 › 辅助码 › 字形辅助，默认关）：只读。 */
     val auxCodeDirect: Boolean = false,
+    /** 全拼直接辅助开关（语言与方案 › 辅助码 › 字形辅助，默认关，12-13）：只读。 */
+    val auxCodeFullPinyinDirect: Boolean = false,
     /** 分号键引导辅助码开关（语言与方案 › 辅助码 › 引导入口，默认关）：只读。 */
     val auxCodeSemicolon: Boolean = false,
     /** 大写字母输入形码开关（语言与方案 › 辅助码 › 字形辅助，默认关）：只读。 */
@@ -565,6 +567,7 @@ data class KeyboardInputPreferences(
                 com.kingzcheung.xime.service.AuxCodeController.TONE_KEY,
                 com.kingzcheung.xime.service.AuxCodeController.TONE_DIGITS_KEY,
                 com.kingzcheung.xime.service.AuxCodeController.AUTO_KEY,
+                com.kingzcheung.xime.service.AuxCodeController.FULL_PINYIN_AUTO_KEY,
                 com.kingzcheung.xime.service.AuxCodeController.SEMICOLON_KEY,
                 com.kingzcheung.xime.service.AuxCodeController.UPPERCASE_KEY,
                 com.kingzcheung.xime.service.AuxCodeController.CHIP_KEY,
@@ -694,6 +697,7 @@ data class KeyboardInputPreferences(
                 auxCodeTone = com.kingzcheung.xime.service.AuxCodeController.toneEnabled(prefs),
                 auxCodeToneDigits = prefs.getBoolean(com.kingzcheung.xime.service.AuxCodeController.TONE_DIGITS_KEY, false),
                 auxCodeDirect = com.kingzcheung.xime.service.AuxCodeController.directEnabled(prefs),
+                auxCodeFullPinyinDirect = prefs.getBoolean(com.kingzcheung.xime.service.AuxCodeController.FULL_PINYIN_AUTO_KEY, false),
                 auxCodeSemicolon = com.kingzcheung.xime.service.AuxCodeController.semicolonEnabled(prefs),
                 auxCodeUppercase = prefs.getBoolean(com.kingzcheung.xime.service.AuxCodeController.UPPERCASE_KEY, false),
                 auxCodeShowChip = prefs.getBoolean(com.kingzcheung.xime.service.AuxCodeController.CHIP_KEY, false),

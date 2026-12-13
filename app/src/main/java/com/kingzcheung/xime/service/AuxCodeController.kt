@@ -18,16 +18,27 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.SpellingPatches
 import java.util.concurrent.FutureTask
 
-/** 只有本机键位表生成的双拼才解释尾码。导入方案即使声明双拼，也由自己的拼写规则处理。 */
-internal data class DirectAuxLayout(val shape: String, val pairs: List<String>, val fourteen: Boolean) {
+/**
+ * 只有本机键位表生成的双拼才解释尾码。导入方案即使声明双拼，也由自己的拼写规则处理。
+ * [fullPinyin]：本机全拼 26 键开了「全拼直接辅助」（12-13，默认关），引擎只认「完整拼音 + 拼音里不会出现的两码」（xiaold），
+ * 见 jni/cyime_rime/full_pinyin_aux.h。合并键的全拼按键本身就有两种读法，不做。
+ */
+internal data class DirectAuxLayout(val shape: String, val pairs: List<String>, val fourteen: Boolean,
+                                    val fullPinyin: Boolean = false) {
     companion object {
-        fun resolve(profile: InputProfile, shape: String?): DirectAuxLayout? {
-            if (shape == null || profile.language != InputLanguage.CHINESE || profile.mode != InputMode.KEYBOARD ||
-                profile.scheme != InputScheme.DOUBLE_PINYIN) return null
+        fun resolve(profile: InputProfile, shape: String?, doublePinyin: Boolean = true,
+                    fullPinyin: Boolean = false): DirectAuxLayout? {
+            if (shape == null || profile.language != InputLanguage.CHINESE || profile.mode != InputMode.KEYBOARD) return null
+            val full = when (profile.scheme) {
+                InputScheme.PINYIN -> if (fullPinyin) true else return null
+                InputScheme.DOUBLE_PINYIN -> if (doublePinyin) false else return null
+                else -> return null
+            }
             val id = (profile.engineProfile as? EngineProfile.Rime)?.schemaId ?: return null
-            if (DoublePinyinSchemes.find(id) == null) return null
+            if (!full && DoublePinyinSchemes.find(id) == null) return null
             return when {
-                profile.layout.kind == LayoutKind.ALPHABETIC -> DirectAuxLayout(shape, emptyList(), false)
+                profile.layout.kind == LayoutKind.ALPHABETIC -> DirectAuxLayout(shape, emptyList(), false, full)
+                full -> null
                 profile.layout == InputLayout.MERGED14 -> DirectAuxLayout(shape, merged14Groups, true)
                 profile.layout.kind == LayoutKind.MERGED ->
                     CustomKeyboardLayouts.find(profile.layout.id)?.mergedGroups?.takeIf { it.isNotEmpty() }
@@ -97,6 +108,8 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         const val SEMICOLON_KEY = "aux_code_semicolon"
         /** 大写字母输入形码（打拼音时用 Shift 或长按输入大写字母追加 1–2 码形码，如 xiaoLD / xnLD，不显示「辅」键）。 */
         const val UPPERCASE_KEY = "aux_code_uppercase"
+        /** 全拼直接辅助（12-13，默认关）：全拼打完拼音直接接两码形码（xiaold → 小），只认拼音里不会出现的两码，完整拼音不受影响。 */
+        const val FULL_PINYIN_AUTO_KEY = "aux_code_auto_full_pinyin"
         /** 候选栏右侧显式显示独立「辅」按钮，默认关（仅在需要点「辅」键引导时打开）。 */
         const val CHIP_KEY = "aux_code_show_chip"
 
@@ -526,8 +539,10 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         // 换方案、换键盘、中英切换：上一个键盘的辅助码不带过来（N1：26 键的「辅 一」跟到 14 键、小鹤）。
         if (directSchema != null && schema != directSchema) reset()
         if (!refresh && schema == directSchema) return
-        val want = if (schema.isNotEmpty() && directEnabled(prefs()))
-            DirectAuxLayout.resolve(state.inputProfile, directShapeSchema(state.inputProfile)) else null
+        val want = if (schema.isEmpty()) null else DirectAuxLayout.resolve(state.inputProfile,
+            directShapeSchema(state.inputProfile), doublePinyin = directEnabled(prefs()),
+            // 全拼只用形码表（笔画 hspnz 里 sh、zh 等会和拼音撞）。
+            fullPinyin = prefs().getBoolean(FULL_PINYIN_AUTO_KEY, false) && activeShapeSchema(state.inputProfile) != null)
         val previous = directSchema
         directSchema = schema
         if (previous != null && directLayout == want) return
@@ -545,7 +560,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         }
         service.rimeEngine.setAuxAuto(ByteArray(0))
         val assets = service.assets
-        val task = FutureTask { AuxCodeTables.directTable({ assets.open(it) }, want.shape, want.pairs, want.fourteen) }
+        val task = FutureTask { AuxCodeTables.directTable({ assets.open(it) }, want.shape, want.pairs, want.fourteen, want.fullPinyin) }
         pendingTable = task
         Thread(task, "aux-code-auto").apply { isDaemon = true; start() }
     }

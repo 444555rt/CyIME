@@ -51,6 +51,9 @@ internal fun AuxCodeSettingsContent(back: () -> Unit) {
     var direct by remember(keyboardPrefs.auxCodeDirect, keyboardPrefs.doublePinyinAuxCode) {
         mutableStateOf(AuxCodeController.directEnabled(prefs))
     }
+    var fullPinyinDirect by remember(keyboardPrefs.auxCodeFullPinyinDirect, keyboardPrefs.doublePinyinAuxCode) {
+        mutableStateOf(prefs.getBoolean(AuxCodeController.FULL_PINYIN_AUTO_KEY, false))
+    }
     var uppercaseAux by remember(keyboardPrefs.auxCodeUppercase) {
         mutableStateOf(prefs.getBoolean(AuxCodeController.UPPERCASE_KEY, false))
     }
@@ -92,6 +95,18 @@ internal fun AuxCodeSettingsContent(back: () -> Unit) {
                         onCheckedChange = { on ->
                             prefs.edit().putBoolean(AuxCodeController.AUTO_KEY, on).apply()
                             direct = on
+                        })
+                    HorizontalDivider()
+                    // 12-13：全拼直接辅助默认关。全拼两码会撞简拼（xiaold 也是「小老弟」），只认拼音里不会出现的两码。
+                    SettingsToggleItem(Icons.TwoTone.AutoAwesome, "全拼直接辅助",
+                        if (!fullPinyinDirect || !hasShapeTable) "关闭 · 全拼用分号（xiao;ld）或大写（xiaoLD）补形码"
+                        else "全拼打完拼音直接接两码形码（如 xiaold → 小），只认拼音里不会出现的两码（ld、nz 可以，zh、an 会当拼音）；" +
+                            "完整拼音照常，和简拼撞码时常用词仍排前（xiaold 也是「小老弟」），不显示「辅」键",
+                        checked = fullPinyinDirect && hasShapeTable,
+                        lockMessage = if (!hasShapeTable) "请先选择形码表" else null,
+                        onCheckedChange = { on ->
+                            prefs.edit().putBoolean(AuxCodeController.FULL_PINYIN_AUTO_KEY, on).apply()
+                            fullPinyinDirect = on
                         })
                     HorizontalDivider()
                     SettingsToggleItem(Icons.TwoTone.Abc, "大写字母输入形码",

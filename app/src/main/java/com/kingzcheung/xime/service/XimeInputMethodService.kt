@@ -1380,7 +1380,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 com.kingzcheung.xime.settings.CustomKeyboardLayouts.REVISION -> schemaController.applyCustomLayouts()
                 com.kingzcheung.xime.settings.SpellingPatches.REVISION -> schemaController.applySpellingPatches()
                 AuxCodeController.ENABLED_KEY, AuxCodeController.STROKE_KEY, AuxCodeController.TONE_KEY,
-                AuxCodeController.AUTO_KEY, com.kingzcheung.xime.settings.SpellingPatches.AUX_CODE_KEY ->
+                AuxCodeController.AUTO_KEY, AuxCodeController.FULL_PINYIN_AUTO_KEY,
+                com.kingzcheung.xime.settings.SpellingPatches.AUX_CODE_KEY ->
                     inputCommands.submit { keyRouter.auxCode.prepareDirect(refresh = true) }
                 // 九键双拼的显示在引擎显示层换，下一次按键就用新设置；26 键随 REVISION 重新部署。
                 com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_RAW_PREEDIT_KEY -> {
