@@ -2053,7 +2053,13 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     }
     // 气泡在键盘外面（上方），键盘的玻璃模糊盖不到它：开玻璃时给气泡单独垫一块同样的实时模糊（用户反馈 10-31
     // 「字母显示栏的模糊会消失」：气泡底色和按键一样半透明，后面却是没模糊的应用）。区域按气泡在输入法窗口里的位置算。
-    val bubbleBounds = remember { mutableStateOf<IntRect?>(null) }
+    // 弹窗在输入法窗口里的位置，和气泡在弹窗里的位置：弹窗按档留宽（见 [PreeditStableWindow]），比气泡宽，模糊和编辑条要按气泡本身算。
+    val popupOffset = remember { mutableStateOf<IntOffset?>(null) }
+    val labelRect = remember { mutableStateOf<IntRect?>(null) }
+    val bubbleBounds = remember { androidx.compose.runtime.derivedStateOf {
+        val offset = popupOffset.value ?: return@derivedStateOf null
+        labelRect.value?.let { IntRect(offset + it.topLeft, it.size) }
+    } }
     // 气泡最宽不超过输入法窗口实际的像素宽（两边各留 margin），整块留在屏幕里。原来按 screenWidthDp 换的 dp 限宽、按弹窗量到的
     // 窗口宽摆位置：平板横屏长句时气泡比屏幕宽，又从键盘左边开始，第一行右边被屏幕切掉（11-30 平板 r9 截图）。
     val root = LocalView.current.rootView
@@ -2077,10 +2083,7 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
                         (width - popupContentSize.width - margin).coerceAtLeast(margin)),
                     (anchorBounds.top - lift - popupContentSize.height - gap).coerceIn(0,
                         (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
-                ).also { offset ->
-                    val bounds = IntRect(offset, popupContentSize)
-                    if (bubbleBounds.value != bounds) bubbleBounds.value = bounds
-                }
+                ).also { offset -> if (popupOffset.value != offset) popupOffset.value = offset }
             }
         }
     }
@@ -2106,9 +2109,65 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
         val popupDensity = LocalDensity.current
         val maxWidth = rootWidthPx()?.let { px -> with(popupDensity) { (px - 2 * margin).coerceAtLeast(0).toDp() } }
             ?: (screenWidth - 16.dp)
-        PreeditLabel(text, visuals, edit.takeUnless { hidden }, Modifier.widthIn(max = maxWidth)
-            .heightIn(min = 44.dp).padding(vertical = 6.dp).then(if (hidden) HiddenPreeditBubble else Modifier),
-            solidBackground = bubbleColor, maxLines = PREEDIT_BUBBLE_MAX_LINES, hidden = hidden)
+        PreeditStableWindow(align, with(popupDensity) { maxWidth.roundToPx() },
+            with(popupDensity) { PREEDIT_WINDOW_STEP.roundToPx() }, labelRect) {
+            PreeditLabel(text, visuals, edit.takeUnless { hidden }, Modifier.widthIn(max = maxWidth)
+                .heightIn(min = 44.dp).padding(vertical = 6.dp).then(if (hidden) HiddenPreeditBubble else Modifier),
+                solidBackground = bubbleColor, maxLines = PREEDIT_BUBBLE_MAX_LINES, hidden = hidden)
+        }
+    }
+}
+
+/** 拼音气泡弹窗按这么宽一档一档放宽（见 [PreeditStableWindow]）。 */
+private val PREEDIT_WINDOW_STEP = 64.dp
+
+/**
+ * 拼音气泡的弹窗不跟着每个字母改大小（12-13 平板 1.16.11 实测）：Compose 的 Popup 内容一变大小、甚至只是重新排版，
+ * 就调一次 WindowManager.updateViewLayout，打 1000 键弹窗重排 2990 次、模糊底窗 1155 次；改成「编码显示在输入框」后
+ * 每键 CyIME 少 18 ms CPU、system_server 少 32 ms、surfaceflinger 少 11 ms，日志少 87%。
+ *
+ * 这里把弹窗定成一个固定大小（宽按 [stepPx] 一档档只放不收，最多 [maxWidthPx]；高按内容只放不收），气泡在里面按 [align] 靠左、居中或靠右摆，
+ * 外面的 Box 用 propagateMinConstraints 把固定大小传进来：字母变了只在这一层里重排，不再往上叫整个弹窗重新布局，
+ * 也就不再每键动窗口。超过这一档时才放宽一次（那一帧气泡右边可能被切一下，下一帧放宽）。
+ * 编码清空（[PreeditLabel] hidden）时窗口照旧留着、透明且不接触摸，下一个词接着用。
+ * [labelRect] 写气泡在弹窗里的位置和大小，模糊底窗、编辑条按它算。
+ */
+@Composable
+private fun PreeditStableWindow(align: String, maxWidthPx: Int, stepPx: Int,
+    labelRect: androidx.compose.runtime.MutableState<IntRect?>, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    var windowWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var windowHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val fixed = windowWidth > 0 && windowHeight > 0
+    Box(if (fixed) with(density) { Modifier.size(windowWidth.toDp(), windowHeight.toDp()) } else Modifier,
+        propagateMinConstraints = true) {
+        androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+            val child = measurables.firstOrNull()?.measure(androidx.compose.ui.unit.Constraints(
+                maxWidth = maxOf(maxWidthPx, 1),
+                maxHeight = if (constraints.hasBoundedHeight) maxOf(constraints.maxHeight, windowHeight, 1)
+                    else androidx.compose.ui.unit.Constraints.Infinity))
+            val childWidth = child?.width ?: 0
+            val childHeight = child?.height ?: 0
+            val width = if (constraints.hasFixedWidth) constraints.maxWidth else childWidth
+            val height = if (constraints.hasFixedHeight) constraints.maxHeight else childHeight
+            layout(width, height) {
+                val x = when (align) {
+                    SettingsPreferences.PREEDIT_ALIGN_CENTER -> (width - childWidth) / 2
+                    SettingsPreferences.PREEDIT_ALIGN_RIGHT -> width - childWidth
+                    else -> 0
+                }.coerceAtLeast(0)
+                val y = (height - childHeight).coerceAtLeast(0)
+                child?.place(x, y)
+                val placed = IntRect(IntOffset(x, y), IntSize(childWidth, childHeight))
+                if (labelRect.value != placed) labelRect.value = placed
+                // 只放不收：比现在这档宽、高才放宽，下一帧窗口换成新的大小。
+                if (childWidth > 1 && childHeight > 1) {
+                    val wanted = ((childWidth + stepPx - 1) / stepPx * stepPx).coerceAtMost(maxOf(maxWidthPx, childWidth))
+                    if (wanted > windowWidth) windowWidth = wanted
+                    if (childHeight > windowHeight) windowHeight = childHeight
+                }
+            }
+        }
     }
 }
 
