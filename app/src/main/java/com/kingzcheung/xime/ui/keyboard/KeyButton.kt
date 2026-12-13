@@ -549,6 +549,7 @@ fun SwipeableKeyButton(
         longPressItems = longPressItems.orEmpty(),
         longPressCenterItems = longPressCenterItems,
         longPressFixedOrder = longPressFixedOrder,
+        longPressCancelBelow = longPressMenuFirst,
         onLeft = letters?.let { pair -> {
             onLetterSelection?.let { select ->
                 com.kingzcheung.xime.service.CustomMergedSwipe.dispatch(customLayout, letterGroup, pair.first, select)

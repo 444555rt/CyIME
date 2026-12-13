@@ -91,6 +91,8 @@ internal fun NumberKeyRow(
                 onClick = { onInput(key) },
                 onSwipe = commitShift,
                 onSwipeDown = commitShift,
+                // 右上角小字标长按默认出的上标（他 12-14 数字行设计「看得见」）；跟「上方角标提示」开关走。
+                badgeText = menu?.anchor,
                 longPressItems = menu?.items,
                 longPressCenterItems = menu?.centerItems.orEmpty(),
                 longPressFixedOrder = true,

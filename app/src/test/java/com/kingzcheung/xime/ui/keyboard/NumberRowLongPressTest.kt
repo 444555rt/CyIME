@@ -107,6 +107,38 @@ class NumberRowLongPressTest {
         assertNull(numberRowLongPressItems("，"))
     }
 
+    /** 他 12-14 数字行设计：右上角小字标长按默认出的上标；松手才输入，下滑离开这一行取消，滑回来照常选。 */
+    @Test fun `corner shows the superscript and sliding down off the row cancels`() {
+        show(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"))
+        for (sup in listOf("¹", "³", "⁰"))
+            assertTrue("键上标 $sup", rule.onAllNodesWithText(sup, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        val key3 = rule.onNodeWithTag("number-row-key:2", useUnmergedTree = true)
+        val rowPx = with(rule.density) { 60.dp.toPx() }
+        rule.mainClock.autoAdvance = false
+        key3.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500L)
+        key3.performTouchInput { moveTo(center + Offset(0f, rowPx)) }
+        rule.mainClock.advanceTimeBy(50L)
+        key3.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(100L)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("下滑出去松手什么都不打", emptyList<String>(), typed)
+
+        rule.mainClock.autoAdvance = false
+        key3.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500L)
+        key3.performTouchInput { moveTo(center + Offset(0f, rowPx)) }
+        rule.mainClock.advanceTimeBy(50L)
+        key3.performTouchInput { moveTo(center) }
+        rule.mainClock.advanceTimeBy(50L)
+        key3.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(100L)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("滑回来照常选默认的上标", listOf("³"), typed)
+    }
+
     @Test fun `number row draws no corner symbols`() {
         show()
         for (symbol in "!@#$%^&*()".map(Char::toString).filter { it != "@" })

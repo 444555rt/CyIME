@@ -406,12 +406,14 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
             // 展开过半才显出选项，免得字挤在窄条里。
             val itemsAlpha = alpha * ((reveal - 0.30f) / 0.70f).coerceIn(0f, 1f)
             val position = data.selectedPosition.coerceIn(0f, (data.longPressItems.size - 1).toFloat())
+            // 下滑离开选择区（[KeyGestureActions.longPressCancelBelow]）：一项都不高亮，松手不输入。
+            val noneSelected = data.selectedLongPressIndex < 0
 
             // Gboard 式实心主题强调色大圆（与胶囊端帽同心留约 6dp 呼吸边），随手指横滑平滑位移。
             val discArgb = withAlpha(data.accentArgb, 0xFF)
             val discRadius = minOf(data.bodyHeightPx * 0.38f, cellWidth * 0.55f)
-            bubbleBgPaint.color = fade(discArgb, itemsAlpha)
-            canvas.drawCircle(
+            bubbleBgPaint.color = fade(discArgb, if (noneSelected) 0f else itemsAlpha)
+            if (!noneSelected) canvas.drawCircle(
                 fullLeft + pad + (position + 0.5f) * cellWidth,
                 data.bodyHeightPx / 2f,
                 discRadius,
@@ -424,7 +426,7 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
             data.longPressItems.forEachIndexed { index, item ->
                 val itemLeft = fullLeft + pad + index * cellWidth
                 // 1 = 高亮正停在这一项，0 = 离开一格以上；颜色、字号与字重跟随实心高亮圆连续插值。
-                val emphasis = (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
+                val emphasis = if (noneSelected) 0f else (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
                 if (data.longPressIconBitmaps.isNotEmpty() && index < data.longPressIconBitmaps.size) {
                     val icon = data.longPressIconBitmaps[index]
                     val iconSize = data.bodyHeightPx * 0.44f

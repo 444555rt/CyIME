@@ -51,6 +51,11 @@ internal data class KeyGestureActions(
     /** 文字长按菜单原样排、不按左右半边翻转（九键「J K L 5 j k l」数字居中），默认项是 [longPressCenterItems] 第一项。 */
     val longPressFixedOrder: Boolean = false,
     /**
+     * 统一长按胶囊（数字键、底排标点条、常用符号页，[longPressMenuFirst] 的那些）：菜单弹出后手指往下滑出这个键，
+     * 高亮去掉，松手什么都不输入（他 12-14 数字行设计「松手才输入……下滑离开选择区取消」）。滑回键上照常选。
+     */
+    val longPressCancelBelow: Boolean = false,
+    /**
      * 文字长按菜单怎么排、每格多宽（[KeyboardKeyMetrics.longPressMenuOrder]、[KeyboardKeyMetrics.longPressTextMenuCells]），
      * 和气泡画的同一份。参数：原始项、离手指从近到远的项、是否原样排。给了就按「默认项正对按键、手指挪一格换一格」选；
      * 图标菜单和没给时照旧（[longPressMenuCells]）。
@@ -334,7 +339,15 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     gestureScope else null
                 // 已经滑出符号，先交付等待的字母，符号仍在松手时输入。
                 if (crossedSwipeThreshold || slid) press.releaseFollowing()
-                if (longPressed && items.isNotEmpty()) {
+                if (longPressed && items.isNotEmpty() && actions.longPressCancelBelow &&
+                    change.position.y > size.height + viewConfiguration.touchSlop) {
+                    if (selectedIndex >= 0) {
+                        selectedIndex = -1
+                        actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
+                            longPressItems = items, selectedLongPressIndex = -1,
+                            longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
+                    }
+                } else if (longPressed && items.isNotEmpty()) {
                     val nextSelected = if (menuCellWidth > 0f)
                         KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
                     else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }

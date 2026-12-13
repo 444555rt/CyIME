@@ -92,6 +92,8 @@ private fun CommonSymbolKey(
         textColor = keyTextColor,
         modifier = modifier.testTag("common-symbol:$text"),
         onPress = { onKeyPressDown?.invoke(text) },
+        // 数字键右上角标长按默认出的上标（和数字行、123 页同一条，他 12-14）；别的符号键不标。
+        badgeText = KeyLongPressCatalog.digitDefaultSuperscript(text),
         longPressItems = menu?.items,
         longPressCenterItems = menu?.centerItems.orEmpty(),
         longPressFixedOrder = true,
