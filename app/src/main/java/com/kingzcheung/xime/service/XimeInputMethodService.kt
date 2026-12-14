@@ -4014,7 +4014,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val height = if (preview && state.resizePreviewHeightDp > 0) state.resizePreviewHeightDp else
             if (floating && !reset && state.clipboardSearchFloatingHeightDp > 0) state.clipboardSearchFloatingHeightDp else
             // 固定键盘「重置」回到 1.15.104 同一个默认高度（按 244dp 下限夹过）；新的物理下限只放宽拖动范围。
-            if (reset) (if (floating) SettingsPreferences.getDefaultKeyboardHeightDp(this, landscape)
+            // 悬浮「重置」= 没调过时开悬浮的高度（G7），同一个函数算，不再各夹各的下限。
+            if (reset) (if (floating) KeyboardHeightProfiles.defaultFloating(this, landscape, hostHeightDp)
                 else KeyboardHeightProfiles.defaultFixed(this, landscape))
             else KeyboardHeightProfiles.selected(this, floating, landscape, hostHeightDp)
         // 悬浮：已存或预览中的高度可以低到方形吸附点（默认高度已在 KeyboardHeightProfiles 里按默认下限夹过）。
