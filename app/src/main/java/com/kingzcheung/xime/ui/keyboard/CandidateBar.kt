@@ -138,9 +138,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
@@ -2110,8 +2108,7 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
         }
         open(letters)
     } }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden)) {
-        PreeditWindowAlpha(hidden)
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden), hidden) {
         // 弹窗里的 dp 按弹窗自己的 density：像素宽在这里换，不用外面候选栏（可能放大过）的 dp。
         val popupDensity = LocalDensity.current
         val maxWidth = rootWidthPx()?.let { px -> with(popupDensity) { (px - 2 * margin).coerceAtLeast(0).toDp() } }
@@ -2259,8 +2256,7 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         // 点在哪个字母后面，打开后光标就在哪（纠错读音对不上打的字母，光标照旧）。
         open(if (corrected) null else tap.lettersBefore(slop))
     } }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden)) {
-        PreeditWindowAlpha(hidden)
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden), hidden) {
         val popupDensity = LocalDensity.current
         val stripWidth = with(popupDensity) { stripWidthPx.toDp() }
         val notchDp = with(popupDensity) { notch.toDp() }
@@ -2383,12 +2379,12 @@ internal fun preeditTabColor(fallbackSurface: Color): Color {
 /**
  * 拼音气泡是单独的 Popup 小窗口。窗口一拆，系统会拿它最后一帧放退出动画：先往下沉一小段，约半秒才没
  * （用户 11-06 转来的反馈）；开窗口又要等系统加窗口、建画面。所以编码清空时只把气泡画成全透明、不接触摸
- * （整窗透明度也设 0，不然系统会吃掉点在它底下应用上的触摸，见 [PreeditWindowAlpha]），
+ * （整窗透明度也设 0，不然系统会吃掉点在它底下应用上的触摸，见 [ImeChildWindow]），
  * 连打时复用，停顿后拆掉透明窗口。退出动画播的是空白。位置、底色、不透明度都不变。
  */
 @Composable
 internal fun PreeditBubbleHost(visible: Boolean, bubble: @Composable (hidden: Boolean) -> Unit) {
-    // 透明的 Compose Popup 仍逐帧检查位置，不能一直留着；但 500 ms 太短，词和词之间稍一停顿窗口就拆了，
+    // 透明窗口不能一直留着（占着一个系统窗口）；但 500 ms 太短，词和词之间稍一停顿窗口就拆了，
     // 下个词的第一个字母又要等系统新开窗口（撤回了 12-02 fb7141e95 的效果）。留 [PREEDIT_WINDOW_KEEP_MS]：
     // 连着打字时一直复用，真停下来才拆。再次输入时离开这个分支，自动取消上一个词的延迟释放。
     var windowOpen by remember { mutableStateOf(false) }
@@ -2407,57 +2403,15 @@ internal fun PreeditBubbleHost(visible: Boolean, bubble: @Composable (hidden: Bo
 internal const val PREEDIT_WINDOW_KEEP_MS = 5_000L
 
 /**
- * 拼音气泡、小签的浮窗属性：不抢焦点；藏起来（透明、留着窗口等下一个词）时也不接触摸，点到那块的手指照常落到应用上。
- * 改 flags 不换窗口，Compose 只更新窗口参数。
+ * 拼音气泡、小签的浮窗 flags（窗口见 [ImeChildWindow]）：不抢焦点；藏起来（透明、留着窗口等下一个词）时也不接触摸，
+ * 点到那块的手指照常落到应用上（整窗透明度同时设 0，见 [ImeChildWindow]）。改 flags 不换窗口，只更新窗口参数。
+ * [clipped] = false 时可以超出屏幕可见区（悬浮键盘转过时的气泡）。
  */
-private val PreeditPopupShown = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupHidden = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupShownUnclipped = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-private val PreeditPopupHiddenUnclipped = PopupProperties(
-    flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES or
-        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-    dismissOnBackPress = false, dismissOnClickOutside = false)
-
-internal fun preeditPopupProperties(hidden: Boolean, clipped: Boolean = true): PopupProperties = when {
-    clipped -> if (hidden) PreeditPopupHidden else PreeditPopupShown
-    else -> if (hidden) PreeditPopupHiddenUnclipped else PreeditPopupShownUnclipped
-}
-
-/**
- * 藏起来留着的拼音气泡窗口，整窗透明度设成 0（光把里面的内容画透明不算数）。
- *
- * 安卓 12 起，别的应用上面压着一块「不接触摸、又不透明」的别家窗口时，点在那块上的触摸系统直接丢掉
- * （不受信任的触摸遮挡，logcat：`Untrusted touch due to occlusion by <包名>`），跟 targetSdk 无关；
- * 三星还会弹「CyIME 未针对最新版本的 Android 进行优化。屏幕触摸可能会延迟或无法识别」（12-14 他的截图）。
- * 气泡窗口浮在键盘上方，正压着聊天软件的发送键和输入框；编码清空后窗口留 [PREEDIT_WINDOW_KEEP_MS] 等下一个词，
- * 这几秒里点发送就被吃掉。输入法自己的键盘窗口是受信任的，这些 Popup 子窗口不是。
- * 系统只把「整窗透明度为 0 且不接触摸」的窗口当作不存在：所以藏起来时窗口透明度跟着设 0，显示时回到 1。
- * 只改透明度，不拆窗口、不重建画面，连打时照样复用（见 [PreeditBubbleHost]）。
- */
-@Composable
-internal fun PreeditWindowAlpha(hidden: Boolean) {
-    val root = LocalView.current.rootView
-    SideEffect { applyPopupWindowAlpha(root, if (hidden) 0f else 1f) }
-}
-
-/** Compose Popup 的窗口参数就是根视图的 layoutParams（同一个对象），改了透明度它以后更新参数也会带上。 */
-internal fun applyPopupWindowAlpha(root: android.view.View, alpha: Float) {
-    val params = root.layoutParams as? android.view.WindowManager.LayoutParams ?: return
-    if (params.alpha == alpha) return
-    params.alpha = alpha
-    if (!root.isAttachedToWindow) return
-    runCatching {
-        (root.context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager)
-            .updateViewLayout(root, params)
-    }
+internal fun preeditWindowFlags(hidden: Boolean, clipped: Boolean = true): Int {
+    var flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_IGNORE_CHEEK_PRESSES
+    if (!clipped) flags = flags or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+    if (hidden) flags = flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    return flags
 }
 
 /** 透明且没有语义节点：测试和无障碍都当气泡已经没了。 */
@@ -2602,8 +2556,7 @@ private fun RotatedPreeditPreview(text: String, visuals: CandidateBarVisuals, on
             }
         }
     }
-    Popup(popupPositionProvider = positionProvider, properties = preeditPopupProperties(hidden, clipped = false)) {
-        PreeditWindowAlpha(hidden)
+    ImeChildWindow(positionProvider, preeditWindowFlags(hidden, clipped = false), hidden) {
         Box(Modifier.layout { measurable, _ ->
             val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
             labelSize[0] = placeable.width
