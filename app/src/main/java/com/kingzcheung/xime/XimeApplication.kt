@@ -80,8 +80,15 @@ class XimeApplication : Application(), ImageLoaderFactory {
         com.kingzcheung.xime.feedback.Feedbacks.init(this)
         // 键盘和设置页都收起后把用完的 Java 堆还给系统（见 HeapReclaim）。
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: android.app.Activity) = com.kingzcheung.xime.service.HeapReclaim.onActivityStarted()
-            override fun onActivityStopped(activity: android.app.Activity) = com.kingzcheung.xime.service.HeapReclaim.onActivityStopped()
+            override fun onActivityStarted(activity: android.app.Activity) {
+                com.kingzcheung.xime.service.HeapReclaim.onActivityStarted()
+                // 键盘收着时设置页开着：那段 CPU 记成 app-ui，不算收起后偷跑（见 CpuUsageLog）。
+                com.kingzcheung.xime.service.CpuUsageLog.onActivityStarted(activity.javaClass.name)
+            }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                com.kingzcheung.xime.service.HeapReclaim.onActivityStopped()
+                com.kingzcheung.xime.service.CpuUsageLog.onActivityStopped(activity.javaClass.name)
+            }
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
             override fun onActivityResumed(activity: android.app.Activity) = Unit
             override fun onActivityPaused(activity: android.app.Activity) = Unit
