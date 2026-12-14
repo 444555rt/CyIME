@@ -32,6 +32,7 @@
 #include <rime/resource.h>
 #include <rime/service.h>
 #include <rime/translation.h>
+#include <pinyin_syllable_selection.h>
 #include <t9_ngram_model.h>
 #include <t9_pinyin_map.h>
 #include <t9_sentence_scorer.h>
@@ -309,6 +310,8 @@ struct PhraseContext {
   // Explicit auxiliary filter (cyime_aux) or double-pinyin direct auxiliary table (cyime_aux_auto) is active.
   bool explicit_aux = false;
   bool auto_aux = false;
+  // A reading is chosen on the left rail (pinyin_selection::HasActiveSelection): words with Latin letters are dropped.
+  bool reading_chosen = false;
 };
 
 // 14 keys (2026-12-08, 「14 键本身就有这种重码，所以尽可能用权重去修」): a key covers two letters, so the keys typed
@@ -332,7 +335,8 @@ class PolicyTranslation : public Translation {
                     bool deep_mixed = false, bool common_english_only = false,
                     const PhraseContext& context = {})
       : source_(source), end_(input.size()), drop_corrections_(drop_corrections),
-        merged_corrections_(merged_corrections), common_english_only_(common_english_only) {
+        merged_corrections_(merged_corrections), common_english_only_(common_english_only),
+        reading_chosen_(context.reading_chosen) {
     // Bound the work independently of dictionary size. This is native candidate
     // identity-preserving ordering, not a separate UI list with stale indices.
     for (size_t i = 0; i < 64 && !source_->exhausted(); ++i) {
@@ -1065,9 +1069,13 @@ class PolicyTranslation : public Translation {
     const double* weight = EnglishWeight(text);
     return weight && *weight < english_common;
   }
+  static bool HasLatin(const std::string& text) {
+    return std::any_of(text.begin(), text.end(), [](unsigned char ch) { return ch < 0x80 && std::isalpha(ch); });
+  }
   an<Candidate> Prepare(an<Candidate> cand) {
     if (!cand || hidden.count(cand->text())) return nullptr;
     if (common_english_only_ && UncommonEnglish(cand)) return nullptr;
+    if (reading_chosen_ && HasLatin(cand->text())) return nullptr;
     // Two letters or fewer in full pinyin: only a one-key slip on a whole syllable is corrected (wp → 我, ni typed
     // nu). A correction that reads the letters as a longer syllable invents one (2026-11-11: ok gave 空 kong second,
     // and an emoji for it third, only with 邻键纠错 on). Longer input keeps every correction.
@@ -1124,6 +1132,7 @@ class PolicyTranslation : public Translation {
   static constexpr int kMergedWholeCorrections = 3;
   int merged_corrected_whole_ = 0;
   bool common_english_only_ = false;
+  bool reading_chosen_ = false;
   CandidateList head_;
   CandidateList tail_;  // read ahead past the first 64 for a mixed word (deep_mixed), not yet prepared
   std::set<std::string> seen_;
@@ -1326,6 +1335,7 @@ class CandidatePolicy : public Filter {
     context.fuzzy_lead_margin = fuzzy_lead_margin_;
     context.explicit_aux = explicit_aux;
     context.auto_aux = auto_aux;
+    context.reading_chosen = cyime::pinyin_selection::HasActiveSelection(*engine_->context(), engine_->schema());
     return New<PolicyTranslation>(source, input, numeric, omission,
                                   edits, idle && numeric ? pending_digit_edit : nullptr,
                                   whole || tail ? &particles_ : nullptr, tail ? comp.back().start : 0, short_letters,
