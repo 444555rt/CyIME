@@ -532,7 +532,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     private fun trimHistory() {
         while (segments.size > MAX_LINES) {
             val old = segments.removeAt(0); transcript.remove(old.id); stable.remove(old.id); firstPartialAt.remove(old.id)
-            lineOf(old)?.let { archived.append(it).append('\n') }
+            addLine(archived, old)
         }
     }
 
@@ -576,7 +576,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     private fun newSessionName() = "字幕_" + java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date()) + ".txt"
     private var sessionName = newSessionName()
     /** Lines that scrolled out of [segments] (kept to [MAX_LINES]), already written out. */
-    private val archived = StringBuilder()
+    private val archived = TranscriptBuilder()
     private var savedUri: android.net.Uri? = null
     /** Where the file is, once written ("下载/CyIME字幕/…"). */
     var savedWhere by mutableStateOf<String?>(null); private set
@@ -617,13 +617,29 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
         return hits
     }
 
-    private fun lineOf(line: SegmentUi): String? {
-        if (line.text.isEmpty() || speakers.any { it.id == line.speakerId && it.ignored }) return null
-        return transcriptLine(speakers.firstOrNull { it.id == line.speakerId }?.name, line.wallMs, line.text)
+    /**
+     * Adds one sentence to [out]. Lines without a told-apart speaker (区分说话人 off: the one
+     * 「说话的人」, or not yet placed while it is off) are words only; see [TranscriptBuilder].
+     */
+    private fun addLine(out: TranscriptBuilder, line: SegmentUi) {
+        if (line.text.isEmpty() || speakers.any { it.id == line.speakerId && it.ignored }) return
+        val id = line.speakerId
+        val name = speakers.firstOrNull { it.id == id }?.name
+        when {
+            id == REPLY_SPEAKER -> out.addReply(name ?: "我（写）", line.text)
+            id == SINGLE_SPEAKER || (id == null && !separateSpeakers) -> out.add(null, line.wallMs, line.wallMs + line.durationMs, line.text)
+            // 区分说话人 on, voice not known yet: named like before.
+            else -> out.add(name ?: "说话的人", line.wallMs, line.wallMs + line.durationMs, line.text)
+        }
     }
 
-    /** The whole session as text: speaker, time and words per line, oldest first. */
-    fun transcriptText(): String = archived.toString() + segments.mapNotNull { lineOf(it)?.plus("\n") }.joinToString("")
+    private fun textOfLines(lines: List<SegmentUi>, start: TranscriptBuilder = TranscriptBuilder()): String {
+        for (line in lines) addLine(start, line)
+        return start.toString()
+    }
+
+    /** The whole session as text, oldest first: 「名字  时间  话」 per line, or only the words without 区分说话人. */
+    fun transcriptText(): String = textOfLines(segments, archived.copy())
 
     private fun scheduleSave() {
         if (!CaptionAutoSave.isOn(app)) return
@@ -671,7 +687,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     fun newSegment() {
         if (CaptionAutoSave.isOn(app)) saveTranscript()
         for (line in segments.filter { it.confirmed }) { segments.remove(line); transcript.remove(line.id) }
-        archived.setLength(0)
+        archived.clear()
         savedUri = null
         savedWhere = null
         sessionName = newSessionName()
@@ -806,7 +822,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     /** The words alone (one message), or one line per sentence with who and when (several messages). */
     fun textOf(ids: Collection<Long>, withNames: Boolean): String {
         val lines = linesOf(ids)
-        return if (withNames) lines.mapNotNull { lineOf(it) }.joinToString("\n") else lines.joinToString("") { it.text }
+        return if (withNames) textOfLines(lines).trimEnd('\n') else lines.joinToString("") { it.text }
     }
 
     fun copy(text: String): Boolean {
@@ -817,7 +833,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     }
 
     /** Everything one person said, with times (人物卡 「复制这个人说的全部」). */
-    fun textOfSpeaker(speakerId: Int): String = segments.filter { it.speakerId == speakerId }.mapNotNull { lineOf(it) }.joinToString("\n")
+    fun textOfSpeaker(speakerId: Int): String = textOfLines(segments.filter { it.speakerId == speakerId }).trimEnd('\n')
 
     /**
      * 「改字」: the words of a message become [text]. A message may hold several recognised sentences;
