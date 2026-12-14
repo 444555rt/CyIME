@@ -242,8 +242,7 @@ data class KeyboardInputPreferences(
     val auxCodeUppercase: Boolean = false,
     /** 候选栏显式显示「辅」键开关（语言与方案 › 辅助码 › 引导入口，默认关）：只读。 */
     val auxCodeShowChip: Boolean = false,
-    /** 中英混输（zhegefeaturemingtianreviewyixia → 这个feature明天review一下），全拼、双拼、14 键。12-14 起整句混输一直在，
-     *  常用英文词不看这个开关；开关（默认关）只放开不常用的英文词。见 librime_jni/mixed_input.cc。 */
+    /** 中英混输（zhegefeaturemingtianreviewyixia → 这个feature明天review一下），全拼、双拼、14 键，默认关；见 librime_jni/mixed_input.cc。 */
     val mixedInput: Boolean = false,
     /** 中文全拼 26 键、双拼和九键补出中文生僻字（瀺 chan），默认关；见 app/data/cyime_rare_chars.lua。 */
     val rareCharacters: Boolean = false,

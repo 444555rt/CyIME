@@ -99,9 +99,8 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 SettingsSection(title = "混输", content = {
                     SettingsToggleItem(Icons.TwoTone.Abc, "中英混输",
                         // 12-04 他：「中英混输就应该控制那些不常用的词 就不能打出来」。关着时中文候选里只出中文里常用的英文和
-                        // 中英混合词（candidate_policy.cc UncommonEnglish），开着全都能打。12-14 他「该打不出来的中英混输还是打不出来」：
-                        // 整句混输不再看开关，常用英文词（英文前一万词或中文里数得到的）一律能进整句，开关只放开不常用的（mixed_input.cc Admitted）。
-                        "中文里夹常用英文词，整句一起出（如 打开map看一下）。开启后，不常用的英文词也能打出来。",
+                        // 中英混合词（candidate_policy.cc UncommonEnglish），开着全都能打。
+                        "全拼和双拼支持中英文整句输入。关闭后，仅保留中文中常用的英文词，如 ok、bug、B站。",
                         checked = settings.mixedInput, onCheckedChange = {
                             settings = settings.copy(mixedInput = it); settings.save(context)
                         }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.MIXED_INPUT)
@@ -205,10 +204,10 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 })
                 }
                 LayoutInputCategory.Nine -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // 和 26 键页是同一个开关；12-14 起常用英文词不看开关，见 26 键页。九键 12-14 起也有整句混输（他要每种布局都有）。
+                    // 和 26 键页是同一个开关（九键还没有中英混输）。
                     SettingsSection(title = "14 键混输", content = {
                         SettingsToggleItem(Icons.TwoTone.Abc, "中英混输",
-                            "九键、14 键同 26 键：中文里夹常用英文词，整句一起出；开启后，不常用的英文词也能打出来。",
+                            "14 键支持中英文整句输入，九键不支持。关闭后，九键和 14 键仅保留中文中常用的英文词，如 ok、bug、B站。",
                             checked = settings.mixedInput, onCheckedChange = {
                                 settings = settings.copy(mixedInput = it); settings.save(context)
                             }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.MIXED_INPUT)
