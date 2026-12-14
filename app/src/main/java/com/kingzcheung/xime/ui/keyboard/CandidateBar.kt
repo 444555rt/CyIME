@@ -1687,8 +1687,11 @@ fun CandidateItem(
     learned: Boolean = false,
     /** 纠错来的候选：引擎给的逐音节纠正，代替拼音注释标出怎么改的。 */
     correction: String = "",
-    /** Shift 拖动指着别的候选时由候选栏统一画底色，这里先不画，保证只亮一个。 */
-    selectionFill: Boolean = true,
+    /**
+     * 候选栏统一画选中底色时（滑动、Shift 拖动指着别的候选），这里先不画，保证只亮一个；null 表示这里一直自己画。
+     * 只在绘制时读：整条底色第一次就位时它会翻一次，组合时读会让每个词的第一个字母把整排候选多重组一遍（12-15）。
+     */
+    selectionFill: (() -> Boolean)? = null,
     /** 候选栏还没滑动时藏起来的候选：不能点，也不接 Shift 拖动。 */
     interactive: Boolean = true,
     /** 左右留白（含在点按范围和选中底色里），见 [rememberCandidateItemPadding]。 */
@@ -1716,8 +1719,14 @@ fun CandidateItem(
             .then(if (interactive) gamepadTarget(GamepadTargetKind.CANDIDATE) else Modifier)
             .height(if (fit?.twoLines == true) maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
                 else candidateItemHeight(fontSize))
-            .then(if (isSelected && selectionFill) Modifier.clip(RoundedCornerShape(5.dp)).background(accentColor.copy(alpha = 0.2f))
-                else Modifier)
+            .then(when {
+                !isSelected -> Modifier
+                selectionFill == null -> Modifier.clip(RoundedCornerShape(5.dp)).background(accentColor.copy(alpha = 0.2f))
+                else -> Modifier.drawBehind {
+                    if (selectionFill()) drawRoundRect(accentColor.copy(alpha = 0.2f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                }
+            })
             .semantics { selected = isSelected }
             // 鼠标右键 = 长按（出固定 / 删除卡片），见 secondaryClick。
             .then(if (interactive && onLongClick != null) Modifier.secondaryClick { currentLongClick?.invoke() } else Modifier)
@@ -2986,7 +2995,7 @@ internal fun FixedCandidateStrip(
         val segments = if (localGap == null) listOf(visibleIndices.toList() to 0)
             else listOf(visibleIndices.take(leftCount) to 0, visibleIndices.drop(leftCount) to localGap.second)
         // Shift 拖动指着候选时，选中底色改由候选栏画在手指指着的那个上，原来的先不画。
-        val shiftDragFree = CandidateDropTargets.shared.hoveredBounds == null
+        val itemDrawsFill = remember { { CandidateDropTargets.shared.hoveredBounds == null && !highlightShown } }
         if (scrollable && localGap == null) {
             // 只排一屏而这一屏没排满（候选都放得下、后面还有）：接上展开列表填满这一屏。
             if (firstScreenOnly && all.isNotEmpty() && visibleIndices.last >= all.size - 1) {
@@ -2997,7 +3006,7 @@ internal fun FixedCandidateStrip(
             ScrollableCandidateRow(candidates, rowItems, shownComments, visuals, callbacks, fontSize, focused, showNumberLabels,
                 itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.glossBodyWidthAt, window.fits, scrollKey, onUserScroll, onNearEnd,
                 corrections = correctedCandidates,
-                selectionFill = shiftDragFree && !highlightShown,
+                selectionFill = itemDrawsFill,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
                 onFocusedGone = { focusedOnScreen = false },
                 firstScreenOnly = firstScreenOnly)
@@ -3036,7 +3045,7 @@ internal fun FixedCandidateStrip(
                     onSentenceSelectionEnd = callbacks.onSentenceSelectionEnd.takeIf { index == 0 && !showNumberLabels },
                     learned = index < candidates.size && all[index] in learnedCandidates,
                     correction = if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else "",
-                    selectionFill = shiftDragFree && !highlightShown, horizontalPadding = itemPadding, fit = window.fits[index])
+                    selectionFill = itemDrawsFill, horizontalPadding = itemPadding, fit = window.fits[index])
                 }
             }
         }
@@ -3061,7 +3070,7 @@ private fun ScrollableCandidateRow(
     onUserScroll: (() -> Unit)?, onNearEnd: (() -> Unit)?,
     /** 已按注释显示与否过滤过的纠错标记（注释不显示时为空）。 */
     corrections: Map<String, String>,
-    selectionFill: Boolean,
+    selectionFill: () -> Boolean,
     onFocusedBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onFocusedGone: () -> Unit,
     firstScreenOnly: Boolean = false,
