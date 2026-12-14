@@ -623,8 +623,13 @@ val prepareChineseDictionaries by tasks.registering {
             if (capitals.isNotEmpty()) { if (syllables.isEmpty()) syllables += capitals else syllables[syllables.lastIndex] += capitals }
             return syllables.joinToString(" ")
         }
+        // These acronyms stay out of sentences: on 14 keys their letters are the start of everyday pinyin (ACG = the keys
+        // of chi f, xia ch), so 回家吃饭 showed 规矩ACG halfway (12-14, 29 of 2000 chat sentences; 0 without them, no final
+        // first choice changed). Typed on their own they still come up, from cyime_cn_en and cyime_k14_english.
+        val aloneOnly = setOf("ACG", "UED", "CET", "OOC")
         val sentenceMixedWords = cnEnWords.mapNotNull { row ->
             val (text, code, weight) = row.split('\t')
+            if (text in aloneOnly) return@mapNotNull null
             // Capitals and Chinese (B站), or an acronym of capitals only (PPT), which no pinyin spells.
             val acronym = text.length >= 2 && text.all { it in 'A'..'Z' }
             if (code != code.lowercase(java.util.Locale.ROOT) || text.none { it in 'A'..'Z' } ||
