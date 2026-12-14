@@ -80,7 +80,8 @@ class GlideSettingsInteractionTest {
     }
 
     /**
-     * 他 12-13「键盘之间互不锁」：数字键盘没有键上滑动，别的键盘开了滑行，这里的「.」也照样——上滑出「:」、点按出「.」，
+     * 他 12-13「键盘之间互不锁」：数字键盘没有键上滑动，别的键盘开了滑行，这里的「.」也照样——滑出「:」（「底排标点固定上滑」
+     * 开着是上滑，关着跟全局方向、默认下滑，同 1.16.11）、点按出「.」，
      * 和谁都没开滑行时一模一样（12-13 批量提交曾让任一滑行把它锁成只能长按）。
      */
     @Test fun numberPadDotIsNotLockedByAnotherKeyboardsGlide() {
@@ -94,10 +95,10 @@ class GlideSettingsInteractionTest {
                 }
             }
         }
-        fun typeOnDot(): List<String> {
+        fun typeOnDot(swipeUp: Boolean): List<String> {
             rule.runOnIdle { keys.clear() }
             val dot = rule.onNodeWithTag("number-dot-key", useUnmergedTree = true)
-            dot.performTouchInput { down(center); moveBy(Offset(0f, -height * 1.5f)); up() }
+            dot.performTouchInput { down(center); moveBy(Offset(0f, height * if (swipeUp) -1.5f else 1.5f)); up() }
             rule.waitForIdle()
             dot.performTouchInput { down(center); up() }
             rule.waitForIdle()
@@ -106,15 +107,15 @@ class GlideSettingsInteractionTest {
         for (swipeUpFixed in listOf(true, false)) {
             val plain = KeyboardInputPreferences(bottomPunctuationSwipeUp = swipeUpFixed)
             rule.runOnIdle { prefs = plain }
-            val expected = typeOnDot()
-            assertEquals("没开滑行时上滑出 :、点按出 .（底排标点固定上滑=$swipeUpFixed）", listOf(":", "."), expected)
+            val expected = typeOnDot(swipeUpFixed)
+            assertEquals("没开滑行时滑出 :、点按出 .（底排标点固定上滑=$swipeUpFixed）", listOf(":", "."), expected)
             for ((name, glide) in listOf(
                 "英文滑行" to plain.copy(glideTyping = true),
                 "中文滑行" to plain.copy(chineseGlideTyping = true),
                 "九键滑行" to plain.copy(t9GlideTyping = true),
             )) {
                 rule.runOnIdle { prefs = glide }
-                assertEquals("开了$name，数字键盘点号不该变（底排标点固定上滑=$swipeUpFixed）", expected, typeOnDot())
+                assertEquals("开了$name，数字键盘点号不该变（底排标点固定上滑=$swipeUpFixed）", expected, typeOnDot(swipeUpFixed))
             }
         }
     }

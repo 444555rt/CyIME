@@ -550,8 +550,10 @@ fun CandidateBar(
     } else {
         chineseCandidates?.let { com.kingzcheung.xime.service.extractTrailingAuxCodeLabel(it.preeditText) }.orEmpty()
     }
-    // 滑行预览照 1.16.11 显示：拼音放输入框时 GlidePreviewRouter 根本不送到这里，不用再按开关藏一次。
-    val preeditText = listOf(existingPreedit, strokePreedit, glidePreviewText)
+    // 滑行预览只看拼音显示在哪：放输入框时候选栏不出；「拼音预览」关着时照 1.16.11 仍显示，不按那个开关藏。
+    val visibleGlidePreview = if (com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { previewPrefs.inputTextLocation } ==
+        SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR) glidePreviewText else ""
+    val preeditText = listOf(existingPreedit, strokePreedit, visibleGlidePreview)
         .filter { it.isNotBlank() }.joinToString(" ")
     // 编码只显示在选中的一处：显示在输入框时不再另浮拼音气泡，但正在输入辅助码/声调（辅 …）或笔画筛选（strokePreedit 不空）时仍在顶部预编辑区显示状态。
     val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty()
