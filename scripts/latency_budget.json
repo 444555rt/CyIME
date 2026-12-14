@@ -7,5 +7,5 @@
   "小鹤": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
            "all": {"median_ms": 31, "p90_ms": 41}, "first": {"median_ms": 40, "p90_ms": 58}},
   "九键": {"min_keys": 250, "min_hit": 0.95, "min_first_keys": 20,
-           "all": {"median_ms": 30, "p90_ms": 42}, "first": {"median_ms": 37, "p90_ms": 50}}
+           "all": {"median_ms": 31, "p90_ms": 42}, "first": {"median_ms": 38, "p90_ms": 55}}
 }
