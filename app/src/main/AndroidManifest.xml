@@ -427,7 +427,7 @@
                 android:resource="@xml/method" />
         </service>
         
-        <!-- 首次准备词库期间开着，准备完就停（见 PreparationService）。 -->
+        <!-- 首次准备词库、应用更新后重编词库期间开着，准备完就停（见 PreparationService）。 -->
         <service
             android:name="com.kingzcheung.xime.rime.PreparationService"
             android:exported="false"
