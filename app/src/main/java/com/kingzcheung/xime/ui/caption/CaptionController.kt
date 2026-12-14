@@ -159,13 +159,19 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
         },
         onFailure = { message -> main.post { fail(message) } },
         onChunkRead = { peak -> chunks++; if (peak > peakSinceLog) peakSinceLog = peak },
-        onSpectrum = { frames -> frames.forEachIndexed { k, bands -> main.postDelayed({ if (status == Status.Listening) spectrum = bands }, k * 33L) } })
+        onSpectrum = { frames -> frames.forEachIndexed { k, bands -> main.postDelayed({ if (status == Status.Listening) showSpectrum(bands) }, k * 33L) } })
 
     var status by mutableStateOf(Status.Idle); private set
     var message by mutableStateOf(""); private set
-    var amplitude by mutableStateOf(0f); private set
+    /** For the log only; nothing on screen follows it, so it is not observable state. */
+    var amplitude = 0f; private set
     /** Voice-range loudness in [CaptionSpectrum.BANDS] bands, newest ~33 ms frame. */
     var spectrum by mutableStateOf(FloatArray(CaptionSpectrum.BANDS)); private set
+    /** Silence after silence changes nothing on screen, so it does not wake whoever watches [spectrum]. */
+    private fun showSpectrum(bands: FloatArray) {
+        if (bands.all { it == 0f } && spectrum.all { it == 0f }) return
+        spectrum = bands
+    }
     var micMuted by mutableStateOf(false); private set
     /**
      * Android gave the microphone to another app (a screen recorder with sound, a voice message, a

@@ -722,7 +722,7 @@ private fun StatusDivider(controller: CaptionController) {
             Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f).height(32.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
-                SoundRibbon(controller.spectrum, hearing, colors.primary, Modifier.fillMaxSize())
+                SoundRibbon({ controller.spectrum }, hearing, colors.primary, Modifier.fillMaxSize())
             }
         }
     }
