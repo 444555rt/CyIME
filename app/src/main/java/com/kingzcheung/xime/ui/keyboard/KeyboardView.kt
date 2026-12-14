@@ -437,6 +437,10 @@ fun KeyboardView(
         com.kingzcheung.xime.settings.KeysConfigHelper.setSemicolonOnShift(inputPreferences.doublePinyinSemicolonOnShift)
         com.kingzcheung.xime.settings.KeysConfigHelper.setQwertySemicolonKey(inputPreferences.qwertySemicolonKey)
     }
+    // 英文长按弹出哪些分类（他 12-14）：同上，只由输入法自己的键盘交给 KeysConfigHelper，长按列表在那里按分类排。
+    LaunchedEffect(inputPreferences.englishLongPress) {
+        com.kingzcheung.xime.settings.KeysConfigHelper.setEnglishLongPress(inputPreferences.englishLongPress)
+    }
     // 分体中缝：服务提供同一份测量，触摸区与玻璃模糊也据此避开中缝。
     val splitKeyboardGap = LocalSplitKeyboardGap.current ?: remember { SplitKeyboardGap() }
     val splitGapPreview = remember(resizeActive) { mutableStateOf<Float?>(null) }

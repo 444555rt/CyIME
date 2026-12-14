@@ -67,6 +67,11 @@ enum class LayoutFeature(
      * 什么都不要求，所有布局都开。
      */
     ONE_HANDED_RESIZE_BUTTON("键盘调节里的单手按钮", ALL_SCHEMES, emptySet()),
+    /**
+     * 英文长按弹出哪些分类（他 12-14：数字、上下标、西欧字母、拼音声调……自己勾）：英文键盘（直接输入、单词）上的字母键都管，
+     * 26 键、各种排列、自建、合并键（每个字母各算）都开；数字跟着 26 键那一格走。开关在 KeysConfigHelper.getKeyGesture 读这里。
+     */
+    ENGLISH_LONG_PRESS_CHOICES("英文长按按分类选出什么", setOf(InputScheme.DIRECT, InputScheme.WORDS), setOf(LayoutNeed.LETTER_KEYS)),
 }
 
 private val PINYIN_FAMILY: Set<InputScheme> get() = setOf(InputScheme.PINYIN, InputScheme.DOUBLE_PINYIN)
@@ -189,6 +194,10 @@ object LayoutFeatures {
             "九键左边本来就是拼音栏，读音在那里选") { t, _ -> t.tap == TapCode.DIGIT },
         LayoutException(LayoutFeature.CHINESE_GLIDE, "九键", LayoutExceptionKind.OTHER_ENTRY,
             "九键有自己的「九键滑行」") { t, _ -> t.tap == TapCode.DIGIT },
+        LayoutException(LayoutFeature.ENGLISH_LONG_PRESS_CHOICES, "九键", LayoutExceptionKind.OTHER_ENTRY,
+            "九键英文一个键三四个字母，长按出这个键的大写、数字、小写，是九键自己的一套") { t, _ ->
+            t.tap == TapCode.DIGIT
+        },
         LayoutException(LayoutFeature.CHINESE_GLIDE, "有合并键的布局（14/17/18 键、自建十八键等）", LayoutExceptionKind.NOT_YET,
             "一个键上几个字母，滑过的轨迹要像九键滑行那样按键组解码，还没做") { t, _ -> t.mergedKeys },
     )

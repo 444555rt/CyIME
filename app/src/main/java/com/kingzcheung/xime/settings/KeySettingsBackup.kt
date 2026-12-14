@@ -67,6 +67,8 @@ internal object KeySettingsBackup {
             KeyboardInputPreferences.KEY_SLIDE_MODE_KEY,
             // 12-13 键上滑动按键盘选，每类键盘一个（[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.prefKey]）。
             *com.kingzcheung.xime.ui.keyboard.SlideKeyboard.entries.map { it.prefKey }.toTypedArray(),
+            // 12-14 英文长按弹出哪些分类。
+            EnglishLongPress.PREF_KEY,
         ).forEach { put(it, "s") }
         listOf(
             LetterSwipeBindings.CHINESE,
@@ -249,6 +251,9 @@ internal object KeySettingsBackup {
                     KeyboardInputPreferences.KEY_SLIDE_MODE_KEY ->
                         if (strictEnumsAndRanges) require(raw in keySlideModes) { "键盘滑动模式无效：$raw" }
                     in keySlidePrefKeys -> if (strictEnumsAndRanges) require(raw in keySlides) { "键上滑动选择无效：$raw" }
+                    EnglishLongPress.PREF_KEY ->
+                        if (strictEnumsAndRanges) require(EnglishLongPress.isValidStored(raw)) { "英文长按分类无效：$raw" }
+                        else require(raw.length <= 256) { "按键设置内容过长：$key" }
                     else -> require(raw.length <= 16_384) { "按键设置内容过长：$key" }
                 }
             }

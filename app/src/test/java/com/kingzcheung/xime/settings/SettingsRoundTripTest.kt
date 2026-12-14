@@ -96,6 +96,8 @@ class SettingsRoundTripTest {
             formulaDelimiter = FormulaDelimiter.entries.last { it != FormulaDelimiter.DOLLAR }, fixedSymbols = "，\n。",
             qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
             qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
+            // 英文长按弹出哪些分类（12-14）。
+            englishLongPress = setOf(EnglishLongPressGroup.DIGITS, EnglishLongPressGroup.PINYIN_TONES),
             // 键上滑动（12-13）一个键盘一种：旧开关（滑行、拂动、键盘光标…）由 keySlides 换算，不能各自乱开。
             keySlides = KeySlides(chineseLetters = KeySlide.STROKE, merged = KeySlide.HANDWRITING, t9 = KeySlide.KEY_LETTERS, otherLetters = KeySlide.GLIDE),
         ).withLegacyFromSlides()

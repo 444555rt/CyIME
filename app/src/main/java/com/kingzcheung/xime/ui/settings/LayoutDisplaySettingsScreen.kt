@@ -913,6 +913,8 @@ private fun LayoutDisplayPage(
                         "gestures-key-editor-jump")
                 })
             }
+            // 英文长按弹出哪些分类（他 12-14）：紧跟「角标与长按」，长按弹不弹由上面三选一管，弹出什么在这里勾。
+            if (page == "gestures") item { EnglishLongPressSettings() }
             if (page == "gestures") item { InputExperienceSettings(setOf(InputExperiencePart.DELETE), "删除键") }
             if (page == "gestures") item { InputExperienceSettings(setOf(InputExperiencePart.CURSOR), "光标与空格") }
             if (page == "gestures") item { InputExperienceSettings(setOf(InputExperiencePart.EDGE), "屏幕边缘") }
