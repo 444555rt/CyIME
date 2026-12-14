@@ -96,10 +96,6 @@ data class KeyGestureConfig(
     val longPress: LongPressConfig? = null,
 )
 
-data class KeyboardConfig(
-    val keys: Map<String, KeyGestureConfig> = emptyMap(),
-)
-
 /**
  * 键盘阴影配置，从 xime.yaml keyboard.shadow 加载。
  */
