@@ -1017,18 +1017,19 @@ index f363419f..c99602e4 100644
  
  template <class... Cs>
 diff --git a/src/rime/dict/dict_compiler.cc b/src/rime/dict/dict_compiler.cc
-index 5996ee2c..efe93146 100644
+index 5996ee2c..062bd0eb 100644
 --- a/src/rime/dict/dict_compiler.cc
 +++ b/src/rime/dict/dict_compiler.cc
-@@ -8,6 +8,7 @@
+@@ -8,6 +8,8 @@
  #include <cfloat>
  #include <cmath>
  #include <fstream>
 +#include <mutex>
++#include <algebra_by_part.h>
  #include <rime/algo/algebra.h>
  #include <rime/algo/utilities.h>
  #include <rime/dict/corrector.h>
-@@ -61,20 +62,88 @@ static bool get_dict_files_from_settings(vector<path>* dict_files,
+@@ -61,20 +63,88 @@ static bool get_dict_files_from_settings(vector<path>* dict_files,
    return true;
  }
  
@@ -1088,7 +1089,8 @@ index 5996ee2c..efe93146 100644
 +    if (cache.size() > 256)
 +      cache.clear();
 +    cache[key] = checksum;
-+  }
+   }
+-  return cc.Checksum();
 +  return checksum;
 +}
 +
@@ -1115,13 +1117,12 @@ index 5996ee2c..efe93146 100644
 +    }
 +    line.push_back('\n');
 +    crc.process_bytes(line.data(), line.size());
-   }
--  return cc.Checksum();
++  }
 +  return crc.checksum();
  }
  
  bool DictCompiler::Compile(const path& schema_file) {
-@@ -97,7 +166,7 @@ bool DictCompiler::Compile(const path& schema_file) {
+@@ -97,7 +167,7 @@ bool DictCompiler::Compile(const path& schema_file) {
    uint32_t dict_file_checksum =
        compute_dict_file_checksum(0, dict_files, settings);
    uint32_t schema_file_checksum =
@@ -1130,6 +1131,30 @@ index 5996ee2c..efe93146 100644
    bool rebuild_table = false;
    bool rebuild_prism = false;
    const auto& primary_table = tables_[0];
+@@ -317,12 +387,18 @@ bool DictCompiler::BuildPrism(const path& schema_file,
+     }
+     Projection p;
+     auto algebra = config.GetList("speller/algebra");
++    string part_delimiter;
+     if (algebra && p.Load(algebra)) {
+-      for (const auto& x : syllabary) {
+-        script.AddSyllable(x);
+-      }
+-      if (!p.Apply(&script)) {
+-        script.clear();
++      if (config.GetString("speller/cyime_algebra_by_part", &part_delimiter)) {
++        // CyIME: spell each reading of a joined syllable (ri'fei) on its own.
++        cyime::ApplyAlgebraByPart(p, syllabary, part_delimiter, &script);
++      } else {
++        for (const auto& x : syllabary) {
++          script.AddSyllable(x);
++        }
++        if (!p.Apply(&script)) {
++          script.clear();
++        }
+       }
+     }
+ 
 diff --git a/src/rime/dict/dictionary.cc b/src/rime/dict/dictionary.cc
 index 1dc47f8f..577c4ccf 100644
 --- a/src/rime/dict/dictionary.cc

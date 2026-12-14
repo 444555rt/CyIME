@@ -195,36 +195,22 @@ class DoublePinyinSchemeTest {
     }
 
     /**
-     * uU 拆字索引（#593）：部件读音 ri'zhong'ju 这样一整串，按本方案的键位每个音节换成两键编码（同在本方案里打这几个字）；
-     * ju 的 ü 写法每个音节各自派生，不是整串一起换。
+     * uU 拆字索引（#593）：部件读音 ri'zhong'ju 这样一整串，引擎按 cyime_algebra_by_part 把规则用在每个音节上再拼起来，
+     * 所以规则就是本方案自己的，每个音节换成两键编码（同在本方案里打这几个字）。规则不能写成作用在整串上的：
+     * 5.9 万个整串逐条试，电脑上每个方案也要约 4 秒（12-14）。拼接本身见 jni/cyime_rime/test/algebra_by_part_test.cc。
      */
     @Test fun radicalSchemaSpellsEachComponentWithTheSchemeKeys() {
-        fun spell(rules: List<String>, code: String): Set<String> = rules.fold(setOf(code)) { spellings, rule ->
-            val (op, from, to) = rule.split('/')
-            spellings.flatMap { s ->
-                when (op) {
-                    "xlit" -> listOf(s.map { c -> from.indexOf(c).let { if (it < 0) c else to[it] } }.joinToString(""))
-                    "xform" -> listOf(Regex(from).replace(s, to))
-                    "derive" -> listOf(s, Regex(from).replace(s, to))
-                    else -> error(rule)
-                }
-            }.toSet()
-        }
-        for (scheme in DoublePinyinScheme.BUILTINS + custom) {
+        for (scheme in DoublePinyinScheme.ALL_BUILTINS + custom) {
             val id = DoublePinyinScheme.radicalId(scheme.id)
             assertEquals("cyime_radical_" + scheme.id, id)
             val text = scheme.radicalSchema()
             assertTrue(text.startsWith(DoublePinyinScheme.GENERATED_MARK + id + "\n"))
             assertTrue(text.contains("  dictionary: radical_pinyin\n  prism: $id\n  enable_user_dict: false\n"))
             assertEquals(scheme.usesSemicolon, text.contains("  alphabet: \"zyxwvutsrqponmlkjihgfedcba;\"\n"))
+            assertTrue(text.contains("\n  cyime_algebra_by_part: \"'\"\n  algebra:\n"))
             val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
                 .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
-            val words = listOf("ri", "zhong", "ju", "an", "ju")
-            val spelled = spell(rules, words.joinToString("'"))
-            assertTrue(scheme.id, words.joinToString("") { scheme.code(it)!! } in spelled)
-            // 有 ju → ü 键派生的方案：两个 ju 各自可换可不换，四种写法。
-            assertEquals(scheme.id, if (scheme.algebra().any { it.startsWith("derive/") }) 4 else 1, spelled.size)
-            assertTrue(spelled.none { '\'' in it })
+            assertEquals(scheme.algebra(), rules)
         }
     }
 
