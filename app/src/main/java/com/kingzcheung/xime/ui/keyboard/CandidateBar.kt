@@ -3118,6 +3118,8 @@ private fun ScrollableCandidateRow(
         }
     }
     // The expanded page skips only the actual readable prefix. Resting estimates include touch padding.
+    // 这个数跟着量出来的排版变，只在上报时读、不在组合里读：每键都是新的 listState，组合时还没量过（是 0），
+    // 量完变成几个，组合里读就要把这一行再重组、重量一遍，每键多一帧（12-15 平板采样）。量完的变化由下面的 snapshotFlow 报。
     val readablePrefix = remember(listState, labelPadding) {
         androidx.compose.runtime.derivedStateOf {
             val info = listState.layoutInfo
@@ -3128,22 +3130,31 @@ private fun ScrollableCandidateRow(
                 if (clipped < 0) items.size else clipped
             }
         }
-    }.value
+    }
     // 只排一屏时，展开页跳过的固定是这一屏：停在开头时量出来记住，拖动中、拖到栏尾都照这个数，
     // 不然露出最后一个、把第一个拖出去时展开页的起点和格数跟着跳（11-22 他：「拖回左边又多一个 一直在跳变」）。
     val restingPrefix = remember(listState, all) { intArrayOf(-1) }
-    SideEffect {
+    val reportVisible = rememberUpdatedState {
         val layout = listState.layoutInfo
         if (all.isEmpty() || (layout.viewportEndOffset > layout.viewportStartOffset && layout.visibleItemsInfo.isNotEmpty())) {
-            val prefix = if (!firstScreenOnly) readablePrefix else {
+            val readable = readablePrefix.value
+            val prefix = if (!firstScreenOnly) readable else {
                 if (!listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
-                    restingPrefix[0] = readablePrefix
-                restingPrefix[0].takeIf { it >= 0 } ?: readablePrefix
+                    restingPrefix[0] = readable
+                restingPrefix[0].takeIf { it >= 0 } ?: readable
             }
             callbacks.onVisibleCandidatesChanged?.invoke(candidates.take(prefix))
             callbacks.onVisibleAssociationsChanged?.invoke(if (prefix > candidates.size)
                 all.subList(candidates.size, prefix.coerceAtMost(all.size)) else emptyList())
         }
+    }
+    // 每次组合照旧报一次（候选换了、引擎版本换了）；量完、滑动中露全的个数变了，再报一次，不用重组这一行。
+    SideEffect { reportVisible.value() }
+    LaunchedEffect(readablePrefix) {
+        androidx.compose.runtime.snapshotFlow {
+            val layout = listState.layoutInfo
+            readablePrefix.value to (layout.viewportEndOffset > layout.viewportStartOffset && layout.visibleItemsInfo.isNotEmpty())
+        }.collect { reportVisible.value() }
     }
     // 露出长候选时不对齐，停在手指松开的地方，才能看到长候选中间的字。
     val longVisible by remember(listState) {
