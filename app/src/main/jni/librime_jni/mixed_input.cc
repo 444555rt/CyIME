@@ -99,6 +99,7 @@ struct Word {
   std::string text;  // as the dictionary writes it (WiFi, PPT, iPhone)
   int weight = 1;    // cyime_english.dict.yaml (10000 - rank), 1 outside the top 10000
   bool caps = false; // all capitals (an acronym)
+  bool in_chinese = false;  // counted in Chinese text (cyime_english_weights.txt)
 };
 
 class Lexicon {
@@ -118,10 +119,24 @@ class Lexicon {
     words_.clear();
     std::unordered_map<std::string, int> weights;
     ReadDict("cyime_english.dict.yaml", [&](const std::string& text, const std::string& code, int weight) {
-      if (LowerOf(text) == code) weights[code] = std::max(weights[code], weight);
+      if (LowerOf(text) == LowerOf(code)) weights[LowerOf(code)] = std::max(weights[LowerOf(code)], weight);
     });
+    // English words and acronyms counted in Chinese text (the file candidate_policy reads for 常用).
+    std::unordered_set<std::string> in_chinese;
+    {
+      std::ifstream file(user_ + "/cyime_english_weights.txt");
+      std::string line;
+      while (std::getline(file, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        const auto tab = line.find('\t');
+        if (tab != std::string::npos) in_chinese.insert(LowerOf(line.substr(0, tab)));
+      }
+    }
     std::set<std::string> seen;
-    auto add = [&](const std::string& text, const std::string& code, int) {
+    // 2026-12-14: rime-ice's en dictionaries write an acronym's code as the word (KTV\tKTV, UI\tUI, iPhone\tiPhone);
+    // only lower-case codes were taken, so those words were never found inside Chinese.
+    auto add = [&](const std::string& text, const std::string& raw_code, int) {
+      const std::string code = LowerOf(raw_code);
       if (text.size() < 2 || text.size() > kMaxWord || LowerOf(text) != code) return;
       if (!std::all_of(text.begin(), text.end(), IsLetter)) return;
       if (!seen.insert(text).second) return;
@@ -130,6 +145,7 @@ class Lexicon {
       const auto w = weights.find(code);
       word.weight = w == weights.end() ? 1 : w->second;
       word.caps = std::all_of(text.begin(), text.end(), [](char c) { return c >= 'A' && c <= 'Z'; });
+      word.in_chinese = in_chinese.count(code) > 0;
       Insert(code, static_cast<int>(words_.size()));
       words_.push_back(word);
     };
@@ -454,11 +470,9 @@ class MixedTranslator : public Translator {
     keys_.Read(engine_->schema()->config());
     double_pinyin_ = engine_->schema()->schema_id().find("double_pinyin") != std::string::npos;
     Context* context = engine_->context();
-    if (context->get_option(kOption)) MakePinyin();
-    // Made when the option is on, so the default (off) costs nothing; never while a key is composed.
-    option_ = context->option_update_notifier().connect([this](Context* ctx, const std::string& name) {
-      if (name == kOption && ctx->get_option(kOption)) MakePinyin();
-    });
+    // 2026-12-14 (他 12-04: 中英混输不另加开关，常用的英文词一律出，开关关着只藏不常用的): mixed sentences are made
+    // whatever the option; off, only common English words go into them (Admitted).
+    MakePinyin();
     commit_ = context->commit_notifier().connect([this](Context*) {
       pieces_.clear();
       MenuFirsts().erase(engine_);
@@ -492,7 +506,7 @@ class MixedTranslator : public Translator {
 
  private:
   an<MixedCandidate> Make(const std::string& raw, const Segment& segment) {
-    if (!engine_->context()->get_option(kOption) || !pinyin_) return nullptr;
+    if (!pinyin_) return nullptr;
     if (!segment.HasTag("abc")) return nullptr;
     const size_t n = raw.size();
     if (n < 3 || n > kMaxInput) return nullptr;
@@ -850,6 +864,8 @@ class MixedTranslator : public Translator {
     // Merged keys spell several letters per key: two keys spell too many words to count any.
     if (length == 2) return !keys_.merged && (kTwoLetter.count(LowerOf(word.text)) || (typed_caps && word.caps));
     if (typed_caps) return true;
+    // Option off (the default): only common English, among the top 10000 English words or counted in Chinese text.
+    if (!engine_->context()->get_option(kOption) && word.weight <= 1 && !word.in_chinese) return false;
     if (!model) return true;
     // A single Shift also signals an English dictionary word (wodeGit). On merged layouts an uppercase
     // code can be a group of letters, and carries no such intent. Don't split across another capital.
@@ -1103,7 +1119,7 @@ class MixedOrder : public Filter {
   }
 
   an<Translation> Apply(an<Translation> translation, CandidateList*) override {
-    if (!translation || !engine_->context()->get_option(kOption)) return translation;
+    if (!translation) return translation;
     const auto& composition = engine_->context()->composition();
     if (composition.empty()) return translation;
     // The first kPieceReadings candidates, remembered for the inputs typed after this one; the mixed sentence goes
@@ -1175,6 +1191,10 @@ class MixedOrder : public Filter {
       }
     }
     if (mixed->completion() && first && place == 0) place = 1;
+    // Option off (the default since 2026-12-14): while the letters still read as pinyin with only the last syllable
+    // being typed (den… for 等会, man… for 很忙), the mixed sentence follows the menu's first instead of leading, so
+    // Chinese typed as usual does not flash English half way; once the letters no longer read so, it may lead.
+    if (place == 0 && covers && spelt_partial && !engine_->context()->get_option(kOption)) place = 1;
     if (!mixed->completion() && mixed->explicit_word() && genuine && genuine->type() == "sentence" &&
         first->text() != mixed->text()) place = 0;
     if (place == 0 && covers && !corrected) {
