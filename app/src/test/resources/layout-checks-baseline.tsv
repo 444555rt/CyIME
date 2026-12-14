@@ -14,7 +14,7 @@ rime/T9DisplayHelper.kt	1	编码换算	九键双拼显示
 service/AuxCodeController.kt	8	编码换算	双拼尾码按合并键组换算与14键大写码区分（开不开在 LayoutFeatures.AUX_CODE）
 service/CustomMergedSwipe.kt	1	布局专属	自建合并键左右滑出第二个字母
 service/ImeDistanceBackspace.kt	1	编码换算	九键数字的拖删
-service/ImeKeyRouter.kt	6	编码换算+待迁移	九键数字是编码不是选词键；按下预计算区分九键与字母键盘（12-08）
+service/ImeKeyRouter.kt	7	编码换算+待迁移	九键数字是编码不是选词键；按下预计算区分九键与字母键盘（12-08，12-15 按键盘状态认九键）
 service/ImeKeyboardCallbacks.kt	1	编码换算	14 键合并键送大写代表字母
 service/ImePinyinSyllableSelector.kt	4	编码换算+待迁移	左栏「选这个合并键上的哪个字母」只做了 14 键（开不开在 LayoutFeatures.SYLLABLE_RAIL）
 service/ImePreeditEditor.kt	10	编码换算	编码编辑条：14 键大写代表字母、九键数字（电脑 main 12-07 新合入两处：九键双拼编辑条读音）

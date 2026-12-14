@@ -57,7 +57,7 @@ internal fun CandidateState.canSpeculateLetterKey(): Boolean =
         inputText.firstOrNull() != 'U' && pendingEnglishText.isEmpty() && !hasPrevPage && candidateFocus == null
 
 /**
- * 九键按下先算只在九键拼音键盘上（12-14）：九键的键盘状态是单独的 [KeyboardLayoutState.T9Pinyin]，不是 Chinese。
+ * 九键按下先算只在九键拼音键盘上（12-14）：九键的键盘状态是单独的一种，不是 Chinese。
  * 原来照字母键判 Chinese，九键每次都在这里返回，按下先算从 12-08 写进来起一次没算过（平板 1.16.12 采样：没有一帧原生先算）。
  */
 internal fun t9DigitSpeculationKeyboard(state: KeyboardLayoutState): Boolean = state is KeyboardLayoutState.T9Pinyin
