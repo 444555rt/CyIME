@@ -246,24 +246,6 @@ data class CandidateBarCallbacks(
     val allowSingleCharacterEdit: Boolean = false,
 )
 
-/** 空间充足时均匀排布，项目溢出时保留完整触控尺寸并允许滚动。 */
-@Composable
-internal fun ToolbarItemsRow(
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit,
-) {
-    BoxWithConstraints(modifier) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .widthIn(min = maxWidth),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            content = content,
-        )
-    }
-}
-
 @Composable
 fun CandidateBar(
     state: CandidateBarState,

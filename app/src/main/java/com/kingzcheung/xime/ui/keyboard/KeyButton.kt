@@ -1054,49 +1054,6 @@ fun SwipeableKeyButton(
 }
 
 @Composable
-fun KeyboardRow(
-    keys: List<String>,
-    onKeyPress: (String) -> Unit,
-    keyBackgroundColor: Color,
-    keyTextColor: Color,
-    isShifted: Boolean,
-    modifier: Modifier = Modifier,
-    swipeKeys: List<String>? = null,
-    swipeDownKeys: List<String>? = null,
-    onSwipeKey: ((String) -> Unit)? = null,
-    onSwipeDownKey: ((String) -> Unit)? = null,
-    onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
-    onKeyPressDown: ((String) -> Unit)? = null,
-    onKeyRelease: ((String) -> Unit)? = null
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        keys.forEachIndexed { index, key ->
-            val swipeText = swipeKeys?.getOrNull(index)
-            val swipeDownText = swipeDownKeys?.getOrNull(index)
-            val rowOnClick = remember(key, onKeyPress) { { onKeyPress(key) } }
-            val rowOnPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
-            val rowOnRelease: (() -> Unit)? = remember(key, onKeyRelease) { { onKeyRelease?.invoke(key); Unit } }
-            SwipeableKeyButton(
-                text = if (isShifted) key.uppercase() else key,
-                onClick = rowOnClick,
-                backgroundColor = keyBackgroundColor,
-                textColor = keyTextColor,
-                modifier = Modifier.weight(1f),
-                swipeText = swipeText,
-                swipeDownText = swipeDownText,
-                onSwipe = onSwipeKey,
-                onSwipeDown = onSwipeDownKey,
-                onSwipeStateChange = onSwipeStateChange,
-                onPress = rowOnPress,
-                onRelease = rowOnRelease
-            )
-        }
-    }
-}
-
-@Composable
 fun IconKeyButton(
     icon: Painter,
     onClick: () -> Unit,
