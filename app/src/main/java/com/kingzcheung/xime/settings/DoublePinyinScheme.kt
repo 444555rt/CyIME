@@ -236,6 +236,11 @@ data class DoublePinyinScheme(
             |  - name: ascii_punct
             |    reset: 0
             |    states: [ 。，, ．， ]
+            |  - name: traditionalization
+            |    states: [ 简, 繁 ]
+            |  - name: emoji
+            |    reset: 0
+            |    states: [ 无表情, 表情 ]
             |
             |engine:
             |  processors:
@@ -262,7 +267,11 @@ data class DoublePinyinScheme(
             |  filters:
             |    - cyime_candidate_policy
             |    - t9_filter
+            |    - simplifier@emoji
             |    - simplifier@cyime_symbols
+            |    - simplifier@cyime_chemistry
+            |    - simplifier@traditionalize
+            |    - simplifier@traditionalize_user
             |    - uniquifier
             |
             |speller:
@@ -289,10 +298,34 @@ data class DoublePinyinScheme(
             |cyime:
             |  candidate_policy: true
             |
+            |# 候选里的表情、符号名、化学式、繁体输出：和九键全拼（t9_pinyin.schema.yaml）同一组过滤器和表，
+            |# 只换候选文字，不看编码，九键双拼照样生效（#1070：以前这里只有符号名，表情、繁体等设置在九键双拼上不起作用）。
+            |emoji:
+            |  option_name: emoji
+            |  opencc_config: emoji.json
+            |  inherit_comment: false
+            |
             |cyime_symbols:
             |  option_name: cyime_symbol_names
             |  opencc_config: cyime_symbols.json
             |  inherit_comment: false
+            |
+            |cyime_chemistry:
+            |  option_name: cyime_chemical_formulas
+            |  opencc_config: cyime_chemistry.json
+            |  inherit_comment: false
+            |
+            |traditionalize:
+            |  option_name: traditionalization
+            |  opencc_config: cyime_s2tw.json
+            |  tips: none
+            |  excluded_types: [user_table]
+            |
+            |traditionalize_user:
+            |  option_name: traditionalization
+            |  opencc_config: cyime_s2tw_user.json
+            |  tips: none
+            |  excluded_types: [simplified]
             |
             |punctuator:
             |  import_preset: default
