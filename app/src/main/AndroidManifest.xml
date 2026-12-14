@@ -97,12 +97,25 @@
             android:exported="true"
             android:theme="@style/Theme.Xime">
 
-            <!-- 接收其他应用分享的 .yaml / .zip 文件 -->
+            <!-- 接收其他应用分享的背景图、方案/词库（.yaml .txt）、压缩包（.zip .tar.gz）、插件（.xipk）。
+                 原来是 */*，分享视频、APK 也会列出 CyIME（G9a）。只列导入认得的类型；.xipk、.scel、
+                 带不出类型的文件微信/文件管理器多报 application/octet-stream，留着它。 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/x-compressed-tar" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
         
