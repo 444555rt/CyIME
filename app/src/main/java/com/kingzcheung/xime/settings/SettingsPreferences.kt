@@ -162,7 +162,6 @@ object SettingsPreferences {
     const val KEY_STT_ENGINE_IDLE_MINUTES = "stt_engine_idle_minutes"
     const val KEY_STT_DEBUG_RECORD = "stt_debug_record"
     const val KEY_STT_WHOLE_SENTENCE = "stt_whole_sentence"
-    const val KEY_STT_WHOLE_FINALIZER = "stt_whole_finalizer"
     const val KEY_STT_AUTO_PUNCTUATION = "stt_auto_punctuation"
     const val KEY_STT_PUNCTUATION_COMMA = "stt_punctuation_comma"
     const val KEY_STT_PUNCTUATION_PERIOD = "stt_punctuation_period"
@@ -1447,7 +1446,9 @@ object SettingsPreferences {
      * 整句定稿：在真停顿或结束时校正一整句，结束时整段重识别。默认开：平板实测说完 30 秒的话
      * 约 1.2–1.4 秒出定稿（2026-10-30，SenseVoice / X-ASR，sherpa-onnx 1.13.8 两线程）。
      */
+    /** 整句定稿：调度器把 X-ASR 排为最后一步时必须开（X-ASR 只在这条路上用）；否则照旧（默认开，带模型标点）。 */
     fun isSttWholeSentence(context: Context): Boolean {
+        if (getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR) return true
         return getPrefs(context).getBoolean(KEY_STT_WHOLE_SENTENCE, true)
     }
 
@@ -1455,14 +1456,11 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_STT_WHOLE_SENTENCE, enabled).apply()
     }
 
-    /** 整句定稿用哪个模型：SenseVoice 或 X-ASR（X-ASR 下载了才有得选）；没选过时见 [SpeechModelSelection.DEFAULT_WHOLE_FINALIZER]。 */
+    /** 整句定稿用哪个模型：调度器按已下载的模型和实测定（[com.kingzcheung.xime.speech.AsrModelManager.plannedFinalizer]），不再手选。 */
     fun getSttWholeFinalizer(context: Context): String =
-        com.kingzcheung.xime.speech.SpeechModelSelection.wholeFinalizer(getPrefs(context).getString(KEY_STT_WHOLE_FINALIZER, null))
+        runCatching { com.kingzcheung.xime.speech.AsrModelManager(context).plannedFinalizer() }
+            .getOrDefault(com.kingzcheung.xime.speech.SpeechModelSelection.DEFAULT_WHOLE_FINALIZER)
 
-    fun setSttWholeFinalizer(context: Context, model: String) {
-        getPrefs(context).edit().putString(KEY_STT_WHOLE_FINALIZER,
-            com.kingzcheung.xime.speech.SpeechModelSelection.wholeFinalizer(model)).apply()
-    }
 
     /**
      * 语音自动加标点：保留识别结果自带的标点（本地整句定稿的模型标点，以及内置在线接口返回的原文标点）。

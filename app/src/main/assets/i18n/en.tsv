@@ -2529,6 +2529,29 @@ APP 版本要求	Required app version
 说完后：不再校正	After speaking: no correction
 {0}没有二次校正	{0} has no second-pass correction
 说完后	After speaking
+精修	Refinement
+录音转文字先出初稿，下载后再整段听一遍、改掉错字。不影响平时语音输入	Transcription shows a first draft; once this is downloaded it listens to the whole recording again and fixes wrong words. Everyday voice input is not affected
+已下载：录音转文字和实时字幕都会再听一遍、改掉错字	Downloaded: transcription and live captions listen again and fix wrong words
+已下载：录音转文字会整段再听一遍、改掉错字。这台手机算不过来实时字幕，字幕不用它	Downloaded: transcription listens to the whole recording again and fixes wrong words. This phone is not fast enough to do it for live captions, so captions do not use it
+录音转文字精修 · 838 MB	Transcription refinement · 838 MB
+按已下载的语音包和实测效果自动安排，下次说话时生效。	Arranged automatically from the downloaded voice packs and measured accuracy. Takes effect the next time you speak.
+还没有可用的语音包	No voice pack available yet
+停顿后出字	Text after each pause
+边说边出字，每次停顿后再认一遍	Text as you speak, recognized again at each pause
+边说边出字，每次停顿后再认一遍，逐字对照着改	Text as you speak, recognized again at each pause and corrected word by word
+边说边出字，每次停顿和说完后整句再认一遍	Text as you speak, recognized again at each pause and once more when you finish
+停顿后出字，每次停顿后再认一遍，逐字对照着改	Text after each pause, recognized again and corrected word by word
+停顿后出字，每次停顿和说完后整句再认一遍	Text after each pause, recognized again when you finish
+说话中先出预览，停顿后定稿	A preview while you speak, final text at each pause
+按意思自动加标点	Adds punctuation by meaning
+停顿后校正（中英日粤韩）	Correction after pauses (Chinese, English, Japanese, Cantonese, Korean)
+中文定稿更准	More accurate Chinese final text
+日语识别	Japanese recognition
+边说边出字（旧版）	Text as you speak (old)
+语音包	Voice pack
+下载「{0}」语音包 ({1})	Download the “{0}” voice pack ({1})
+「{0}」语音包下载中 {1}%	“{0}” voice pack downloading {1}%
+重试下载「{0}」语音包	Retry downloading the “{0}” voice pack
 不校正	No correction
 直接用说话时出的字	Use the text from while speaking as is
 SenseVoice 校正	SenseVoice correction

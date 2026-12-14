@@ -21,6 +21,8 @@ import com.kingzcheung.xime.speech.AsrModelManager
 import com.kingzcheung.xime.speech.RefineWindows
 import com.kingzcheung.xime.speech.SecondPassGate
 import com.kingzcheung.xime.speech.SherpaQwen3Recognizer
+import com.kingzcheung.xime.speech.SpeechPlanner
+import com.kingzcheung.xime.speech.SpeechScenario
 import com.kingzcheung.xime.speech.ThirdPassGate
 import com.kingzcheung.xime.speech.TranscribeArbiter
 import com.kingzcheung.xime.speech.cleanSenseVoiceText
@@ -88,6 +90,8 @@ class TranscribeEngineService : Service() {
         private const val MAX_RESUMES_PER_TASK = 3
         /** 录音停下以后精修用 4 线程：电脑上实测比 3 线程快约 16%。 */
         private const val QWEN_THREADS = 4
+        /** 调度表说这一段的语言不用千问：初稿就是结果。 */
+        private const val PLAN_KEEPS_DRAFT = "plan_keeps_draft"
         /** 录音中精修只用 3 线程，给流式识别和初稿留出核心。 */
         private const val LIVE_QWEN_THREADS = 3
         private const val LIVE_REFINE_MIN_RAM = 6L * 1024 * 1024 * 1024
@@ -1083,6 +1087,11 @@ class TranscribeEngineService : Service() {
         window: List<AudioChunk>,
         drafts: List<String>,
     ): List<ThirdPassGate.Decision> {
+        // 这一窗说的语言（按整窗的字看）查调度表：表里没选千问（日语实测千问比 SenseVoice 差、还会编词；没测过的语言）
+        // 就留初稿，不送千问（speech-arch-1214）。
+        val language = SpeechPlanner.spoken("auto", SpeechPlanner.languageOf(drafts))
+        if (!AsrModelManager(this).refinesWith("qwen3", SpeechScenario.FILE, language))
+            return drafts.map { ThirdPassGate.Decision(it.trim(), upgraded = false, rejectReason = PLAN_KEEPS_DRAFT) }
         val gap = FloatArray((TranscribeStore.SAMPLE_RATE * RefineWindows.GAP_MS / 1_000L).toInt())
         val parts = window.map { TranscribeStore.readWavSlice(wavFile, it.startSample, it.endSample) }
         val pcm = if (parts.size == 1) parts[0] else {
@@ -1117,7 +1126,11 @@ class TranscribeEngineService : Service() {
         seg.copy(
             text = decision.text,
             stage = SegmentStage.REFINED,
-            modelBadge = if (decision.upgraded) "Qwen3-ASR 0.6B" else "SenseVoice+Qwen3校验",
+            modelBadge = when {
+                decision.upgraded -> "Qwen3-ASR 0.6B"
+                decision.rejectReason == PLAN_KEEPS_DRAFT -> seg.modelBadge
+                else -> "SenseVoice+Qwen3校验"
+            },
         )
 
     private fun createSenseVoice(dir: File): OfflineRecognizer = OfflineRecognizer(

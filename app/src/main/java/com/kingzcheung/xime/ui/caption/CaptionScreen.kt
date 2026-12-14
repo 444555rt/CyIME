@@ -705,11 +705,10 @@ private fun MoreSheet(controller: CaptionController, onDismiss: () -> Unit, onPi
                             controller.pause(); onDismiss() }
                     }
                     val choices = controller.modelChoices(controller.language)
-                    if (choices.isNotEmpty() || controller.correctionOffered(controller.language)) {
+                    if (choices.isNotEmpty()) {
                         val inUse = controller.modelInUse(controller.language)
-                        val label = choices.firstOrNull { it.id == inUse }?.label ?: if (choices.isEmpty()) "SenseVoice" else "选择"
-                        val corrected = if (controller.correctionOn(controller.language)) " · 二次校正" else ""
-                        CaptionButton("识别模型：$label$corrected ▾", Modifier.fillMaxWidth(), height = 52.dp, fontSize = 18.sp, maxLines = 2, onClick = onPickModel)
+                        val label = choices.firstOrNull { it.id == inUse }?.label ?: "选择"
+                        CaptionButton("识别模型：$label ▾", Modifier.fillMaxWidth(), height = 52.dp, fontSize = 18.sp, maxLines = 2, onClick = onPickModel)
                     }
                     SwitchRow("区分说话人", if (controller.separateSpeakers) "按声音分人、标名字；会多占手机算力，一个人说话时建议关掉"
                         else "关着时所有字连成一段，不标名字，出字更快更准", controller.separateSpeakers) { controller.chooseSeparateSpeakers(it) }
@@ -802,17 +801,6 @@ private fun ModelDialog(controller: CaptionController, onDismiss: () -> Unit) {
                         if (controller.modelReady(choice.id)) onDismiss()
                     }
                     Text(choice.hint, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
-                }
-                if (controller.correctionOffered(language)) {
-                    // 回退入口：大模型跟不上（或手机发烫）时字幕自动只显示初稿；嫌慢、嫌耗电就在这里关掉。
-                    val on = controller.correctionOn(language)
-                    val state = controller.correctionDownload
-                    val hint = when {
-                        state is ModelDownloadState.Downloading -> "正在下载 Qwen3-ASR（${(state.progress * 100).toInt()}%），下完自动开始校正"
-                        on && !controller.correctionModelReady -> "要先下载 Qwen3-ASR（约 840 MB）"
-                        else -> "每句先出字，几秒后用 Qwen3-ASR 大模型再听一遍，改一次错字。手机跟不上时只显示原来的字；更耗电、发热"
-                    }
-                    SwitchRow("二次校正", hint, on) { controller.chooseCorrection(language, it) }
                 }
                 BigButton("关闭", Modifier.fillMaxWidth(), outlined = true, onClick = onDismiss)
             }

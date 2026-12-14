@@ -22,20 +22,6 @@ internal object CaptionAutoSave {
     }
 }
 
-/** 「二次校正」开关，按字幕语言分开存，默认关；字幕页的模型菜单和设置页改的是同一份。日语不提供（Qwen3 在日语会议上比 SenseVoice 差）。 */
-internal object CaptionCorrection {
-    private const val PREFIX = "correct_"
-    private fun prefs(context: Context) = context.getSharedPreferences("caption_mode", Context.MODE_PRIVATE)
-    fun offered(language: CaptionLanguage) = language != CaptionLanguage.JAPANESE
-    fun isOn(context: Context, language: CaptionLanguage): Boolean =
-        offered(language) && prefs(context).getBoolean(PREFIX + language.id, false)
-    fun setOn(context: Context, language: CaptionLanguage, on: Boolean) =
-        prefs(context).edit().putBoolean(PREFIX + language.id, on).apply()
-    /** 设置页的一个开关管中文和英文。 */
-    fun isOn(context: Context): Boolean = CaptionLanguage.supported.any { isOn(context, it) }
-    fun setOn(context: Context, on: Boolean) = CaptionLanguage.supported.filter(::offered).forEach { setOn(context, it, on) }
-}
-
 /** One transcript line: speaker, clock time, words (the format of the saved file and of 复制全部). */
 internal fun transcriptLine(speaker: String?, wallMs: Long, text: String): String =
     "${speaker ?: "说话的人"}  ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(wallMs))}  $text"

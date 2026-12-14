@@ -191,11 +191,68 @@ class AsrModelManager(private val context: Context) {
         return preferences.getString("selected_model", initial) ?: initial
     }
 
+    /**
+     * 调度器给听写定的方案（speech-arch-1214）：用户不选模型，按已下载的模型和调度表里的实测效果定。中文、日语接了
+     * （日语那一栏是短句听写的实测，FLEURS + Common Voice）；调度表没有这种语言的组合、或一个能用的模型都没有时
+     * 返回 null，照旧用下面的语言默认。
+     */
+    internal fun plannedDictation(language: InputLanguage): SpeechPlan? = when (language) {
+        InputLanguage.CHINESE -> planned(SpeechScenario.DICTATION, "zh")
+        InputLanguage.JAPANESE -> planned(SpeechScenario.DICTATION, "ja")
+        else -> null
+    }
+
+    /** 本机已下载完整的模型（调度表里的名字）。 */
+    private fun plannedInstalled(): Set<String> = buildSet {
+        for (id in listOf(SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.ZIPFORMER, SpeechModelCatalog.SENSEVOICE,
+                SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA))
+            if (runCatching { selection(id).ready }.getOrDefault(false)) SpeechPlanner.policyId(id)?.let(::add)
+        if (runCatching { isXasrReady() }.getOrDefault(false)) add("xasr")
+        if (runCatching { isQwen3Ready() }.getOrDefault(false)) add("qwen3")
+    }
+
+    private fun planned(scenario: SpeechScenario, language: String): SpeechPlan? = runCatching {
+        SpeechPlanner.plan(SpeechPolicy.load(context), scenario, language, DeviceTier.PHONE, plannedInstalled())
+    }.getOrNull()
+
+    /** 这一场景、这种语言，调度表选不选 [model] 再认一遍；表里没有这种语言（没测过）时不选，留初稿。 */
+    internal fun refinesWith(model: String, scenario: SpeechScenario, language: String): Boolean = planned(scenario, language)?.uses(model) == true
+
+    /**
+     * 字幕要不要再用千问精修（代替原来的「字幕二次校正」开关，speech-arch-1214）：按字幕语言查调度表，
+     * 这台手机算得过来、这种语言实测千问更好才用。平板实测千问每秒语音要 1.1 秒计算（zipformer-caption-1215），
+     * 跟不上连续说话，所以手机上现在都不用；日语实测千问不如 SenseVoice。表里没有的语言不用（原来默认关）。
+     */
+    fun captionRefinerDir(languageId: String): File? =
+        if (planned(SpeechScenario.CAPTION, SpeechPlanner.spoken(languageId))?.uses("qwen3") == true) qwen3Dir() else null
+
+    /**
+     * [plannedDictation] 落到现有的模型组合上：流式首遍 + SenseVoice（逐处融合）、或只用 SenseVoice。日语：表里选的
+     * 日语 Zipformer（原版 / 轻量），只下了 SenseVoice 就用它；日语 Zipformer 之后再过整句模型的组合这版没有，只用初稿。
+     */
+    fun plannedMode(language: InputLanguage): String? {
+        val plan = plannedDictation(language) ?: return null
+        val sense = runCatching { selection(SpeechModelCatalog.SENSEVOICE).ready }.getOrDefault(false)
+        return when (plan.draft) {
+            "paraformer" -> if (sense) SpeechModelCatalog.TWO_PASS else SpeechModelCatalog.PARAFORMER
+            "zipformer" -> if (sense) SpeechModelCatalog.ZIPFORMER_TWO_PASS else SpeechModelCatalog.ZIPFORMER
+            "zipformer-ja-fp32" -> SpeechModelCatalog.ZIPFORMER_JA
+            "zipformer-ja-int8" -> SpeechModelCatalog.ZIPFORMER_JA_INT8
+            null -> if (sense) SpeechModelCatalog.SENSEVOICE else null
+            else -> null   // 调度表里有、这个版本还没接的流式模型（流式 X-ASR）：照旧
+        }
+    }
+
+    /** 整句定稿用哪个模型：调度器的最后一步是 X-ASR 就用它，否则 SenseVoice。 */
+    fun plannedFinalizer(): String =
+        if (plannedDictation(InputLanguage.CHINESE)?.finalModel == "xasr") SpeechModelCatalog.XASR else SpeechModelCatalog.SENSEVOICE
+
     /** Language choices are independent. Legacy global choices remain a read-only migration fallback. */
     fun getSelectedModelId(language: InputLanguage): String {
         require(language in InputLanguage.speech) {
             if (language == InputLanguage.UNSPECIFIED) "当前方案未标注语言，请在「已安装的方案」里给它选语言" else "暂时没有${language.displayName}语音识别"
         }
+        plannedMode(language)?.let { return it }
         preferences.getString("selected_model_${language.id}", null)?.let { stored ->
             val mode = SpeechModelSelection.withoutRetiredCorrector(stored)
             if (mode != stored) {
@@ -206,8 +263,7 @@ class AsrModelManager(private val context: Context) {
         }
         val legacy = getSelectedModelId()
         if (language == InputLanguage.JAPANESE) {
-            // 没有按语言手选时，设备默认的 SenseVoice 或中文双模型的二遍不能盖过已下载的日语专用模型。
-            // 保留可用的旧版手选。旧模型缺文件时只在本次借用已安装的识别器，不改偏好。
+            // 走到这里 = 调度表没给出方案（一个日语能用的模型都没下载）：提示下载轻量版（下载默认，体积小）。
             val saved = legacy.takeIf { preferences.contains("selected_model") && SpeechLanguages.supports(it, language) }
             return (listOfNotNull(saved) + SpeechLanguages.japaneseModels).distinct()
                 .firstOrNull { selection(it, language).ready }

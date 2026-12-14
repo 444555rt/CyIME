@@ -106,7 +106,7 @@ internal class SenseVoiceCtc(modelDir: File, threads: Int = 2) : Closeable {
     }
 
     /**
-     * 整段文字 → token（[AcousticFusion] 给两种写法打声音分用）：汉字、标点、数字逐字找「字」或「▁字」；
+     * 整段文字 → token（[EvidenceFusion] 给两种写法打声音分用）：汉字、标点、数字逐字找「字」或「▁字」；
      * 连着的英文字母按词表最长匹配切成小写子词，词首一块带 ▁；空格跳过。有任何一处找不到返回 null。
      */
     fun encodeText(text: String): IntArray? {

@@ -1,0 +1,248 @@
+{
+ "version": 2,
+ "measured": {
+  "zh": "2026-12-14 公开人工标注 600 段（ASCEND/FLEURS/WenetSpeech 会议/网络各 150，14,714 字），同机同数据，sherpa-onnx 1.13.8；见 架构.md 第二节",
+  "ja": "2026-12-15 日语短句听写（只拿这类数据定听写和字幕初稿，会议录音的结果不套过来）：FLEURS ja 32 段朗读 + Common Voice 8 ja 测试集 1～10 秒的前 600 句，共 632 句、12,248 字，人工文稿，按字合计；sherpa-onnx 1.13.8，云端 4 核同机同数据。FLEURS / Common Voice：日语 Zipformer 原版 8.70 / 8.84，轻量 9.40 / 9.28，SenseVoice（日语）8.19 / 11.63（自动判语言 8.38 / 11.61），千问 0.6B 12.54 / 18.03。四组公开数据（加混响噪声、电视节目）和真实远场会议录音上千问也都不如 SenseVoice。没有日语的两两融合数据。脚本和逐句结果见 架构.md 日语一节。",
+  "en": "2026-12-15 FLEURS en 32 段（人工文稿），千问/Zipformer 线程测：SenseVoice 7.50、千问 0.6B 5.48。没有英文的两两融合数据，也没测流式模型的英文。"
+ },
+ "models": {
+  "xstream": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.12
+   },
+   "firstPartialSec": 1.2,
+   "hotwords": "decoder",
+   "cer": {
+    "zh": 9.35
+   }
+  },
+  "paraformer": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.17
+   },
+   "firstPartialSec": 0.7,
+   "hotwords": "none",
+   "cer": {
+    "zh": 13.92
+   }
+  },
+  "zipformer": {
+   "kind": "streaming",
+   "rtf": {
+    "phone": 0.2,
+    "pc": 0.17
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "zh": 15.98
+   }
+  },
+  "zipformer-ja-fp32": {
+   "kind": "streaming",
+   "rtf": {
+    "pc": 0.05
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "ja": 8.83
+   }
+  },
+  "zipformer-ja-int8": {
+   "kind": "streaming",
+   "rtf": {
+    "pc": 0.03
+   },
+   "firstPartialSec": 0.8,
+   "hotwords": "none",
+   "cer": {
+    "ja": 9.3
+   }
+  },
+  "sensevoice": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 0.07,
+    "pc": 0.04
+   },
+   "hotwords": "decoder",
+   "cer": {
+    "zh": 8.96,
+    "ja": 11.19,
+    "en": 7.5
+   }
+  },
+  "xasr": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 0.05,
+    "pc": 0.03
+   },
+   "hotwords": "decoder",
+   "maxSegmentSec": 20,
+   "cer": {
+    "zh": 7.98
+   }
+  },
+  "qwen3": {
+   "kind": "offline",
+   "rtf": {
+    "phone": 1.1,
+    "pc": 0.28
+   },
+   "hotwords": "prompt",
+   "maxSegmentSec": 24,
+   "cer": {
+    "zh": 7.97,
+    "ja": 17.33,
+    "en": 5.48
+   }
+  }
+ },
+ "pairs": {
+  "zh": {
+   "xasr>qwen3": {
+    "fuse": true,
+    "cer": 7.39,
+    "secondAlone": 7.97
+   },
+   "xstream>qwen3": {
+    "fuse": true,
+    "cer": 7.54,
+    "secondAlone": 7.97
+   },
+   "qwen3>sensevoice": {
+    "fuse": true,
+    "cer": 7.65,
+    "secondAlone": 8.96
+   },
+   "sensevoice>qwen3": {
+    "fuse": true,
+    "cer": 7.77,
+    "secondAlone": 7.97
+   },
+   "paraformer>qwen3": {
+    "fuse": true,
+    "cer": 7.9,
+    "secondAlone": 7.97
+   },
+   "xstream>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "paraformer>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "zipformer>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "sensevoice>xasr": {
+    "fuse": false,
+    "cer": 7.98,
+    "secondAlone": 7.98
+   },
+   "xstream>sensevoice": {
+    "fuse": true,
+    "cer": 8.14,
+    "secondAlone": 8.96
+   },
+   "paraformer>sensevoice": {
+    "fuse": true,
+    "cer": 8.88,
+    "secondAlone": 8.96
+   },
+   "zipformer>sensevoice": {
+    "fuse": false,
+    "cer": 8.96,
+    "secondAlone": 8.96
+   }
+  },
+  "ja": {},
+  "en": {}
+ },
+ "draftOrder": {
+  "zh": [
+   "xstream",
+   "paraformer",
+   "zipformer"
+  ],
+  "ja": [
+   "zipformer-ja-fp32",
+   "zipformer-ja-int8"
+  ]
+ },
+ "scenarios": {
+  "dictation": {
+   "budgetSec": 1.5,
+   "segmentSec": 10,
+   "background": false
+  },
+  "continuous": {
+   "budgetSec": 3.0,
+   "segmentSec": 10,
+   "background": false
+  },
+  "caption": {
+   "budgetSec": 10.0,
+   "segmentSec": 8,
+   "background": true
+  },
+  "meeting": {
+   "budgetSec": 30.0,
+   "segmentSec": 20,
+   "background": true
+  },
+  "file": {
+   "budgetSec": -1,
+   "segmentSec": 20,
+   "background": true
+  },
+  "translate": {
+   "budgetSec": 3.0,
+   "segmentSec": 10,
+   "background": false
+  }
+ },
+ "notes": [
+  "pairs：前 > 后。fuse=true 表示逐处融合比直接用后一个更准；false 表示直接用后一个（实测融合不更好）。表里没有的一对：直接用错字率低的那个。",
+  "rtf = 每秒音频的计算秒数（先验）。本机第一次解码后以本机实测为准。phone 来自平板（千问/Zipformer 线程 12-15），pc 来自云端 4 核。",
+  "budgetSec：停顿后到定稿能等多久；background=true 的场景，超出预算的模型改在后台跑，结果到了再改已显示的文字；-1 不限。",
+  "cer、pairs、draftOrder 都按语言分开；某语言下没有 cer 的模型 = 不支持这种语言。pairs 里没有的一对不算两步组合（只比单个模型）。",
+  "日语 Zipformer（ReazonSpeech）是整句模型，说话时靠反复重认已录的音出预览，所以算能当初稿的（kind=streaming）；原版和轻量是两个模型，draftOrder 按错字率排，下载了哪个用哪个。它的速度只量了云端 4 核（rtf 里只有 pc）；初稿不按速度挑，手机上没量不影响选择。",
+  "日语这一栏是短句听写的数，会议、录音转写这些长录音场景也查这一栏；长录音现在只用它决定要不要千问（各组数据结论一样）。长录音要单独一栏时再加。",
+  "表里没有的语言（韩语、粤语……）：调度器返回 null；要不要加第二遍由调用方按原来的默认，千问精修和字幕再认一律不做（没测过的语言留初稿）。"
+ ],
+ "candidates": {
+  "_note": "测过、还没接进程序的模型。调度器不读这一节；接入（识别器、下载、运行库）定下来以后再挪进 models。日语候选的数是四组公开数据的平均，和 models 里日语短句那一栏不是同一把尺子，挪进 models 前要在同一批短句上重测。",
+  "parakeet-ja": {
+   "kind": "offline",
+   "cer": {
+    "ja": 9.22
+   },
+   "rtf": {
+    "pc": 0.1
+   },
+   "note": "int8 655 MB。四组 8.5/10.2/7.2/11.0；电视节目那组和它的训练数据同源，偏好看。真实会议 39.5%，长段只出前半，要喂短段。先列候选，不直接换上。"
+  },
+  "whisper-large-v3-turbo": {
+   "kind": "offline",
+   "cer": {
+    "ja": 10.22
+   },
+   "rtf": {
+    "pc-gpu": 0.05
+   },
+   "note": "要显卡（实时率 0.04～0.07）。四组 4.9/6.4/10.2/19.4；真实会议 28 秒窗 26.5%，用 SenseVoice 把关（循环、套话、读音对不上换回）24.6%，会议参照稿是 large-v3 机器稿，偏向它。显卡运行库多大、没有 N 卡的电脑怎么办还没定。"
+  }
+ }
+}

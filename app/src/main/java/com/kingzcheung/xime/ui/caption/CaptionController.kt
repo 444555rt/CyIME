@@ -323,7 +323,6 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
                 }
                 val speakerPath = if (withSpeakers) speakerModelFile()?.absolutePath.orEmpty() else ""
                 check(client.bind()) { "无法连接语音服务" }
-                readCorrection(correctionChoices)
                 client.setCorrection(correctionDir(chosen)?.absolutePath.orEmpty())
                 check(client.start(mode, speakerPath, sessionListener(epoch), chosen.id)) {
                     if (client.isHeld()) HELD_FOR_DICTATION else "语音模型启动失败" }
@@ -1132,41 +1131,22 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
         }
     }
 
-    /** 「二次校正」能用在这门语言上吗：日语不给（Qwen3 在日语会议上比 SenseVoice 差，12-07 实测）。 */
-    fun correctionOffered(language: CaptionLanguage) = CaptionCorrection.offered(language)
-    /** 读者给 [language] 开了「二次校正」（默认关）。 */
-    fun correctionOn(language: CaptionLanguage): Boolean = correctionChoices[language] == true && correctionOffered(language)
-    private val correctionChoices = mutableStateMapOf<CaptionLanguage, Boolean>().also(::readCorrection)
-    /** 设置里的「字幕二次校正」也写同一份开关：每次开始听之前重读。 */
-    private fun readCorrection(into: MutableMap<CaptionLanguage, Boolean>) =
-        CaptionLanguage.entries.forEach { language -> into[language] = CaptionCorrection.isOn(app, language) }
-    val correctionModelReady: Boolean get() = AsrModelManager(app).qwen3Dir() != null
-    val correctionDownload: ModelDownloadState get() = modelDownload(SpeechModelCatalog.QWEN3_ASR_06B)
-
-    /** 开关「二次校正」；模型不在手机上时先下载（约 840 MB），下完再用。 */
-    fun chooseCorrection(language: CaptionLanguage, on: Boolean) {
-        correctionChoices[language] = on
-        CaptionCorrection.setOn(app, language, on)
-        val id = SpeechModelCatalog.QWEN3_ASR_06B
-        if (!on || correctionModelReady) { restartIfListening(language); return }
-        if (modelDownload(id) is ModelDownloadState.Downloading) return
-        modelDownloads[id] = ModelDownloadState.Downloading(0f, 0, -1)
-        scope.launch {
-            ModelManager.downloadModel(app, id) { state -> main.post { modelDownloads[id] = state } }
-            main.post { if (correctionModelReady && correctionOn(language)) restartIfListening(language) }
-        }
-    }
-
-    private fun correctionDir(language: CaptionLanguage): java.io.File? =
-        if (correctionOn(language)) AsrModelManager(app).qwen3Dir() else null
+    /**
+     * 字幕再用千问精修：不再是开关（speech-arch-1214，用户选场景、不选步骤），调度器按这台手机算不算得过来定
+     * （[AsrModelManager.captionRefinerDir]）；用的时候手机跟不上或发烫，[CaptionCorrector] 照旧只留原来的字。
+     */
+    private fun correctionDir(language: CaptionLanguage): java.io.File? = AsrModelManager(app).captionRefinerDir(language.id)
 
     private fun restartIfListening(language: CaptionLanguage) {
         if (language == this.language && (status == Status.Listening || status == Status.Starting)) { pause(); start() }
     }
 
-    /** The recognizer a session in [language] uses: the reader's pick when it is on the phone, else the automatic one. */
+    /**
+     * The recognizer a session in [language] uses: the reader's pick when it is on the phone, else the automatic one.
+     * 日语的自动选择查调度表（speech-arch-1214，和日语听写同一份短句实测），不再写死先用轻量版。
+     */
     private fun captionMode(language: CaptionLanguage): String = chosenModel(language)?.takeIf { ready(it) } ?: when (language) {
-        CaptionLanguage.JAPANESE -> listOf(SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA).firstOrNull { ready(it) }
+        CaptionLanguage.JAPANESE -> AsrModelManager(app).plannedMode(InputLanguage.JAPANESE)?.takeIf { ready(it) }
             ?: error("日语字幕要先下载日语语音模型（153 MB）")
         CaptionLanguage.ENGLISH -> SpeechModelCatalog.SENSEVOICE.takeIf { ready(it) }
             ?: error("英语字幕要先下载 SenseVoice（228 MB）")

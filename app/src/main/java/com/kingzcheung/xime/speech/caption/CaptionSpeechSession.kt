@@ -409,7 +409,8 @@ internal class CaptionSpeechSession(
                     if (abandoned.get()) return@execute
                     try {
                         check(System.nanoTime() < deadline) { "离线识别积压" }
-                        val rich = engine.refineRich(samples)
+                        // 有流式预览时第二遍与预览逐处融合（与听写同一个判定模型），不整句替换。
+                        val rich = engine.refineRichAgainst(samples, preview) ?: engine.refineRich(samples)
                         val refined = cleanCaptionText(rich.text, rich.language)
                         val event = captionEvent(rich.event)
                         val text = chooseFinal(preview, refined, chineseOnly = engine.lockedChinese)
@@ -545,8 +546,8 @@ private const val PREVIEW_STEP = 9600
 private const val PROBE_HOP_MS = 250L
 
 /**
- * Two-pass choice per sentence. SenseVoice normally wins (CER 7.6 % vs 15.1 % on FLEURS), but when
- * it returns far fewer characters than the streaming pass heard, it dropped speech: keep the preview.
+ * 坏结果检测（不是选哪个模型）：第二遍（已与预览逐处融合，[LocalSpeechEngine.refineRichAgainst]）换了文字系统，
+ * 或字数不到预览的一半（丢了一截话），这一句留预览。其余用第二遍的结果。
  */
 internal fun chooseFinal(preview: String, refined: String, chineseOnly: Boolean = true): String {
     // Chinese captions: a second pass in another script (kana, Hangul…) never replaces the Mandarin preview.
