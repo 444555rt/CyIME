@@ -483,6 +483,11 @@ class PolicyTranslation : public Translation {
           auto previous = insertion - 1;
           const auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(*previous));
           if (SameWordOtherCase(*previous, input, end_)) { insertion = previous; continue; }
+          // 2026-12-14 (emulator, ok 5th with and without 邻键纠错 since 1.16.11): the mixed words that only start with
+          // what was typed (OK啊 OK了 OK吗 …, completions from cyime_cn_en) came between OK and ok and stopped it, so the
+          // rule above never reached the guessed 偶看 欧卡. A completion is longer than what was typed; the word the keys
+          // spell in full goes ahead of it (as a learned completion gives way to a word spelt in full, learned_spelling.h).
+          if (phrase && phrase->type() == "completion") { insertion = previous; continue; }
           if (!phrase || HanCharacters(phrase->text()).empty() ||
               (SpellingCoverage(phrase) >= 1.0 && !Corrected(phrase))) break;
           if (english && !Corrected(phrase) && phrase->weight() >= *english) break;
