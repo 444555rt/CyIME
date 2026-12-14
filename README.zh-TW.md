@@ -149,6 +149,7 @@ CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作�
 | [opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Helsinki-NLP | 釋義裡常見短語的參考譯文（在電腦上離線生成） | CC BY 4.0 |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | Hermit Dave | 西班牙語補全詞表 | 代碼 MIT；詞表 CC BY-SA 4.0 |
 | [ChaiPUA 字體](https://github.com/tansongchen/input) | 譚淞宸（tansongchen） | 顯示五筆字根等擴展區字符 | 字體內未標明 |
+| [遍黑體 Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project) | Plangothic Project | 補字字型（改名 CyIME Han Ext）：手機字型沒有的擴展區字（𰻝 biang 等）在候選裡正常顯示 | SIL OFL 1.1 |
 
 ### 語料（訓練 CyIME 自己的模型）
 

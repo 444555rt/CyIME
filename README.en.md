@@ -163,6 +163,7 @@ CyIME builds on the projects, data and models below. Thanks to all their authors
 | [opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Helsinki-NLP | Reference translations of common phrases in the gloss (generated offline on a PC) | CC BY 4.0 |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | Hermit Dave | Spanish word list | Code MIT; lists CC BY-SA 4.0 |
 | [ChaiPUA font](https://github.com/tansongchen/input) | Tan Songchen (tansongchen) | Shows Wubi radicals and other extension characters | Not stated in the font |
+| [Plangothic](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project) | Plangothic Project | Fallback glyphs (renamed CyIME Han Ext) so extension characters the phone font lacks (𰻝 biang…) show in candidates | SIL OFL 1.1 |
 
 ### Corpora (for CyIME's own models)
 

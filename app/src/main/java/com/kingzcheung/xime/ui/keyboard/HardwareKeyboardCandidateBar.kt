@@ -643,7 +643,7 @@ internal fun HardwareCandidateGrid(
                                 .testTag("hardware-grid-candidate:$index"),
                                 contentAlignment = if (span > 1) Alignment.CenterStart else Alignment.Center) {
                                 Text(
-                                    candidateNumberedText(word, index, showNumberLabels && index < MAX_VISIBLE_CANDIDATES),
+                                    ExtHanGlyphs.styled(candidateNumberedText(word, index, showNumberLabels && index < MAX_VISIBLE_CANDIDATES)),
                                     color = if (selected) protectedVisuals.selectedTextColor else protectedVisuals.textColor,
                                     fontSize = fontSize,
                                     maxLines = 1,

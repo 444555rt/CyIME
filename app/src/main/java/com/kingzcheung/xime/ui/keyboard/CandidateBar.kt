@@ -1771,7 +1771,10 @@ fun CandidateItem(
         val highlight = if (index == 0) LocalSentenceCandidateHighlight.current else null
         val mode = candidatePrimaryMode(text, index, interactive, onSentenceSelection != null, highlight)
         if (mode == CandidatePrimaryMode.PLAIN) {
-            Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
+            // 手机字体缺字形的字（𰻝 biang 这类扩展区字）用内置补字字体画，见 ExtHanGlyphs；其余候选照旧走纯文字。
+            if (ExtHanGlyphs.mayNeed(text)) Text(text = ExtHanGlyphs.styled(text), modifier = textModifier, color = foreground,
+                fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily, style = primaryStyle, overflow = TextOverflow.Ellipsis)
+            else Text(text = text, modifier = textModifier, color = foreground, fontSize = textSize,
                 maxLines = lines, fontFamily = candidateFontFamily, style = primaryStyle, overflow = TextOverflow.Ellipsis)
         } else androidx.compose.runtime.key(mode) {
             // 同一句退出改词后重新挂上布局回调，保证下一次长按拿到当前文字的命中位置。
@@ -1792,7 +1795,7 @@ fun CandidateItem(
                         showMenu = { currentLongClick?.invoke() },
                     )
             }
-            Text(text = sentenceCandidateText(text, index, drag?.selection, highlight, accentColor),
+            Text(text = ExtHanGlyphs.styled(sentenceCandidateText(text, index, drag?.selection, highlight, accentColor)),
                 modifier = modifierWithGesture, onTextLayout = { if (drag != null) drag.layout = it },
                 color = foreground, fontSize = textSize, maxLines = lines, fontFamily = candidateFontFamily,
                 style = primaryStyle, overflow = TextOverflow.Ellipsis)
