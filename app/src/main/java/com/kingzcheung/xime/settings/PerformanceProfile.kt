@@ -49,8 +49,10 @@ object PerformanceProfile {
     val presets: Map<PerformanceTier, PerformanceSettings> = mapOf(
         PerformanceTier.LOW to PerformanceSettings(keyAnimation = false, keyGlow = false, keyHighlight = false,
             speechRefinerIdleMinutes = 1, speechEngineIdleMinutes = 1),
+        // 12-14：原来是 5 / 30 分钟。手机 24 小时里语音进程 47% 的时间挂在内存里（平均每次用完留 47 分钟、最高 826 MB），
+        // 真在识别只占 1%：用户看到「CyIME 占 1G 多内存」。用户定：用完 10 分钟全部释放。
         PerformanceTier.MEDIUM to PerformanceSettings(keyAnimation = false, keyGlow = false,
-            speechRefinerIdleMinutes = 5, speechEngineIdleMinutes = 30),
+            speechRefinerIdleMinutes = 5, speechEngineIdleMinutes = 10),
         PerformanceTier.HIGH to PerformanceSettings(keyAnimation = true, keyGlow = true,
             speechRefinerIdleMinutes = 30, speechEngineIdleMinutes = 0),
     )
@@ -222,6 +224,31 @@ object PerformanceProfile {
         val tier = storedTier(prefs)
         if (tier != null && !prefs.contains(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE) && Extra.PRESS_BUBBLE in turnsOff.getValue(tier)) {
             editor.putBoolean(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE, false)
+        }
+        editor.apply()
+    }
+
+    private const val KEY_VOICE_IDLE_FIT = "voice_idle_medium_fit_v1"
+
+    /** 改之前的中配语音释放时间（校正模型 5 分钟、全部 30 分钟）。 */
+    internal const val OLD_MEDIUM_REFINER_MINUTES = 5
+    internal const val OLD_MEDIUM_ENGINE_MINUTES = 30
+
+    /**
+     * 升级上来的老用户：语音释放时间还是旧中配（5 / 30 分钟）的，换成新中配，只做一次。
+     * 两项正好都是旧中配值才改（用户在中配上，或自己调成了同一组值——分不出，按中配算）；别的值一律不动。
+     * 不改的话这些人升级后既占着内存，性能页还会从「中配」变成「自定义」。
+     */
+    internal fun fitVoiceIdleOnUpgrade(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(KEY_VOICE_IDLE_FIT, false)) return
+        val editor = prefs.edit().putBoolean(KEY_VOICE_IDLE_FIT, true)
+        val refiner = prefs.getInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, -1)
+        val engine = prefs.getInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, -1)
+        if (refiner == OLD_MEDIUM_REFINER_MINUTES && engine == OLD_MEDIUM_ENGINE_MINUTES) {
+            val medium = presets.getValue(PerformanceTier.MEDIUM)
+            editor.putInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, medium.speechRefinerIdleMinutes)
+                .putInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, medium.speechEngineIdleMinutes)
+                .putBoolean(SettingsPreferences.KEY_STT_KEEP_ENGINE_ALIVE, false)
         }
         editor.apply()
     }
