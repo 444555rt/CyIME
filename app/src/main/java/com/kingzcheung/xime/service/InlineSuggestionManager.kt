@@ -64,6 +64,11 @@ internal object InlineSuggestionViews {
     // Compose AndroidView 挂载时会用自己的 LayoutParams(-1/-2) 覆盖 contentView.layoutParams，
     // 必须在 inflate 回调第一时间记下系统报来的真实像素宽度，避免重组后丢失宽度变成占满整行或 0 宽。
     val widths = mutableStateMapOf<InlineSuggestionKey, Int>()
+    /** 向系统要的高度（像素，已夹进这条建议的规格）。候选栏比 44dp 高时比格子矮，显示时靠它上下居中。 */
+    private val heights = mutableStateMapOf<InlineSuggestionKey, Int>()
+
+    /** 这条建议实际要到的高度（像素）；还没要过是 null。 */
+    fun inflatedHeightPx(suggestion: Any?): Int? = (suggestion as? InlineSuggestion)?.let { heights[InlineSuggestionKey(it)] }
 
     operator fun get(suggestion: InlineSuggestion): InlineContentView? =
         views[InlineSuggestionKey(suggestion)]
@@ -119,10 +124,12 @@ internal object InlineSuggestionViews {
         } ?: size
         try {
             inflateFitted(suggestion, context, fitted, key)
+            heights[key] = fitted.height
         } catch (e: IllegalArgumentException) {
             android.util.Log.w("InlineSuggestion", "inflate rejected size $fitted: ${e.message}")
             views.remove(key)
             widths.remove(key)
+            heights.remove(key)
         }
     }
 
@@ -163,11 +170,13 @@ internal object InlineSuggestionViews {
     fun releaseAll() {
         views.keys.toList().forEach { release(it) }
         widths.clear()
+        heights.clear()
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun release(key: InlineSuggestionKey) {
         widths.remove(key)
+        heights.remove(key)
         views.remove(key)?.surfaceControl?.let { sc ->
             SurfaceControl.Transaction().reparent(sc, null).apply()
         }
