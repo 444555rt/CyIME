@@ -27,3 +27,11 @@ com.kingzcheung.xime.service.InlineSuggestionSizeTest
 
 # 1.16.11 剪贴板点「邮箱」闪退（#1016 #1023）：分类正则在长无 @ 记录上平方耗时，主线程无响应
 com.kingzcheung.xime.clipboard.ClipboardCategoryScanTest
+
+# 1.16.12 按键慢：按下先算 12-02 做好、12-11 被辅助码改动每键撤掉，九键先算 12-08 起一次没生效，没人发现
+com.kingzcheung.xime.rime.KeySpeculationTest
+com.kingzcheung.xime.service.T9SpeculationGateTest
+
+# 1.16.12 拼音气泡每帧叫醒主线程；每个词第一个字母整张键盘重组
+com.kingzcheung.xime.ui.keyboard.PreeditWindowGuardTest
+com.kingzcheung.xime.ui.keyboard.FirstLetterRecomposeGuardTest

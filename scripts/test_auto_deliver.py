@@ -131,6 +131,7 @@ class FakeRunner(m.Runner):
         self.bad_package = False; self.modify_during_build = False; self.remote_commit = None
         self.network_failure = False; self.submodule_status = None
         self.p0_gate = 'passed'  # 假构建顺带写 P0 门禁回执：'passed' / 'failed' / None（没跑）
+        self.latency_gate = 'passed'  # 同上，按键延迟回执
     def run(self, args, **kw):
         args = [str(a) for a in args]; self.calls.append(args)
         if args[0] == 'git':
@@ -209,11 +210,15 @@ class FakeDelivery(m.Delivery):
                 layoutGate='not-run',files=[dict(path=str(apk),sha256=m.digest(apk))]))
             if self.r.p0_gate:
                 gate = self.root/'app/build/reports/p0-gate'/f'{self.commit}.json'
-                receipt = m.read_json(gate) if gate.is_file() else dict(gateVersion=1, commit=self.commit, steps={}, apks={})
+                receipt = m.read_json(gate) if gate.is_file() else dict(gateVersion=2, commit=self.commit, steps={}, apks={})
                 receipt['passed'] = self.r.p0_gate == 'passed'
                 receipt['steps']['smoke'] = dict(status=self.r.p0_gate)
                 receipt['apks'][m.digest(apk)] = dict(path=apk.name, smoke=self.r.p0_gate)
                 m.write_json(gate, receipt)
+                if self.r.latency_gate:
+                    latency = self.root/'app/build/reports/latency-gate'/f'{self.commit}.json'
+                    m.write_json(latency, dict(commit=self.commit, passed=self.r.latency_gate == 'passed',
+                        failures=['14键 全部键: 中位 37.0 ms > 上限 33'], apkSha256=m.digest(apk)))
             if self.r.modify_during_build:
                 (self.root/'app/src/main/example.kt').write_text('changed concurrently')
         else: raise AssertionError(name)
@@ -326,6 +331,15 @@ class FlowTests(unittest.TestCase):
     def test_publish_refused_when_p0_gate_failed(self):
         self.runner.p0_gate = 'failed'
         with self.assertRaisesRegex(m.DeliveryError, 'P0 门禁没过'):
+            self.execute(publish=True)
+        self.assertEqual(self.runner.publish_count, 0)
+    def test_publish_refused_without_or_with_failed_latency_receipt(self):
+        self.runner.latency_gate = None
+        with self.assertRaisesRegex(m.DeliveryError, '延迟没测过'):
+            self.execute(publish=True)
+        self.runner.latency_gate = 'failed'
+        self.runner.build_count = 0
+        with self.assertRaisesRegex(m.DeliveryError, '延迟'):
             self.execute(publish=True)
         self.assertEqual(self.runner.publish_count, 0)
     def test_publish_refused_when_this_apk_was_not_smoke_tested(self):

@@ -5,19 +5,22 @@
 允许「测试没跑」（layoutGate: not-run）照样发。现在发布前必须对同一个提交、同一个安装包跑完：
 
   1. lint      scripts/p0_lint.py：会在边界条件下崩的写法只许减不许增，remember 放在 && 后面一处都不许有
-  2. scripts   scripts/test_p0_lint.py、test_p0_gate.py：检查脚本和门禁本身没坏
+  2. scripts   scripts/test_p0_lint.py、test_p0_gate.py、test_latency_gate.py：检查脚本和门禁本身没坏
   3. unit      scripts/p0_tests.txt 里的单元测试（每个历史 P0 的回归测试 + 布局尺寸属性测试 + 故障注入）
   4. native    整句模型文件损坏的故障注入（librime-t9 NgramModel 测试）
-  5. smoke     Release 包装到测试设备上：切到本输入法、点输入框弹键盘、打字上屏、收起再弹 5 次、
+  5. latency   把要发的包（给了两版时测大的那个，即完整版）装到测试设备，按固定按键流打字录每键耗时，
+               scripts/latency_gate.py 判：先算没生效、超过 latency_budget.json、比上一版慢，都不过
+  6. smoke     Release 包装到测试设备上：切到本输入法、点输入框弹键盘、打字上屏、收起再弹 5 次、
                查崩溃/ANR，最后切回原来的输入法。不转屏、不清数据、不卸载、不降级。
 
-回执：app/build/reports/p0-gate/<提交>.json。scripts/auto-deliver.py 和打包脚本发布前读它：
-提交对不上、有一步没过、要发的安装包没在这台设备上冒烟过，一律不发。没有跳过开关。
+回执：app/build/reports/p0-gate/<提交>.json，延迟另有 app/build/reports/latency-gate/<提交>.json。scripts/auto-deliver.py 和打包脚本发布前读它：
+提交对不上、有一步没过、要发的安装包没在这台设备上冒烟过、延迟没测过或测的不是要发的包，一律不发。没有跳过开关。
 
 用法（工作区必须干净）：
   python -I scripts/p0_gate.py --serial <测试设备> --apk <Release 安装包> [--apk <另一版>]
 不允许的设备（例如他自己正在用的手机）放在环境变量 CYIME_P0_FORBIDDEN_SERIALS（逗号分隔），
-门禁拒绝在这些设备上安装或操作。只用标准库。
+门禁拒绝在这些设备上安装或操作。录延迟的驱动脚本在本机，用环境变量 CYIME_LATENCY_DRIVER 或
+--latency-driver 给路径；没给就算没过。只用标准库。
 """
 from __future__ import annotations
 
@@ -35,9 +38,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "com.cyletix.cyime"
-GATE_VERSION = 1
+GATE_VERSION = 2  # 2：加了 latency，旧回执不认
 NATIVE_FILTER = "*NgramModel*"
 SHOW_HIDE_ROUNDS = 5
+# 预算里的方案名 -> 驱动写的日志名（latency-<名>.log、meta-<名>.json）
+LATENCY_RUNS = {"26键": "full", "14键": "k14", "小鹤": "flypy", "九键": "t9"}
 
 
 class GateError(RuntimeError):
@@ -54,6 +59,25 @@ def digest(path: Path) -> str:
 
 def receipt_path(root: Path, commit: str) -> Path:
     return root / "app/build/reports/p0-gate" / f"{commit}.json"
+
+
+def latency_receipt_path(root: Path, commit: str) -> Path:
+    return root / "app/build/reports/latency-gate" / f"{commit}.json"
+
+
+def check_latency_receipt(root: Path, commit: str, shas) -> dict:
+    """这个提交测过延迟、过了，而且测的就是 [shas] 里的某个安装包。"""
+    path = latency_receipt_path(root, commit)
+    if not path.is_file():
+        raise GateError(f"没有延迟回执 {path.relative_to(root).as_posix()}：按键延迟没测过，不发")
+    receipt = json.loads(path.read_text(encoding="utf-8"))
+    if receipt.get("commit") != commit:
+        raise GateError("延迟回执不是这个提交的，重测")
+    if receipt.get("passed") is not True:
+        raise GateError("按键延迟没过：" + "；".join(receipt.get("failures") or ["未知"]))
+    if receipt.get("apkSha256") not in shas:
+        raise GateError("延迟测的不是要发的安装包，重测")
+    return receipt
 
 
 def read_tests(path: Path) -> list[str]:
@@ -83,6 +107,8 @@ def check_receipt(root: Path, commit: str, artifacts: list[dict]) -> dict:
         sha = artifact["sha256"].lower()
         if smoked.get(sha, {}).get("smoke") != "passed":
             raise GateError(f"{Path(artifact['path']).name} 没在测试设备上冒烟过（sha256 {sha[:12]}），不发")
+    # 两版可以分开发：认门禁这一轮一起冒烟过的包，延迟测的是其中一个就行。
+    check_latency_receipt(root, commit, set(smoked))
     return receipt
 
 
@@ -100,11 +126,13 @@ class Runner:
 
 
 class Gate:
-    def __init__(self, root: Path, serial: str, apks: list[Path], runner=None, adb="adb", log=print):
+    def __init__(self, root: Path, serial: str, apks: list[Path], runner=None, adb="adb", log=print,
+                 latency_driver: Path | None = None):
         self.root, self.serial, self.apks = root, serial, apks
         self.r = runner or Runner(root)
         self.adb = adb
         self.log = log
+        self.latency_driver = latency_driver
         self.steps: dict[str, dict] = {}
         self.smoked: dict[str, dict] = {}
 
@@ -132,7 +160,7 @@ class Gate:
         return ""
 
     def script_tests(self):
-        for script in ("scripts/test_p0_lint.py", "scripts/test_p0_gate.py"):
+        for script in ("scripts/test_p0_lint.py", "scripts/test_p0_gate.py", "scripts/test_latency_gate.py"):
             self.r.run([sys.executable, "-I", script])
         return ""
 
@@ -158,13 +186,72 @@ class Gate:
         self.r.run([shell, str(script), "-f", NATIVE_FILTER], timeout=3600)
         return NATIVE_FILTER
 
-    def smoke(self):
+    def require_device(self):
         forbidden = {s.strip() for s in os.environ.get("CYIME_P0_FORBIDDEN_SERIALS", "").split(",") if s.strip()}
         if not self.serial or self.serial in forbidden:
-            raise GateError(f"设备 {self.serial or '（没给）'} 不许用来冒烟")
+            raise GateError(f"设备 {self.serial or '（没给）'} 不许用来跑门禁")
         devices = self.r.run([self.adb, "devices"]).stdout
         if not re.search(rf"^{re.escape(self.serial)}\s+device\s*$", devices, re.M):
             raise GateError(f"设备 {self.serial} 没连上")
+
+    def latency_baseline(self, commit: str) -> Path | None:
+        """上一个发布版（打了标签的提交）的延迟回执；还没有发布版测过就用最近一个过了的祖先提交。"""
+        tagged = set(self.git("log", "--tags", "--no-walk", "--format=%H").split())
+        nearest = None
+        for sha in self.git("log", "--format=%H", commit).split():
+            path = latency_receipt_path(self.root, sha)
+            if sha == commit or not path.is_file():
+                continue
+            if json.loads(path.read_text(encoding="utf-8")).get("passed") is not True:
+                continue
+            if sha in tagged:
+                return path
+            nearest = nearest or path
+        return nearest
+
+    def latency(self):
+        commit = self.git("rev-parse", "HEAD")
+        out = latency_receipt_path(self.root, commit)
+        out.unlink(missing_ok=True)  # 上一次的回执不算这一次的
+        self.require_device()
+        driver = self.latency_driver
+        if not driver or not driver.is_file():
+            raise GateError(f"没有录延迟的驱动脚本（{driver or '没给'}）：设 CYIME_LATENCY_DRIVER 或 --latency-driver")
+        if "mInputShown=true" in self.sh("dumpsys", "input_method"):
+            raise GateError("设备上键盘正弹着，可能有人在用，不装不测")
+        apk = max(self.apks, key=lambda p: p.stat().st_size)  # 大的是带模型的完整版
+        sha = digest(apk)
+        self.r.run([self.adb, "-s", self.serial, "install", "-r", str(apk)], timeout=600)
+        self.sh("cmd", "package", "compile", "-m", "speed", "-f", PACKAGE, timeout=900)
+        logs = self.root / "app/build/reports/latency-gate" / f"{commit}-logs"
+        shutil.rmtree(logs, ignore_errors=True)  # 这一轮没录成时不能拿上一轮的日志判
+        logs.mkdir(parents=True)
+        self.r.run([sys.executable, "-I", str(driver), "--serial", self.serial, "--out-dir", str(logs), *LATENCY_RUNS],
+                   timeout=3600)
+        args = [sys.executable, "-I", "scripts/latency_gate.py", "--budget", "scripts/latency_budget.json",
+                "--out", str(out)]
+        for name, short in LATENCY_RUNS.items():
+            meta = logs / f"meta-{short}.json"
+            measured = json.loads(meta.read_text(encoding="utf-8")).get("apk_sha256") if meta.is_file() else None
+            if measured != sha:
+                raise GateError(f"{name} 录的不是要发的安装包（{str(measured)[:12]}，应为 {sha[:12]}）")
+            args += ["--run", f"{name}={logs / f'latency-{short}.log'}", "--meta", f"{name}={meta}"]
+        baseline = self.latency_baseline(commit)
+        if baseline:
+            args += ["--baseline", str(baseline)]
+        proc = self.r.run(args, check=False)
+        if not out.is_file():
+            raise GateError("latency_gate.py 没写回执：\n" + (proc.stdout + proc.stderr)[-2000:])
+        receipt = json.loads(out.read_text(encoding="utf-8"))
+        receipt.update(commit=commit, apk=apk.name, apkSha256=sha, baseline=baseline.stem if baseline else None)
+        out.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        check_latency_receipt(self.root, commit, {sha})
+        if proc.returncode != 0:
+            raise GateError(f"latency_gate.py 退出码 {proc.returncode}")
+        return "；".join(f"{n} 中位 {r['all']['median_ms']} p90 {r['all']['p90_ms']} ms" for n, r in receipt["runs"].items())
+
+    def smoke(self):
+        self.require_device()
         before = self.sh("settings", "get", "secure", "default_input_method").strip()
         results = []
         try:
@@ -261,6 +348,7 @@ class Gate:
         self.step("scripts", self.script_tests)
         self.step("unit", self.unit)
         self.step("native", self.native)
+        self.step("latency", self.latency)
         self.step("smoke", self.smoke)
         if self.git("rev-parse", "HEAD") != commit or self.git("status", "--porcelain", "--untracked-files=no"):
             raise GateError("门禁跑的过程中源码变了，回执作废，重跑")
@@ -280,9 +368,12 @@ def main(argv=None) -> int:
     ap.add_argument("--serial", required=True, help="测试设备（不能是他自己在用的手机）")
     ap.add_argument("--apk", action="append", required=True, type=Path, help="要发的 Release 安装包，可多次")
     ap.add_argument("--adb", default=shutil.which("adb") or "adb")
+    ap.add_argument("--latency-driver", type=Path, default=os.environ.get("CYIME_LATENCY_DRIVER") or None,
+                    help="在设备上打字录延迟的脚本（默认读 CYIME_LATENCY_DRIVER）")
     a = ap.parse_args(argv)
     try:
-        receipt = Gate(ROOT, a.serial, [p.resolve() for p in a.apk], adb=a.adb).run()
+        receipt = Gate(ROOT, a.serial, [p.resolve() for p in a.apk], adb=a.adb,
+                       latency_driver=Path(a.latency_driver).resolve() if a.latency_driver else None).run()
     except GateError as exc:
         print(f"[P0] 门禁没跑完：{exc}", file=sys.stderr)
         return 2

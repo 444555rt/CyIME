@@ -3,6 +3,7 @@ Run: python scripts/test_p0_gate.py
 No build, device or network access.
 """
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,8 +19,9 @@ EDIT = ('<node index="0" text="{text}" class="android.widget.EditText" package="
 
 
 class FakeRunner:
-    def __init__(self, root, typed='你好', shown=True, crash='', unit_ok=True):
+    def __init__(self, root, typed='你好', shown=True, crash='', unit_ok=True, slow='', measured=None):
         self.root, self.typed, self.shown, self.crash, self.unit_ok = root, typed, shown, crash, unit_ok
+        self.slow, self.measured = slow, measured
         self.calls = []
         self.dumps = 0
 
@@ -41,11 +43,25 @@ class FakeRunner:
                 self.dumps += 1
                 out = '<hierarchy>' + EDIT.format(text=self.typed if self.dumps > 1 else '') + '</hierarchy>'
             elif cmd[:2] == ['dumpsys', 'input_method']:
-                out = 'mInputShown=true' if self.shown else 'mInputShown=false'
+                # 点了输入框才弹；装包测延迟之前键盘得是收着的。
+                tapped = any('tap' in c for c in self.calls)
+                out = 'mInputShown=true' if self.shown and tapped else 'mInputShown=false'
             elif cmd[0] == 'pidof':
                 out = '1234\n'
             elif cmd[0] == 'logcat':
                 out = self.crash
+        elif any(a.endswith('driver.py') for a in args):
+            out_dir = Path(args[args.index('--out-dir') + 1])
+            sha = self.measured or m.digest(self.root / 'out/app-release.apk')
+            for short in m.LATENCY_RUNS.values():
+                (out_dir / f'latency-{short}.log').write_text('x', encoding='utf-8')
+                (out_dir / f'meta-{short}.json').write_text(json.dumps({'apk_sha256': sha}), encoding='utf-8')
+        elif any(a.endswith('latency_gate.py') for a in args) and '--out' in args:
+            stats = {'keys': 200, 'median_ms': 21.0, 'p90_ms': 30.0}
+            Path(args[args.index('--out') + 1]).write_text(json.dumps({
+                'passed': not self.slow, 'failures': [self.slow] if self.slow else [],
+                'runs': {n: {'all': stats} for n in m.LATENCY_RUNS}}), encoding='utf-8')
+            return subprocess.CompletedProcess(args, 1 if self.slow else 0, '', '')
         elif any('testDebugUnitTest' in a for a in args) and not self.unit_ok:
             raise m.GateError('2 tests failed')
         return subprocess.CompletedProcess(args, 0, out, '')
@@ -64,11 +80,13 @@ class GateTest(unittest.TestCase):
         self.apk = self.root / 'out/app-release.apk'
         self.apk.parent.mkdir()
         self.apk.write_bytes(b'APK')
+        self.driver = self.root / 'out/driver.py'
+        self.driver.write_text('', encoding='utf-8')
         self.commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=self.root, capture_output=True,
                                      text=True, check=True).stdout.strip()
 
     def gate(self, runner, serial='TABLET'):
-        return m.Gate(self.root, serial, [self.apk], runner=runner, log=lambda *_: None)
+        return m.Gate(self.root, serial, [self.apk], runner=runner, log=lambda *_: None, latency_driver=self.driver)
 
     def run_gate(self, runner, serial='TABLET'):
         with mock.patch.object(m.time, 'sleep', lambda *_: None):
@@ -108,6 +126,45 @@ class GateTest(unittest.TestCase):
         self.assertFalse(self.run_gate(FakeRunner(self.root, shown=False))['passed'])
         crash = 'E AndroidRuntime: Process: com.cyletix.cyime, PID: 1234\n'
         self.assertFalse(self.run_gate(FakeRunner(self.root, crash=crash))['passed'])
+
+    def test_slow_wrong_or_unmeasured_latency_blocks(self):
+        artifact = dict(path=str(self.apk), sha256=m.digest(self.apk))
+        receipt = self.run_gate(FakeRunner(self.root, slow='14键 全部键: 中位 37.0 ms > 上限 33'))
+        self.assertFalse(receipt['passed'])
+        self.assertIn('37.0', receipt['steps']['latency']['detail'])
+        self.assertEqual(receipt['steps']['smoke']['status'], 'passed')
+        self.assertFalse(self.run_gate(FakeRunner(self.root, measured='0' * 64))['passed'])
+        self.assertTrue(self.run_gate(FakeRunner(self.root))['passed'])
+        # p0 回执说过了、延迟回执没了或被换成别的包：照样不发。
+        path = m.latency_receipt_path(self.root, self.commit)
+        good = path.read_text(encoding='utf-8')
+        path.write_text(good.replace(artifact['sha256'], '0' * 64), encoding='utf-8')
+        with self.assertRaisesRegex(m.GateError, '不是要发的安装包'):
+            m.check_receipt(self.root, self.commit, [artifact])
+        path.unlink()
+        with self.assertRaisesRegex(m.GateError, '延迟没测过'):
+            m.check_receipt(self.root, self.commit, [artifact])
+        self.driver.unlink()
+        self.assertIn('驱动', self.run_gate(FakeRunner(self.root))['steps']['latency']['detail'])
+
+    def test_latency_is_compared_with_the_last_release_not_the_last_build(self):
+        def commit(tag=None):
+            subprocess.run(['git', 'commit', '-q', '--allow-empty', '-m', 'x'], cwd=self.root, check=True)
+            if tag:
+                subprocess.run(['git', 'tag', tag], cwd=self.root, check=True)
+            sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+            path = m.latency_receipt_path(self.root, sha)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({'passed': True, 'runs': {}}), encoding='utf-8')
+            return sha
+        gate = self.gate(FakeRunner(self.root))
+        self.assertIsNone(gate.latency_baseline(self.commit))
+        nearest = commit()
+        head = commit()
+        self.assertEqual(nearest, gate.latency_baseline(head).stem)
+        released = commit('1.0.0')
+        commit()
+        self.assertEqual(released, gate.latency_baseline(commit()).stem)
 
     def test_failed_unit_tests_fail_the_gate(self):
         receipt = self.run_gate(FakeRunner(self.root, unit_ok=False))
