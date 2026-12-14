@@ -157,6 +157,8 @@ class SettingsEffectGateTest {
             "cyime_english" to "英文",
             "cyime_k14_english" to "英文",
             "cyime_t9_english" to "英文",
+            "wubi86_pinyin" to "五笔方案一直没接中文输出开关；这份从 assets/rime 的上游方案搬来，只为加打满 4 码自动上屏（#590）",
+            "wubi86_trad_pinyin" to "同上",
         )
 
         /** 中文输出页的开关 → 方案里读它的选项名或过滤器。 */

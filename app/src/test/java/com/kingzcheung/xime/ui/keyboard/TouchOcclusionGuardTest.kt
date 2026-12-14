@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /**
@@ -20,6 +21,7 @@ import java.io.File
  * 拼音气泡每个 Popup 藏起来时都要把整窗透明度设成 0（[PreeditWindowAlpha]）。
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class TouchOcclusionGuardTest {
     private val root = File("src/main/java")
 
