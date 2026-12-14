@@ -21,8 +21,12 @@ import kotlin.math.sqrt
 internal object TypoCorrection {
     const val MIN_LENGTH = 2
     private const val MAX_LENGTH = 24
-    /** 每次最多给几个纠正。 */
-    const val LIMIT = 2
+    /**
+     * 每次最多给几个纠正。12-14 平板 gi7：2 个时 ot 只给 to、it（对调、正左右按偏都比斜着的 t→f 便宜），of 排第三被截掉。
+     * 改 3 个（英文 1000 常用词按偏，真代码 + 双词表，平板键位）：非词按偏前 5 有目标 99.0→99.6%，真词按偏前 5 28.0→29.0%；
+     * 打对的整词候选栏前 6 有变化 2.4% 不变，打一半（一半本身是词）目标不在前 6 47.2→47.3%。4 个只再多 0.0–0.2 点。
+     */
+    const val LIMIT = 3
 
     /** 前一个词 + 这个词的代价 -ln P(词|前词)，单位 nat；[previous] 为空时只看这个词本身。词都是小写、去撇号。 */
     fun interface Context {

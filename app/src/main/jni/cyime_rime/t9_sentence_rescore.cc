@@ -351,6 +351,8 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
   // The best sentence read through a fuzzy spelling when a typed one was chosen instead (see below).
   an<Sentence> fuzzy_choice;
   double fuzzy_score = -std::numeric_limits<double>::infinity();
+  // The best corrected sentence when none leads (see the slip rule below); it follows the typed choice.
+  an<Sentence> kept_fix;
   if (runners_up) {
     runners_up->clear();
     for (const auto& sentence : *sentences)
@@ -861,12 +863,20 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
           if (value > chosen_score) { chosen_score = value; chosen = typed; }
         }
       }
+      // 2026-12-14 (14 keys, tablet gi7): a corrected sentence that does not lead by the margin was dropped from the
+      // menu altogether, so a slip onto the key above, below or beside was lost even in the expanded candidates
+      // (4,812 one-slip sentences of tune-1127 with the measured keys: the target nowhere in the first 30 for 44%).
+      // The best of them now follows the typed choice instead; the typed choice still leads. Same sentences, same
+      // scores, nothing more is built: one-slip target in the first 5 55.9% -> 62.7%, typed right unchanged
+      // (first 74.5%, first 5 77.8%), cloud per key median 2.35 -> 2.40 ms, p90 13.9 -> 14.0 ms.
       an<Sentence> fixed;
       double fixed_score = chosen_score;
+      double kept_score = -std::numeric_limits<double>::infinity();
       for (const auto& sentence : *sentences) {
         if (!corrected(sentence)) continue;
         const double value = total(*sentence) - slip_margin * slips_of(sentence);
         if (value > fixed_score) { fixed_score = value; fixed = sentence; }
+        if (value > kept_score) { kept_score = value; kept_fix = sentence; }
       }
       if (fixed) {
         sentences->clear();
@@ -883,6 +893,8 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
       sentences->push_back(chosen);
       if (fuzzy_choice && fuzzy_choice->text() != chosen->text() && fuzzy_choice->text() != near_choice->text())
         sentences->push_back(fuzzy_choice);
+      if (kept_fix && kept_fix->text() != chosen->text() && kept_fix->text() != near_choice->text())
+        sentences->push_back(kept_fix);
       return;
     }
   }
@@ -891,6 +903,7 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
   if (fuzzy_choice && fuzzy_choice->text() != chosen->text())
     sentences->push_back(fuzzy_choice);
   if (rime_best && rime_best != chosen && corrected(rime_best)) sentences->push_back(rime_best);
+  if (kept_fix && kept_fix != rime_best && kept_fix->text() != chosen->text()) sentences->push_back(kept_fix);
 }
 
 namespace {

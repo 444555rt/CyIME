@@ -107,6 +107,14 @@ class TypoCorrectionTest {
     }
 
     // 12-14 审计：原来只要还能补全就一个改正都不给（thr 拿不到 the），两个字母的 ot 也拿不到 of。
+    @Test fun `a slip that is a third choice still shows - ot gives of after to and it`() {
+        // 12-14 平板 gi7：对调（to）和正左右按偏（it）都比斜着的 t→f 便宜，最多 2 个时 of 被截掉。
+        val ranks = mapOf("of" to 1, "to" to 4, "it" to 9, "ot" to 5270)
+        val fixes = TypoCorrection.scored("ot", letters) { w -> ranks[w]?.let { w to it } }.map { it.first }
+        assertEquals(listOf("to", "it", "of"), fixes)
+        assertTrue(fixes.size <= TypoCorrection.LIMIT)
+    }
+
     @Test fun `corrections and completions are ranked together`() {
         val ranks = mapOf("the" to 0, "of" to 1, "you" to 7, "three" to 300, "through" to 200, "throw" to 900, "touch" to 800)
         fun rank(w: String) = ranks[w]?.let { w to it }

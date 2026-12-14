@@ -1079,8 +1079,13 @@ class PolicyTranslation : public Translation {
     }
     // Merged keys (14 keys, translator/cyime_merged_key_neighbors): a key covers two letters, so nearly every word is
     // one neighbouring key away from what was typed, and corrected words filled the menu (yijinghao: 于静瑶, 偷井盖
-    // before 已经; taidake: 还打嗝, 要发歌). Only the first corrected reading of all the keys stays (太大了 for 太大可,
-    // the word or the sentence the word model chose); corrected words for part of the keys are dropped.
+    // before 已经; taidake: 还打嗝, 要发歌). Only the first [kMergedWholeCorrections] corrected readings of all the keys
+    // stay (太大了 for 太大可, the word or the sentence the word model chose); corrected words for part of the keys are
+    // dropped. 2026-12-14 (tablet gi7, ZGUBGGUO: o pressed as the ui key): with one, 在英国 (Z read as zai, plus a slip)
+    // came first and took the place, and 中国 was nowhere, not even in the expanded candidates. Three, measured on the
+    // 4,812 one-slip sentences of tune-1127 with the measured keys (together with the corrected sentence kept behind
+    // the typed choice, t9_sentence_rescore.cc): target in the first 5 62.7% -> 65.8%; typed right first 74.5%
+    // unchanged, first 5 77.8% -> 77.7% (5 of 6,457 moved from 5th to 6th or 7th); cloud per key median +0.1 ms.
     if (merged_corrections_) {
       if (const auto p = As<Phrase>(Candidate::GetGenuineCandidate(cand))) {
         const auto& marks = p->correction_marks();
@@ -1088,8 +1093,9 @@ class PolicyTranslation : public Translation {
           // One slip corrects one syllable. A reading through more corrected syllables (GABGZGUBQUE: 当众侮辱 for
           // 刚准确) is listed only where the word model put it first (t9/slip_correction_margin, paid per syllable).
           const bool one_slip = std::count(marks.begin(), marks.end(), '=') == 1;
-          if (cand->end() != end_ || merged_corrected_whole_ || (!one_slip && !head_.empty())) return nullptr;
-          merged_corrected_whole_ = true;
+          if (cand->end() != end_ || merged_corrected_whole_ >= kMergedWholeCorrections || (!one_slip && !head_.empty()))
+            return nullptr;
+          ++merged_corrected_whole_;
         }
       }
     }
@@ -1114,7 +1120,9 @@ class PolicyTranslation : public Translation {
   size_t end_, position_ = 0, tail_position_ = 0;
   bool drop_corrections_ = false;
   bool merged_corrections_ = false;
-  bool merged_corrected_whole_ = false;
+  // Corrected readings of all the keys listed so far (merged keys); see Prepare.
+  static constexpr int kMergedWholeCorrections = 3;
+  int merged_corrected_whole_ = 0;
   bool common_english_only_ = false;
   CandidateList head_;
   CandidateList tail_;  // read ahead past the first 64 for a mixed word (deep_mixed), not yet prepared
