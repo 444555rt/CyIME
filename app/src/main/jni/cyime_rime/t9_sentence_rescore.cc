@@ -869,6 +869,8 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
       // The best of them now follows the typed choice instead; the typed choice still leads. Same sentences, same
       // scores, nothing more is built: one-slip target in the first 5 55.9% -> 62.7%, typed right unchanged
       // (first 74.5%, first 5 77.8%), cloud per key median 2.35 -> 2.40 ms, p90 13.9 -> 14.0 ms.
+      // 14 keys only (slip_only): with 26 keys it put a wrong sentence second behind a correctly typed one
+      // (今天晚上有空吗, then 今天晚上有龙马: 184 of 1,410 lexicon regression rows, none of them better for it).
       an<Sentence> fixed;
       double fixed_score = chosen_score;
       double kept_score = -std::numeric_limits<double>::infinity();
@@ -876,7 +878,7 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
         if (!corrected(sentence)) continue;
         const double value = total(*sentence) - slip_margin * slips_of(sentence);
         if (value > fixed_score) { fixed_score = value; fixed = sentence; }
-        if (value > kept_score) { kept_score = value; kept_fix = sentence; }
+        if (slip_only && value > kept_score) { kept_score = value; kept_fix = sentence; }
       }
       if (fixed) {
         sentences->clear();
