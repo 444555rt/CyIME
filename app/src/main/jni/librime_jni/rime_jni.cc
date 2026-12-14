@@ -151,7 +151,7 @@ public:
     }
 
     void startup(const char* user_data_dir, const char* shared_data_dir) {
-        if (!rime) {
+        if (!rime) {  // p0-ok: startup 本身负责 setup/initialize
             LOGE("Rime API not available");
             return;
         }
@@ -192,7 +192,7 @@ public:
     }
 
     Bool startMaintenance(bool full) {
-        if (!rime) {
+        if (!rime || !initialized_) {
             LOGE("startMaintenance: rime not available");
             return false;
         }
@@ -205,7 +205,7 @@ public:
     }
 
     bool createSession() {
-        if (!rime) return false;
+        if (!rime || !initialized_) return false;
         session_id_ = rime->create_session();
         if (session_id_ != 0) {
             LOGI("Session created: %lu", (unsigned long)session_id_);
@@ -224,7 +224,7 @@ public:
     }
 
     bool isMaintaining() {
-        if (!rime) return false;
+        if (!rime || !initialized_) return false;
         // librime API 使用 is_maintenance_mode
         return rime->is_maintenance_mode();
     }
@@ -1379,7 +1379,7 @@ public:
     // 列同 inspectCandidates。不提交、不学习（无痕），不碰正在打字的那个会话；九键临时会话顶掉的 T9Processor 指针用完放回。
     std::vector<std::vector<std::string>> lookupCandidates(const std::string& schema, const std::string& code, size_t limit) {
         std::vector<std::vector<std::string>> rows;
-        if (!rime || schema.empty() || code.empty()) return rows;
+        if (!rime || !initialized_ || schema.empty() || code.empty()) return rows;
         rime::T9Processor* live_t9 = rime::T9ProcessorRequire();
         const RimeSessionId id = rime->create_session();
         if (!id) return rows;
@@ -1398,7 +1398,7 @@ public:
     // 查词页「添加」查不到的词：和打字时选过一次一样（他 11-30「不另开一套」）。临时会话里打 [code]，
     // 从左到右每次选能接上 [word] 的最长候选，选完整个词上屏，引擎照常记进用户词库。上屏的正好是 [word] 才算成功。
     bool learnWord(const std::string& schema, const std::string& code, const std::string& word) {
-        if (!rime || schema.empty() || code.empty() || word.empty()) return false;
+        if (!rime || !initialized_ || schema.empty() || code.empty() || word.empty()) return false;
         rime::T9Processor* live_t9 = rime::T9ProcessorRequire();
         const RimeSessionId id = rime->create_session();
         if (!id) return false;
@@ -1833,7 +1833,7 @@ public:
     }
 
     bool reloadSessionAfterMaintenance() {
-        if (!rime || rime->is_maintenance_mode()) return false;
+        if (!rime || !initialized_ || rime->is_maintenance_mode()) return false;
         const auto schema = session_id_ ? getCurrentSchema() : schema_before_maintenance_;
         schema_before_maintenance_.clear();
         if (session_id_) rime->destroy_session(session_id_);
@@ -2005,7 +2005,7 @@ public:
     }
 
     void getAvailableSchemas(std::vector<std::pair<std::string, std::string>>& schemas) {
-        if (!rime) return;
+        if (!rime || !initialized_) return;
         
         RimeSchemaList schema_list = {0};
         if (rime->get_schema_list(&schema_list)) {
@@ -2025,7 +2025,7 @@ public:
     // 查找词汇的编码
     // 使用 reverse_lookup_dictionary API 反查字符编码
     bool lookupText(const char* text, std::string& outCode, bool primary_only) {
-        if (!rime || !text) return false;
+        if (!rime || !initialized_ || !text) return false;
         LOGD("lookupText: word='%s'", text);
         
         auto* component = rime::ReverseLookupDictionary::Require("reverse_lookup_dictionary");
@@ -2083,7 +2083,7 @@ public:
     }
     
     bool deploy() {
-        if (!rime) {
+        if (!rime || !initialized_) {
             LOGE("deploy: rime not available");
             return false;
         }
@@ -2143,7 +2143,7 @@ public:
     // 编译会原地改写 build 里的文件（mapped_file.cc Resize），所以照旧先关会话、编完再开。任何一步失败返回 false，
     // 由调用方退回原来的维护部署。
     bool deploySchemaListChange(const std::vector<std::string>& added) {
-        if (!rime || rime->is_maintenance_mode()) return false;
+        if (!rime || !initialized_ || rime->is_maintenance_mode()) return false;
         rime::LoadModules(rime::kDeployerModules);
         std::vector<std::string> sources;
         for (const auto& id : added) {
@@ -2175,7 +2175,7 @@ public:
     }
 
     bool deploySchema(const char* schemaId) {
-        if (!rime) {
+        if (!rime || !initialized_) {
             LOGE("deploySchema: rime not available");
             return false;
         }
@@ -2229,7 +2229,7 @@ public:
     }
 
     void updateLastBuildTime() {
-        if (!rime) return;
+        if (!rime || !initialized_) return;
         RimeConfig config;
         if (rime->config_open("user", &config)) {
             int now = (int)(time(nullptr));
@@ -2247,7 +2247,7 @@ public:
     //    Schema 无效。旧实现只有第 1 步，部署/会话重建后无人再调 setPageSize 时
     //    候选数漂移回方案自带值（内置/第三方方案多为 PC 默认 5，不适配手机）。
     void applyPageSizeOverride(const char* schema_id) {
-        if (!rime || page_size_override_ <= 0 || !schema_id) return;
+        if (!rime || !initialized_ || page_size_override_ <= 0 || !schema_id) return;
         // The caller may pass a pointer owned by the schema that ApplySchema replaces.
         const std::string target_schema_id(schema_id);
         schema_id = target_schema_id.c_str();
@@ -2286,7 +2286,7 @@ public:
     }
 
     void setPageSize(const char* schema_id, int page_size) {
-        if (!rime) {
+        if (!rime || !initialized_) {
             LOGE("setPageSize: rime not available");
             return;
         }

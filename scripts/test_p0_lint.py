@@ -117,6 +117,32 @@ class P0LintTest(unittest.TestCase):
             (test_dir / 'T.kt').write_text('val k = key!!\n', encoding='utf-8')
             self.assertEqual(m.scan(t.root), {})
 
+    def test_jni_call_before_engine_setup_is_caught(self):
+        # 12-14 模拟器：引擎没 setup 时读方案列表，librime 空指针，整个进程闪退。
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Tree(tmp)
+            jni = t.root / 'app/src/main/jni/librime_jni/rime_jni.cc'
+            jni.parent.mkdir(parents=True)
+            jni.write_text('void startup() {\n'
+                           '    if (!rime) {  // p0-ok: startup 本身负责 setup\n'
+                           '}\n'
+                           'void getAvailableSchemas() {\n'
+                           '    if (!rime) return;\n'
+                           '    if (!rime || !text) return false;\n'
+                           '    if (!rime || !initialized_) return;\n'
+                           '    if (!rime || !session_id_) return "";\n'
+                           '    if (!rime->select_schema(id, s)) return {};\n'
+                           '    if (!rime::GetStore()->Set(x)) return false;\n'
+                           '}\n', encoding='utf-8')
+            found = m.scan(t.root)
+            self.assertEqual([n for n, _ in found['jni-unready'][
+                'app/src/main/jni/librime_jni/rime_jni.cc']], [5, 6])
+            self.assertEqual(t.run('--update')[0], 1, '不许进基线')
+
+    def test_real_rime_jni_has_no_unready_call(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertNotIn('jni-unready', m.scan(root))
+
 
 if __name__ == '__main__':
     unittest.main()

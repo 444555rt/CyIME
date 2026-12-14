@@ -9,6 +9,8 @@
   remember-cond && remember… / || remember…：@Composable 记忆调用放在短路后面，槽位错位（1.16.11 手写闪退）。一处都不许有
   remember-elvis ?: remember…：左边由空变非空时同样错位；左边是整个键盘不变的 CompositionLocal 时才安全
   div-size      / X.size、/ X.count()、/ X.length：长度为 0 时整数除零崩、浮点出 NaN/Infinity
+  jni-unready   rime_jni.cc 里只判 !rime 就调 librime：引擎还没 setup/initialize 时空指针崩（12-14 读方案列表闪退）。
+                要么判 !session_id_（会话只在初始化后才有），要么判 !initialized_。一处都不许有
 
 用法：
   python -I scripts/p0_lint.py              # 检查：任何文件任何规则的数量比基线多就失败（exit 1），列出新增的行
@@ -69,8 +71,12 @@ MULTILINE = {
     "remember-elvis": re.compile(r"\?:\s*\(*\s*" + REMEMBER),
 }
 
+# librime 入口：只判 API 指针不够，还要判引擎已初始化（或已有会话）。
+JNI_SOURCES = ("app/src/main/jni/librime_jni/rime_jni.cc",)
+JNI_UNREADY = re.compile(r"\(\s*!rime\b(?!\s*->|::)(?!\s*\|\|\s*!(?:session_id_|initialized_)\b)")
+
 # 一处都不许有的规则（已经清零，再出现就是新写的）。
-STRICT = ("remember-cond",)
+STRICT = ("remember-cond", "jni-unready")
 
 
 def scan_file(path: Path) -> dict[str, list[tuple[int, str]]]:
@@ -120,6 +126,14 @@ def scan(root: Path = ROOT) -> dict[str, dict[str, list[tuple[int, str]]]]:
             rel = path.relative_to(root).as_posix()
             for rule, items in scan_file(path).items():
                 result.setdefault(rule, {})[rel] = items
+    for rel in JNI_SOURCES:
+        path = root / rel
+        if not path.is_file():
+            continue
+        items = [(no, line.strip()[:160]) for no, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1)
+                 if JNI_UNREADY.search(line) and "p0-ok:" not in line]
+        if items:
+            result.setdefault("jni-unready", {})[rel] = items
     return result
 
 

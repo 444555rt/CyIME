@@ -1599,6 +1599,8 @@ class RimeEngine {
     @Volatile private var schemaListCache: Pair<Long, Array<String>>? = null
 
     fun getAvailableSchemas(): Array<String> {
+        // 引擎没 setup 时 librime 读方案列表空指针崩（模拟器 RimeEngineTest 12-14 抓到，整个进程闪退）。
+        if (!isInitialized) return emptyArray()
         if (nativeIsMaintaining()) {
             // 维护中列表随时会变：不用也不存，维护完重新读。
             schemaListCache = null
