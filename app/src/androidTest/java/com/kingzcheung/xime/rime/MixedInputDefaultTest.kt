@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * 中英混输不看开关（12-14 他「该打不出来的中英混输还是打不出来」；12-04 他定：常用的英文词一律出，开关只管不常用的）。
- * 开关关着（默认）：常用英文词夹在中文里整句能出；纯中文照旧第一。
+ * 开关关着（默认）：常用英文词夹在中文里整句能出；纯中文照旧第一。26 键、14 键、九键都一样。
  */
 class MixedInputDefaultTest {
     @Test fun commonEnglishInsideChineseWithTheSwitchOff(): Unit = runBlocking {
@@ -18,7 +18,9 @@ class MixedInputDefaultTest {
         try {
             for ((schema, mixed, wanted, chinese) in listOf(
                 listOf("rime_ice", "dakaimapkanyixia", "打开map看一下", "women"),
-                listOf("pinyin_14jian", "QOZUABCGECJTUZUA", "我先check一下", "QOmEB"))) {
+                listOf("pinyin_14jian", "QOZUABCGECJTUZUA", "我先check一下", "QOmEB"),
+                // 九键 12-14 接上：数字键按九键查英文词。
+                listOf("t9_pinyin", "9694262432594942", "我先check一下", "96636"))) {
                 assertTrue(engine.switchSchema(schema))
                 engine.setOption("ascii_mode", false)
                 engine.setOption("cyime_mixed_input", false)

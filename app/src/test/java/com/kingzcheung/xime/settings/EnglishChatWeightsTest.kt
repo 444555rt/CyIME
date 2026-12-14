@@ -40,6 +40,21 @@ class EnglishChatWeightsTest {
         assertTrue(weights.getValue("ok") > 6256.0 * 10)
     }
 
+    // 12-14 他「该打不出来的中英混输还是打不出来」：词模型没见过的缩写（KTV、KFC）按公开聊天语料 LCCC 的次数算，
+    // 权重 = lccc_scale × 次数（和 cyime_mixed_word_counts.tsv 同一把尺子），常用的混输关着也能打出来。
+    @Test fun `acronyms the word model never saw get their chat corpus count`() {
+        val counts = repoFile("data/cyime_english_lccc_counts.tsv").readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }.associate { line ->
+                val (word, n) = line.split('\t')
+                word to n.toLong()
+            }
+        val scale = repoFile("data/cyime_mixed_word_counts.tsv").readLines()
+            .first { it.startsWith("#! lccc_scale\t") }.substringAfter('\t').toDouble()
+        assertTrue(counts.keys.all { it == it.lowercase() && it.length >= 2 })
+        for (word in listOf("ktv", "kfc", "cp", "gdp")) assertTrue(word, scale * counts.getValue(word) >= 1130.0)
+        for (word in listOf("meeting", "appointment", "terminal")) assertTrue(word, scale * (counts[word] ?: 0) < 1130.0)
+    }
+
     @Test fun `keys are lowercase and the file name matches the engine`() {
         assertTrue(weights.keys.all { it == it.lowercase() })
         assertEquals("cyime_english_weights.txt", ChineseSchemas.ENGLISH_WEIGHTS)

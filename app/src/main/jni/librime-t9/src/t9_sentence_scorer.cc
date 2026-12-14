@@ -438,7 +438,10 @@ std::unique_ptr<AsyncScorer> scorer;
 bool grammar_loaded = false;
 bool refining = false;
 bool requested = false;
+bool suspended = false;
 }  // namespace
+
+void T9SentenceScoresSuspend(bool on) { suspended = on; }
 
 bool T9SentenceModelAvailable(const std::string& model) {
   if (model.empty()) return false;
@@ -451,6 +454,7 @@ bool T9SentenceModelAvailable(const std::string& model) {
 
 bool T9RequestSentenceScores(const std::string& model, const std::string& left_context,
                              const std::vector<std::string>& texts, std::vector<double>* scores) {
+  if (suspended) return false;
   requested = false;
   if (model.empty() || texts.empty()) { T9CancelSentenceScores(); return false; }
   const bool is_kv = T9UsesKvScorer(model);
@@ -479,7 +483,7 @@ bool T9RequestSentenceScores(const std::string& model, const std::string& left_c
 
 bool T9ScoreSentencesSync(const std::string& model, const std::string& left_context,
                           const std::vector<std::string>& texts, std::vector<double>* scores) {
-  if (model.empty() || texts.size() < 2 || !scores || !T9UsesKvScorer(model)) return false;
+  if (suspended || model.empty() || texts.size() < 2 || !scores || !T9UsesKvScorer(model)) return false;
   try {
     const auto resolved = ModelPathCache().Resolve(model);
     if (resolved.empty() || resolved.stem().string() != "t9_rerank") return false;

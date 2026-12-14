@@ -189,10 +189,15 @@ engine:
     # 中文和生僻字之间的先后不变（66 的「么」照旧在 mo 的同音字中间）。
     - t9_english_translator@t9_english
     - script_translator
+    # 中英混输（2026-12-14 起九键也有，他要每种布局都有）：一句里夹英文单词，整句一起出，和 26 键、14 键同一套
+    # （引擎 librime_jni/mixed_input.cc，英文按九键的数字键查词，下面 cyime_mixed_order 用词模型决定排第几）。
+    # 开关「中英混输」关着时只出常用英文词，开着时不常用的也出。
+    - cyime_mixed_input
     # 生僻字（设置「生僻字」，默认关；关着时只看一下开关就返回），见 lua/cyime_rare_chars.lua。
     - lua_translator@*cyime_rare_chars
   filters:
     - cyime_candidate_policy
+    - cyime_mixed_order
     # 生僻字接在同读音最少见的规范字后面（12-14，lua/cyime_rare_order.lua）。
     - lua_filter@*cyime_rare_order
     - t9_filter

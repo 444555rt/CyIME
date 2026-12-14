@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <limits>
@@ -45,6 +46,8 @@
 // cyime_rime/t9_cylm_sentence.h (that header needs CyLM's own include path).
 namespace rime {
 void T9CylmSuspend(bool on);
+void T9SentenceScoresSuspend(bool on);
+int T9SentenceRefinementState();
 }  // namespace rime
 
 namespace cyime {
@@ -121,15 +124,19 @@ class Lexicon {
     ReadDict("cyime_english.dict.yaml", [&](const std::string& text, const std::string& code, int weight) {
       if (LowerOf(text) == LowerOf(code)) weights[LowerOf(code)] = std::max(weights[LowerOf(code)], weight);
     });
-    // English words and acronyms counted in Chinese text (the file candidate_policy reads for 常用).
+    // English words and acronyms common in Chinese text: the file candidate_policy reads for 常用, at least its
+    // "#! common" weight (as common as a typical Chinese word), the same line candidate_policy draws.
     std::unordered_set<std::string> in_chinese;
     {
       std::ifstream file(user_ + "/cyime_english_weights.txt");
       std::string line;
+      double common = 0;
       while (std::getline(file, line)) {
+        if (line.rfind("#! common\t", 0) == 0) common = std::atof(line.c_str() + 10);
         if (line.empty() || line[0] == '#') continue;
         const auto tab = line.find('\t');
-        if (tab != std::string::npos) in_chinese.insert(LowerOf(line.substr(0, tab)));
+        if (tab != std::string::npos && std::atof(line.c_str() + tab + 1) >= common)
+          in_chinese.insert(LowerOf(line.substr(0, tab)));
       }
     }
     std::set<std::string> seen;
@@ -353,7 +360,8 @@ void Extend(const T9NgramModel* model, const std::vector<Token>& tokens, ChainSt
 // ---- Key layouts ----
 
 // Which letters each typed key stands for: 14 keys type Q for q and w (derive/^(.{N})[qw](.*)$/$1Q$2/), the
-// keyboard's merged-key layouts type a for a and s (derive/[s]/a/); other layouts type the letters themselves.
+// keyboard's merged-key layouts type a for a and s (derive/[s]/a/), 九键 types 2 for a, b and c (derive/[abc]/2/);
+// other layouts type the letters themselves.
 struct KeyMap {
   std::array<std::string, 128> letters;
   bool merged = false;
@@ -367,7 +375,7 @@ struct KeyMap {
     auto list = config->GetList("speller/algebra");
     if (!list) return;
     static const std::regex grouped(R"(^derive/\^\(\.\{\d+\}\)\[([a-z]+)\]\(\.\*\)\$/\$1([A-Za-z])\$2/$)");
-    static const std::regex merged_letter(R"(^derive/\[([a-z]+)\]/([a-z])/$)");
+    static const std::regex merged_letter(R"(^derive/\[([a-z]+)\]/([a-z0-9])/$)");
     std::map<char, std::set<char>> groups;
     for (size_t i = 0; i < list->size(); ++i) {
       auto value = As<ConfigValue>(list->GetAt(i));
@@ -413,11 +421,16 @@ class MixedCandidate : public SimpleCandidate {
   bool partial_tail() const { return partial_tail_; }
   double score() const { return score_; }
   bool scored() const { return scored_; }
+  // Whether it ends with an English word whose keys also begin a pinyin syllable (man, den, no, bin, fan): the
+  // letters may still be a syllable being typed.
+  bool tail_syllable() const { return tail_syllable_; }
+  void set_tail_syllable(bool on) { tail_syllable_ = on; }
 
  private:
   double score_;
   int typed_tail_;
   bool scored_, completion_, explicit_word_, partial_tail_;
+  bool tail_syllable_ = false;
 };
 
 // The main translator's settings and dictionary, without the user dictionary: what is picked is learned once, by the
@@ -510,7 +523,10 @@ class MixedTranslator : public Translator {
     if (!segment.HasTag("abc")) return nullptr;
     const size_t n = raw.size();
     if (n < 3 || n > kMaxInput) return nullptr;
-    for (char c : raw) if (!IsLetter(c) && c != '\'') return nullptr;
+    // Keys that stand for letters: the letters themselves, or 九键's digits.
+    for (char c : raw)
+      if (c != '\'' && (static_cast<unsigned char>(c) >= 128 || keys_.letters[static_cast<unsigned char>(c)].empty()))
+        return nullptr;
     // Keep the spelling used for word search and cached Chinese pieces in
     // step with the main translation. Identical taps and swipes have different readings.
     const auto exact = keys_.merged ? exact_letter::Segment(
@@ -675,6 +691,18 @@ class MixedTranslator : public Translator {
     auto candidate = New<MixedCandidate>(segment.start, segment.start + n, top->text, top_score, tail[0],
                                          model != nullptr, false, false, top->partial_tail);
     if (!keys_.merged && !top->preedit.empty()) candidate->set_preedit(top->preedit);
+    {
+      const std::string& text = top->text;
+      size_t k = 0;
+      while (k < text.size() && IsLetter(text[text.size() - 1 - k])) ++k;
+      if (k > 0 && k <= n) {
+        std::string keys = input.substr(n - k);
+        if (!keys_.merged) keys = LowerOf(keys);
+        std::vector<Prism::Match> found;
+        dict->prism()->ExpandSearch(keys, &found, 1);
+        candidate->set_tail_syllable(!found.empty());
+      }
+    }
     return candidate;
   }
 
@@ -853,16 +881,32 @@ class MixedTranslator : public Translator {
     return id == T9NgramModel::kUnseen ? UnknownEnglish(model, text) : model->Start(id, false);
   }
 
-  // Which dictionary words count inside Chinese: two letters only for kTwoLetter or capitals typed as such; three
-  // letters and more when explicitly capitalized, the model knows the word, it ranks among the top 10000, or it is an
-  // acronym or a name with a capital inside. Without the model every listed word counts from three letters.
+  // Which dictionary words count inside Chinese: two letters for kTwoLetter, capitals typed as such, or common
+  // consonant pairs no syllable begins with; three letters and more when explicitly capitalized, the model knows the
+  // word, it ranks among the top 10000, or it is an acronym or a name with a capital inside. Without the model every
+  // listed word counts from three letters.
   bool Admitted(const std::string& input, size_t start, size_t end, const Word& word,
                 const T9NgramModel* model) const {
     const size_t length = end - start;
     const bool typed_caps = !keys_.merged && std::all_of(input.begin() + start, input.begin() + end,
                                                          [](char c) { return c >= 'A' && c <= 'Z'; });
     // Merged keys spell several letters per key: two keys spell too many words to count any.
-    if (length == 2) return !keys_.merged && (kTwoLetter.count(LowerOf(word.text)) || (typed_caps && word.caps));
+    if (length == 2) {
+      if (keys_.merged) return false;
+      if (kTwoLetter.count(LowerOf(word.text)) || (typed_caps && word.caps)) return true;
+      // Other common two-letter words (among the top 10000 English words or counted in Chinese text) count when both
+      // letters are consonants and no pinyin syllable begins with them: an abbreviation typed letter by letter (HR, PR,
+      // cc, gg), which can be neither a syllable still being typed (me, an, wo, go, zh) nor take a vowel from the
+      // syllables around it (hail is 嗨l…, not 哈il).
+      if (word.weight <= 1 && !word.in_chinese) return false;
+      const auto vowel = [](char c) { c = Lower(c); return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'v'; };
+      if (vowel(input[start]) || vowel(input[start + 1])) return false;
+      auto* dict = pinyin_ ? pinyin_->dict() : nullptr;
+      if (!dict || !dict->loaded() || !dict->prism()) return false;
+      std::vector<Prism::Match> found;
+      dict->prism()->ExpandSearch(LowerOf(input.substr(start, length)), &found, 1);
+      return found.empty();
+    }
     if (typed_caps) return true;
     // Option off (the default): only common English, among the top 10000 English words or counted in Chinese text.
     if (!engine_->context()->get_option(kOption) && word.weight <= 1 && !word.in_chinese) return false;
@@ -910,9 +954,10 @@ class MixedTranslator : public Translator {
     Segment seg(seg_start, seg_start + piece.size());
     seg.tags = segment.tags;
     // CyLM keeps the menu's own input (it has one session, and a piece would replace that input's decode).
+    // Nor does the sentence scorer: on 九键 a piece's request replaced the menu's, which was then never refined.
     struct CylmOff {
-      CylmOff() { T9CylmSuspend(true); }
-      ~CylmOff() { T9CylmSuspend(false); }
+      CylmOff() { T9CylmSuspend(true); T9SentenceScoresSuspend(true); }
+      ~CylmOff() { T9CylmSuspend(false); T9SentenceScoresSuspend(false); }
     } cylm_off;
     const std::string& query_piece = (!auto_aux_.empty() && keys_.merged) ? raw_piece : piece;
     auto translation = pinyin_->Query(query_piece, seg);
@@ -1191,10 +1236,20 @@ class MixedOrder : public Filter {
       }
     }
     if (mixed->completion() && first && place == 0) place = 1;
-    // Option off (the default since 2026-12-14): while the letters still read as pinyin with only the last syllable
-    // being typed (den… for 等会, man… for 很忙), the mixed sentence follows the menu's first instead of leading, so
-    // Chinese typed as usual does not flash English half way; once the letters no longer read so, it may lead.
-    if (place == 0 && covers && spelt_partial && !engine_->context()->get_option(kOption)) place = 1;
+    // Option off (the default since 2026-12-14): when the letters at the end may still be pinyin being typed, the
+    // mixed sentence follows the menu's first instead of leading, so Chinese typed as usual does not flash English
+    // half way. Two ways the end may be unfinished pinyin: the English word's keys begin a syllable (henman… for 很忙,
+    // wohaiyaoden… for 我还要等会, jiugeitano… for 就给她弄), or the keys read as whole syllables plus the start of
+    // the next one (nikubug… for 你哭不给, lianxibus… for 联系不上). Likewise when the keys read as whole syllables
+    // and the mixed sentence scores below the menu's first (14 键 ZAUGABJO: 在gank哦 over 在干口 while 在汉口玩 is
+    // typed). The sentence then stays second.
+    // Nor while the menu's own sentences are still being refined (九键: the first reading shown before the sentence
+    // scorer answers is often a poor one, 我侨报网去死 for 我钱包忘宿舍, which the mixed sentence would beat for a
+    // moment).
+    if (place == 0 && first && !engine_->context()->get_option(kOption) &&
+        (mixed->tail_syllable() || mixed->typed_tail() == 1 || (mixed->typed_tail() == 0 && gap < 0) ||
+         T9SentenceRefinementState() == 1))
+      place = 1;
     if (!mixed->completion() && mixed->explicit_word() && genuine && genuine->type() == "sentence" &&
         first->text() != mixed->text()) place = 0;
     if (place == 0 && covers && !corrected) {

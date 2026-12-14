@@ -205,10 +205,10 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 })
                 }
                 LayoutInputCategory.Nine -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // 和 26 键页是同一个开关（九键还没有中英混输）；12-14 起常用英文词不看开关，见 26 键页。
+                    // 和 26 键页是同一个开关；12-14 起常用英文词不看开关，见 26 键页。九键 12-14 起也有整句混输（他要每种布局都有）。
                     SettingsSection(title = "14 键混输", content = {
                         SettingsToggleItem(Icons.TwoTone.Abc, "中英混输",
-                            "14 键同 26 键：中文里夹常用英文词，整句一起出；开启后，不常用的英文词也能打出来。九键还不支持整句混输。",
+                            "九键、14 键同 26 键：中文里夹常用英文词，整句一起出；开启后，不常用的英文词也能打出来。",
                             checked = settings.mixedInput, onCheckedChange = {
                                 settings = settings.copy(mixedInput = it); settings.save(context)
                             }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.MIXED_INPUT)

@@ -107,6 +107,9 @@ val prepareChineseDictionaries by tasks.registering {
     // 中文里的英文词有多常用（2026-12-04），见 cyime_english_weights.txt。
     val englishChatMl = file("data/cyime_english_chat_ml.tsv")
     inputs.file(englishChatMl)
+    // 词模型没见过的缩写（KTV、KFC）在公开聊天语料里的次数（2026-12-14），见 cyime_english_weights.txt。
+    val englishLcccCounts = file("data/cyime_english_lccc_counts.tsv")
+    inputs.file(englishLcccCounts)
     inputs.property("particleShortcuts", 2)
     inputs.property("meltEngMixedLetterWords", 1)
     inputs.property("pinyinFinalNe", 1)
@@ -515,6 +518,8 @@ val prepareChineseDictionaries by tasks.registering {
         // full sat 6th by a placing rule, off the candidate bar). data/cyime_mixed_word_counts.tsv holds each word's
         // public-corpus counts and the two scale factors; weight = lccc_scale × (LCCC + subs_to_lccc × subtitles), at
         // least 1 like the lowest base.dict entries. Ranking then follows Rime's own weight, no placing rule.
+        val lcccScale = mixedWordCounts.readLines().first { it.startsWith("#! lccc_scale\t") }
+            .substringAfter('\t').trim().toDouble()
         val mixedWeights: Map<String, Long> = run {
             val lines = mixedWordCounts.readLines()
             fun factor(name: String) = lines.first { it.startsWith("#! $name\t") }.substringAfter('\t').trim().toDouble()
@@ -688,6 +693,12 @@ val prepareChineseDictionaries by tasks.registering {
                 put(f[0], Math.round(Math.exp(f[1].toDouble() + scale)))
             }
             mixedWeights.forEach { (text, weight) -> put(text, weight) }
+            // Acronyms and names the word model never saw (KTV, KFC, CP, iPad), counted in the public chat corpus
+            // LCCC-base on the mixed words' scale (2026-12-14: with 中英混输 off, 今晚去KTV唱歌 could not be typed).
+            englishLcccCounts.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+                val f = line.split('\t')
+                put(f[0], Math.round(lcccScale * f[1].toLong()))
+            }
             extraMixed.forEach { put(it[0], maxOf(mixedWeight(it[0]), common)) }
             check((weights["ok"] ?: 0) >= common && (weights["b站"] ?: 0) >= common && (weights["meeting"] ?: common) < common) {
                 "English chat weights rescaled: ok ${weights["ok"]}, B站 ${weights["b站"]}, meeting ${weights["meeting"]}, common $common"

@@ -22,6 +22,10 @@ bool T9ScoreSentencesSync(const std::string& model, const std::string& left_cont
                           const std::vector<std::string>& texts, std::vector<double>* scores);
 int T9SentenceRefinementState();
 void T9CancelSentenceScores();
+// While on, neither request asks the scorer anything and the pending request stays as it is: 中英混输 converts its
+// pinyin pieces through a copy of the main translator (librime_jni/mixed_input.cc), and on 九键 those pieces'
+// requests replaced the menu's own, so the menu's sentences were never refined (2026-12-14). Engine thread only.
+void T9SentenceScoresSuspend(bool on);
 bool T9RefiningSentences();
 void T9SetRefiningSentences(bool active);
 void T9ReleaseSentenceScorer();
