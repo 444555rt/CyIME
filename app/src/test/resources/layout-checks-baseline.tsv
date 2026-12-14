@@ -37,7 +37,7 @@ settings/WordLookup.kt	4	设置页	查字结果展示布局与双拼说明（A20
 ui/keyboard/JapaneseChoonpuKey.kt	1	布局专属	日语 26 键的长音键
 ui/keyboard/KeyboardAspectGeometry.kt	8	画键盘	键盘宽高比
 ui/keyboard/KeyboardDefaultGeometry.kt	2	画键盘	字母键盘默认尺寸
-ui/keyboard/KeyboardLayout.kt	5	画键盘	字母键盘排版（14 键行、注音大千/对齐排列）
+ui/keyboard/KeyboardLayout.kt	6	画键盘	字母键盘排版（14 键行、注音大千/对齐排列）；14 键按屏幕上实测的键位算邻键
 ui/keyboard/KeyboardLayoutScreen.kt	3	画键盘	假名、九键页面
 ui/keyboard/KeyboardLayoutState.kt	8	画键盘+待迁移	键盘页面状态；分体键盘只给 26/14 键，17/18/自建合并键没有分体（分体线程在改，改完迁）
 ui/keyboard/KeyboardSquareSnap.kt	2	画键盘	键盘吸附成方

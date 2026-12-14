@@ -66,6 +66,8 @@ class EnglishAssociationStartupTest {
         val prefs = mock<SharedPreferences>()
         whenever(prefs.getBoolean(KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)).thenReturn(capitalI)
         whenever(prefs.getBoolean(eq(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY), any())).thenReturn(typo)
+        // 用户自己拨过这个开关（没拨过时跟着旧「智能联想」总开关，见 KeyboardInputPreferences.englishTypoCorrectionOn）。
+        whenever(prefs.contains(KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY)).thenReturn(true)
         whenever(app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)).thenReturn(prefs)
     }
 
