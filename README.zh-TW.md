@@ -156,8 +156,8 @@ CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作�
 | --- | --- | --- | --- |
 | [LCCC](https://github.com/thu-coai/CDial-GPT)（Large-scale Cleaned Chinese Conversation） | 清華大學 CoAI 小組 | 九鍵詞組模型、聯想底表、26 鍵常用詞詞頻 | MIT |
 | [OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles/corpus/version/OpenSubtitles)（OPUS） | opensubtitles.org；OPUS | 九鍵詞組模型的字幕口語部分 | 未標明 |
-| [Natural Language Corpus Data](https://github.com/norvig/pytudes) | Peter Norvig | 英文滑行的詞頻和詞對頻率 | MIT |
-| [Cornell Movie-Dialogs Corpus](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html) | Cristian Danescu-Niculescu-Mizil、Lillian Lee | 英文滑行的口語詞對 | 研究用公開數據 |
+| [Tatoeba](https://tatoeba.org/) | Tatoeba 貢獻者 | 英文滑行和下一詞的詞頻、詞對（只存統計） | CC BY 2.0 FR |
+| [Taskmaster-1](https://github.com/google-research-datasets/Taskmaster) | Google | 英文滑行和下一詞的口語詞對（只存統計） | CC BY 4.0 |
 | [MathWriting](https://github.com/google-research/google-research/tree/master/mathwriting) | Google | 訓練公式手寫模型 | CC BY-NC-SA 4.0 |
 
 ### 語音、識字與推理

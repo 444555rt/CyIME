@@ -89,10 +89,13 @@ English glide typing word-pair statistics
 
 english_bigrams.txt, english_contractions.txt and english_glide_words.txt hold word lists and
 word and word-pair frequencies derived (counts only, no text) by tools/glide_lab/build_english_bigrams.py from:
-- Peter Norvig, Natural Language Corpus Data (count_1w.txt, count_2w.txt), MIT License,
-  Copyright (c) 2010-2017 Peter Norvig: https://github.com/norvig/pytudes
-- Cornell Movie-Dialogs Corpus, Cristian Danescu-Niculescu-Mizil and Lillian Lee (2011):
-  https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html
+- Tatoeba English sentences (eng_sentences.tsv, export of 2026-12-14), Tatoeba contributors,
+  Creative Commons Attribution 2.0 France (CC BY 2.0 FR): https://tatoeba.org/en/terms_of_use
+  https://creativecommons.org/licenses/by/2.0/fr/
+- Taskmaster-1 (self-dialogs.json), Bill Byrne, Karthik Krishnamoorthi, Chinnadhurai Sankar, Arvind Neelakantan,
+  Amit Dubey, Kyu-Young Kim and Andy Cedilnik, Google LLC (2019), Creative Commons Attribution 4.0 (CC BY 4.0):
+  https://github.com/google-research-datasets/Taskmaster https://creativecommons.org/licenses/by/4.0/
+Changes: only word and word-pair counts were kept and turned into scores; no sentence text is included.
 
 ================================================================================
 Spanish, German, French, Italian, Russian, Vietnamese and Malay word lists
