@@ -166,13 +166,10 @@ class ResizeTransactionImeTest {
     @Suppress("DEPRECATION") // Android still exposes this application's own running services.
     private fun stopKeyboardService() {
         val activityManager = context.getSystemService(ActivityManager::class.java)
-        val waitForEngineDestroy = RimeEngine.isInitialized() &&
-            activityManager.getRunningServices(Int.MAX_VALUE).any { it.service == imeComponent }
         shell("ime disable $imeId")
-        rule.waitUntil(10_000) {
-            activityManager.getRunningServices(Int.MAX_VALUE).none { it.service == imeComponent } &&
-                (!waitForEngineDestroy || !RimeEngine.isInitialized())
-        }
+        // Only the service goes: since 11-03 the Rime engine stays resident when the service is destroyed (no
+        // 「正在加载词库」 on the next open), so waiting for it to be destroyed as well timed out every test.
+        rule.waitUntil(10_000) { activityManager.getRunningServices(Int.MAX_VALUE).none { it.service == imeComponent } }
         // Service removal and delivery of onDestroy happen on different threads. Drain Main
         // before initializing Rime again or allowing this test's recomposer to be disposed.
         instrumentation.waitForIdleSync()

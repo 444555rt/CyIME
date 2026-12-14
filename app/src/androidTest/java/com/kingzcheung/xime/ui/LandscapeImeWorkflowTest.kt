@@ -34,8 +34,7 @@ class LandscapeImeWorkflowTest {
         val engine = RimeEngine.getInstance()
         lateinit var editor: EditText
         try {
-            instrumentation.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_90)
-            rule.waitUntil(5000) { context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp }
+            instrumentation.freezeOrientation(landscape = true)
             val (user, shared) = RimeConfigHelper.initializeRimeDataAsync(context)
             engine.initialize(user, shared); assertTrue(RimeConfigHelper.ensureDeployment(context)); assertTrue(engine.ensureSession())
             assertTrue(context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp)
@@ -96,6 +95,7 @@ class LandscapeImeWorkflowTest {
             screenshot("landscape-qwerty")
         } catch (t: Throwable) { screenshot("landscape-failure"); throw t }
         finally {
+            instrumentation.unfreezeOrientation()
             engine.clearComposition()
             prefs.edit().clear().also { edit -> saved.forEach { (k,v) -> when(v) { is String -> edit.putString(k,v); is Int -> edit.putInt(k,v); is Float -> edit.putFloat(k,v); is Long -> edit.putLong(k,v); is Boolean -> edit.putBoolean(k,v); is Set<*> -> edit.putStringSet(k,v.filterIsInstance<String>().toSet()) } } }.commit()
             if (!previousIme.isNullOrBlank()) shell("ime set $previousIme")

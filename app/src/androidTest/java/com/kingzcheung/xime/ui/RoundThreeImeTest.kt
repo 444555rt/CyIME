@@ -45,6 +45,8 @@ class RoundThreeImeTest {
         var previousSavedAscii = false
         lateinit var editor: EditText
         try {
+            // Written for a portrait phone (portrait settings, 九键末行 gap): turn a landscape tablet portrait.
+            instrumentation.freezeOrientation(landscape = false)
             SettingsPreferences.setShowCandidateCancelButton(context, true)
             val (userDir, sharedDir) = RimeConfigHelper.initializeRimeDataAsync(context)
             engine.initialize(userDir, sharedDir)
@@ -486,6 +488,7 @@ class RoundThreeImeTest {
             screenshot("failure")
             throw failure
         } finally {
+            instrumentation.unfreezeOrientation()
             if (previousSchema.isNotEmpty()) {
                 engine.switchSchema(previousSchema)
                 engine.setOption("ascii_mode", previousAscii)
