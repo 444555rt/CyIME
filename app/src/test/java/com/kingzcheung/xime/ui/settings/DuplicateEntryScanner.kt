@@ -70,6 +70,11 @@ internal object DuplicateEntryScanner {
         Regex("""HardwareToolbarAction\(([^,]+),\s*"([^"]+)"""").findAll(source)
             .map { Action(it.groupValues[1].trim(), it.groupValues[2], lineOf(source, it.range.first)) }.toList()
 
+    /** 物理键盘按钮表：`EMOJI(ToolbarButton.EMOJI, …` → 表里的名字 → 对应的工具栏按钮名。 */
+    fun hardwareToolbarTable(source: String): Map<String, String> =
+        Regex("""(?m)^\s+([A-Z][A-Z_0-9]*)\(ToolbarButton\.([A-Z][A-Z_0-9]*),""").findAll(source)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
     /** 插件 manifest.yaml 里 toolbarButtons 的 label。 */
     fun pluginButtonLabels(manifest: String): List<String> {
         val block = manifest.substringAfter("toolbarButtons:", "").substringBefore("\n\n")

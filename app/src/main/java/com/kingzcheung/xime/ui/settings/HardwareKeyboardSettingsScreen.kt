@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -99,6 +100,7 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             Text(if (options.lockPosition || options.fixedEdge != null) "长按语言键选择语言。" else "拖动可移动工具栏，长按语言键可选择语言。",
                 style = MaterialTheme.typography.bodyMedium)
             // 浮窗上放哪些按钮（11-27）：展开屏幕键盘、语言键一直在；12-10 对齐 Windows 版收起/展开与自定义快捷符号。
+            // 表情到设置这几个就是屏幕工具栏的按钮，存的键和默认值在按钮表里（HardwareToolbarButtons.kt）。
             Text("工具栏按钮", style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.settingsSearchAnchor("工具栏按钮", bleed = 8.dp, bleedVertical = 4.dp).fillMaxWidth())
             HardwareOption("展开工具栏", "显示全部已启用按钮与自定义符号；也可点工具栏上的 ⋯ / ‹ 切换", options.toolbarExpanded,
@@ -106,15 +108,15 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             HardwareOption("中英文标点", "在工具栏显示 °，/ ., 标点切换按钮", options.toolbarPunctuation,
                 lockMessage = hiddenNote) { save("toolbar_punctuation", it) }
             HardwareOption("表情", "在工具栏显示表情按钮", options.toolbarEmoji,
-                lockMessage = hiddenNote) { save("toolbar_emoji", it) }
+                lockMessage = hiddenNote) { save(HardwareToolbarButton.EMOJI.key, it) }
             HardwareOption("剪贴板", "在工具栏显示剪贴板按钮", options.toolbarClipboard,
-                lockMessage = hiddenNote) { save("toolbar_clipboard", it) }
+                lockMessage = hiddenNote) { save(HardwareToolbarButton.CLIPBOARD.key, it) }
             HardwareOption("语音", "在工具栏显示语音按钮", options.toolbarVoice,
-                lockMessage = hiddenNote) { save("toolbar_voice", it) }
+                lockMessage = hiddenNote) { save(HardwareToolbarButton.VOICE.key, it) }
             HardwareOption("手写", "在工具栏显示手写按钮，可在手写面板切换至公式输入", options.toolbarHandwriting,
-                lockMessage = hiddenNote) { save("toolbar_handwriting", it) }
+                lockMessage = hiddenNote) { save(HardwareToolbarButton.HANDWRITING.key, it) }
             HardwareOption("设置按钮", "在工具栏显示设置齿轮按钮", options.toolbarSettings,
-                lockMessage = hiddenNote) { save("toolbar_settings", it) }
+                lockMessage = hiddenNote) { save(HardwareToolbarButton.SETTINGS.key, it) }
             HardwareCustomSymbolsCard(
                 symbols = options.toolbarSymbols,
                 lockMessage = hiddenNote,

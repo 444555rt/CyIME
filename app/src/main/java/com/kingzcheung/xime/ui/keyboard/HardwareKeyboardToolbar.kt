@@ -206,14 +206,15 @@ internal fun HardwareKeyboardToolbar(
         val density = LocalDensity.current
         val usableWidth = if (maxWidth >= 104.dp) maxWidth - 16.dp else maxWidth
         val usableHeight = if (maxHeight >= 104.dp) maxHeight - 16.dp else maxHeight
-        val expandableActionCount = listOf(
-            onTogglePunctuation != null,
-            showEmoji,
-            showClipboard,
-            onVoice != null,
-            onHandwriting != null,
-            onOpenSettings != null,
-        ).count { it }
+        // 工具按钮就是屏幕工具栏那张按钮表里的几个（名字、图标、顺序见 HardwareToolbarButtons.kt）
+        val toolButtons = hardwareToolbarButtons(mapOf(
+            HardwareToolbarButton.EMOJI to onEmoji.takeIf { showEmoji },
+            HardwareToolbarButton.CLIPBOARD to onClipboard.takeIf { showClipboard },
+            HardwareToolbarButton.VOICE to onVoice,
+            HardwareToolbarButton.HANDWRITING to onHandwriting,
+            HardwareToolbarButton.SETTINGS to onOpenSettings,
+        ))
+        val expandableActionCount = toolButtons.size + if (onTogglePunctuation != null) 1 else 0
         val collapsibleEnabled = onToggleExpanded != null
         val hasExpandableItems = expandableActionCount > 0 || (customSymbols.isNotEmpty() && !symbolsInCollapsed)
         val hasToggle = collapsibleEnabled && hasExpandableItems
@@ -455,24 +456,12 @@ internal fun HardwareKeyboardToolbar(
                     )
                 }
                 symbolButtons(isVertical)
-                // 表情、剪贴板、语音、手写、设置用屏幕键盘工具栏同一个图标（12-14 查重复：同一个意思不许两种图标，
-                // ToolbarIconConsistencyTest 守着）。
-                if (showEmoji) HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI.icon, "表情", "hardware-toolbar-emoji", protectedContentColor, itemSize,
-                    onClick = { moreExpanded = false; onEmoji() })
-                if (showClipboard) HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD.icon, "剪贴板", "hardware-toolbar-clipboard", protectedContentColor, itemSize,
-                    onClick = { moreExpanded = false; onClipboard() })
-                onVoice?.let { voice ->
-                    val readyMark = if (!voiceActive && voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
-                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.icon, "语音输入", "hardware-toolbar-voice", protectedContentColor, itemSize,
-                        active = voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; voice() })
-                }
-                onHandwriting?.let { hand ->
-                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.HANDWRITING_LOOKUP.icon, "手写", "hardware-toolbar-handwriting", protectedContentColor, itemSize,
-                        onClick = { moreExpanded = false; hand() })
-                }
-                onOpenSettings?.let { openSettings ->
-                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.SETTINGS.icon, "设置", "hardware-toolbar-settings", protectedContentColor, itemSize,
-                        onClick = { moreExpanded = false; openSettings() })
+                // 表情、剪贴板、语音、手写、设置：屏幕键盘工具栏同一张按钮表，名字、图标一样（12-14 查重复实现）
+                toolButtons.forEach { (item, action) ->
+                    val voice = item == HardwareToolbarButton.VOICE
+                    val readyMark = if (voice && !voiceActive && voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
+                    HardwareToolbarAction(item.button.icon, item.button.label, item.tag, protectedContentColor, itemSize,
+                        active = voice && voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; action() })
                 }
             }
             val handleView: @Composable () -> Unit = {

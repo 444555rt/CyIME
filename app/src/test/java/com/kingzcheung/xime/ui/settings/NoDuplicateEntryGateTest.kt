@@ -12,7 +12,8 @@ import java.io.File
  * - 一个开关同时存两个值（同一个意思两份存储，迟早对不上）；
  * - 换了新实现、旧的界面函数没删（主代码里没人调用）；
  * - 工具栏按钮编号、名字重复，或两个按钮共用一个图标；
- * - 物理键盘工具栏上的表情、剪贴板、语音、手写、设置没用工具栏按钮那个图标；
+ * - 物理键盘工具栏上的表情、剪贴板、语音、手写、设置不从工具栏按钮表来（自己写名字、图标）；
+ * - 插件里又写一份连 AI 接口的代码（宿主内置 cyime_ai.lua 一份）；
  * - 插件的工具栏按钮和内置按钮、别的插件同名。
  *
  * 确实该这样的写进 [SettingsDuplicateAllow] 并写理由；例外表对不上了也失败。只读源码，不编译界面。
@@ -65,17 +66,20 @@ class NoDuplicateEntryGateTest {
             SettingsDuplicateAllow.sharedToolbarIcons.keys.filter { it !in icons })
     }
 
-    @Test fun sameButtonSameIconEverywhere() {
+    /** 物理键盘浮条上的工具按钮只从按钮表画（HardwareToolbarButtons.kt，每个对应一个 ToolbarButton），不再自己写名字和图标。 */
+    @Test fun hardwareToolbarUsesTheToolbarTable() {
+        val byName = buttons.associateBy { it.name }
         val byLabel = buttons.associateBy { it.label }
+        val table = DuplicateEntryScanner.hardwareToolbarTable(File(main, "ui/keyboard/HardwareToolbarButtons.kt").readText())
+        assertTrue("物理键盘按钮表一个也没认出来，扫描坏了", table.size >= 5)
+        val unknown = table.filter { it.value !in byName }
+        assertTrue("物理键盘按钮表里这些不是工具栏按钮：$unknown", unknown.isEmpty())
         val actions = DuplicateEntryScanner.hardwareActions(File(main, "ui/keyboard/HardwareKeyboardToolbar.kt").readText())
-        val bad = actions.mapNotNull { a ->
-            val button = byLabel[SettingsDuplicateAllow.toolbarLabelAliases[a.label] ?: a.label] ?: return@mapNotNull null
-            if (a.icon.endsWith("ToolbarButton.${button.name}.icon")) null
-            else "HardwareKeyboardToolbar.kt:${a.line}「${a.label}」用了 ${a.icon}，工具栏是 ToolbarButton.${button.name}.icon"
+        assertTrue("物理键盘工具栏一个按钮也没认出来，扫描坏了", actions.isNotEmpty())
+        val bad = actions.filter { it.label in byLabel }.map {
+            "HardwareKeyboardToolbar.kt:${it.line}「${it.label}」自己写了名字和图标，改成放进 HardwareToolbarButton 表"
         }
-        assertTrue("同一个按钮两种图标，改成用 ToolbarButton 的图标：\n" + bad.joinToString("\n"), bad.isEmpty())
-        assertTrue("物理键盘工具栏一个也没对上工具栏按钮，扫描坏了",
-            actions.any { (SettingsDuplicateAllow.toolbarLabelAliases[it.label] ?: it.label) in byLabel })
+        assertTrue("同一个按钮又写了一份：\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 
     @Test fun pluginButtonsDontShadowBuiltins() {

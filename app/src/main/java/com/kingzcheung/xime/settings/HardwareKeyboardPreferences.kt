@@ -33,14 +33,14 @@ data class HardwareKeyboardOptions(
      * 浮窗上放哪些按钮（11-27 群友：接着实体键盘想一键进手写写公式；他：浮窗要不要直接自定义）。
      * 默认都放；语音还要「语音转文本」开着才有。展开屏幕键盘和语言键一直在，不能关。
      */
-    val toolbarEmoji: Boolean = true,
-    val toolbarClipboard: Boolean = true,
-    val toolbarVoice: Boolean = true,
-    val toolbarHandwriting: Boolean = true,
+    val toolbarEmoji: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.EMOJI.defaultOn,
+    val toolbarClipboard: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.CLIPBOARD.defaultOn,
+    val toolbarVoice: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.VOICE.defaultOn,
+    val toolbarHandwriting: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.HANDWRITING.defaultOn,
     /** 工具栏中英文标点切换按钮（Windows 同款 °，/ .,）：点按切换全半角标点。默认开（收起时折叠在 ⋯ 内）。 */
     val toolbarPunctuation: Boolean = true,
     /** 工具栏设置齿轮按钮（Windows 同款）：点按打开 CyIME 设置。默认关。 */
-    val toolbarSettings: Boolean = false,
+    val toolbarSettings: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.SETTINGS.defaultOn,
     /** 工具栏自定义快捷符号列表：展开时每个符号作为一个按钮，点按直接上屏（成对括号自动居中光标）。 */
     val toolbarSymbols: List<String> = emptyList(),
     /** 工具栏收起时仍保留显示自定义快捷符号。默认关（收起保持最短胶囊）。 */
@@ -121,6 +121,9 @@ enum class HardwareArrowKeys(val key: String, val label: String) {
 
 object HardwareKeyboardPreferences {
     const val PREFIX = "hardware_keyboard_"
+    private fun toolbarButtonOn(p: android.content.SharedPreferences, button: com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton) =
+        p.getBoolean(PREFIX + button.key, button.defaultOn)
+
     fun read(context: Context): HardwareKeyboardOptions {
         val p = SettingsPreferences.getPrefsPublic(context)
         val followCursor = p.getBoolean(PREFIX + "follow_cursor", true)
@@ -142,12 +145,13 @@ object HardwareKeyboardPreferences {
             lockPosition = p.getBoolean(PREFIX + "lock_position", false),
             fixedEdge = HardwareToolbarEdge.fromKey(p.getString(PREFIX + FIXED_EDGE, null)),
             passthroughApps = p.getStringSet(PREFIX + PASSTHROUGH_APPS, null)?.toSet().orEmpty(),
-            toolbarEmoji = p.getBoolean(PREFIX + "toolbar_emoji", true),
-            toolbarClipboard = p.getBoolean(PREFIX + "toolbar_clipboard", true),
-            toolbarVoice = p.getBoolean(PREFIX + "toolbar_voice", true),
-            toolbarHandwriting = p.getBoolean(PREFIX + "toolbar_handwriting", true),
+            // 浮条上放哪些工具按钮：键名、默认开关都在按钮表里（HardwareToolbarButtons.kt），和浮条同一张
+            toolbarEmoji = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.EMOJI),
+            toolbarClipboard = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.CLIPBOARD),
+            toolbarVoice = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.VOICE),
+            toolbarHandwriting = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.HANDWRITING),
             toolbarPunctuation = p.getBoolean(PREFIX + "toolbar_punctuation", true),
-            toolbarSettings = p.getBoolean(PREFIX + "toolbar_settings", false),
+            toolbarSettings = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.SETTINGS),
             toolbarSymbols = parseToolbarSymbols(p.getString(PREFIX + TOOLBAR_SYMBOLS, null)),
             toolbarSymbolsCollapsed = p.getBoolean(PREFIX + "toolbar_symbols_collapsed", false),
             toolbarExpanded = p.getBoolean(PREFIX + "toolbar_expanded", false),
@@ -291,10 +295,10 @@ object HardwareKeyboardPreferences {
         require(key in setOf("ctrl_space", "shift_tap", "follow_cursor", "avoid_editor", "dock_edge",
             "page_minus_equals", "page_brackets", "page_comma_period", "bottom_bar", "association_in_window",
             "game_passthrough", "tool_shortcuts", "lock_position",
-            "toolbar_emoji", "toolbar_clipboard", "toolbar_voice", "toolbar_handwriting",
-            "toolbar_punctuation", "toolbar_settings", "toolbar_symbols_collapsed", "toolbar_expanded",
+            "toolbar_punctuation", "toolbar_symbols_collapsed", "toolbar_expanded",
             "mouse_side_buttons", "gamepad",
-            "show_toolbar", "show_screen_keyboard"))
+            "show_toolbar", "show_screen_keyboard") ||
+            com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.entries.any { it.key == key })
         val editor = SettingsPreferences.getPrefsPublic(context).edit().putBoolean(PREFIX + key, enabled)
         if (key == "follow_cursor") {
             if (enabled) editor.remove(PREFIX + CANDIDATE_MODE)

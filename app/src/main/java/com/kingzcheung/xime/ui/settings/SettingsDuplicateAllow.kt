@@ -26,9 +26,4 @@ internal object SettingsDuplicateAllow {
     val sharedToolbarIcons: Map<String, String> = mapOf(
         "Icons.TwoTone.SwipeRight" to "九键拂动只在九键、14 键滑选只在 14 键出现，排列页也只列当前键盘的，不会同时看到",
     )
-
-    /** 别处的按钮名和工具栏按钮名不一样、但是同一个按钮：别处的名字 → 工具栏按钮名。 */
-    val toolbarLabelAliases: Map<String, String> = mapOf(
-        "语音输入" to "语音",
-    )
 }
