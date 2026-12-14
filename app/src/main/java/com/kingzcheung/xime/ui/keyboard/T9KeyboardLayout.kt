@@ -634,8 +634,9 @@ private fun T9KeyboardContent(
                 // 空闲态符号列表来自 xime.yaml keyboard.t9.side_symbols（可自定义，>4 滚动）
                 val configVersion by KeysConfigHelper.configVersion.collectAsState()
                 val customSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.T9)
+                val fullWidth = LocalKeyboardPunctuation.current?.full ?: true
                 val t9SideSymbols = customSymbols
-                    ?: remember(configVersion) { KeysConfigHelper.getT9SideSymbols() }
+                    ?: remember(configVersion, fullWidth) { SideSymbolTarget.T9.defaults(fullWidth) }
                 val displayItems: List<String> = if (showCandidates) {
                     // 相近读音不再加 ≈，改下划线和浅色（T9CandidateItem.approximate，用户 11-13）。
                     currentFirstOptions.map { it.label }

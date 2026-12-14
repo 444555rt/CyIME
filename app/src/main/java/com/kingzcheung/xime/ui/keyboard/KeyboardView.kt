@@ -2345,10 +2345,12 @@ fun KeyboardView(
                 // 左栏符号复刻当前键盘左栏：九键/笔画各自的可自定义 side_symbols
                 // （configVersion 参与重组，保证设置改动后刷新）；其余布局用默认快捷符号
                 val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
-                val customRailSymbols = remember(configVersion, keyboardState) {
+                // 默认标点跟着全角/半角，和键盘左栏同一份（SideSymbolTarget.defaults，GitHub 620）。
+                val railFullWidth = LocalKeyboardPunctuation.current?.full ?: true
+                val customRailSymbols = remember(configVersion, keyboardState, railFullWidth) {
                     when (keyboardState) {
-                        is KeyboardLayoutState.T9Pinyin -> KeysConfigHelper.getT9SideSymbols()
-                        is KeyboardLayoutState.Stroke -> KeysConfigHelper.getStrokeSideSymbols()
+                        is KeyboardLayoutState.T9Pinyin -> SideSymbolTarget.T9.defaults(railFullWidth)
+                        is KeyboardLayoutState.Stroke -> SideSymbolTarget.STROKE.defaults(railFullWidth)
                         else -> null
                     }
                 }
