@@ -142,4 +142,8 @@ internal object DuplicateEntryScanner {
     }
 
     private fun lineOf(s: String, at: Int) = s.substring(0, at).count { it == '\n' } + 1
+
+    /** Lua 源码去掉注释（-- 到行尾、--[[ ]] 块），字符串留着。 */
+    fun luaCodeOnly(source: String): String =
+        source.replace(Regex("""--\[(=*)\[[\s\S]*?]\1]"""), "").replace(Regex("""--[^\n]*"""), "")
 }

@@ -89,4 +89,26 @@ class NoDuplicateEntryGateTest {
         val dup = plugins.flatMap { (p, labels) -> labels.map { it to p } }.groupBy({ it.first }, { it.second }).filterValues { it.size > 1 }
         assertTrue("两个插件的工具栏按钮同名：$dup", dup.isEmpty())
     }
+
+    /**
+     * 连 AI 接口的代码只有宿主内置的一份（plugin-core 资源 builtin/cyime_ai.lua，插件里 require("cyime_ai")）：
+     * 插件自己再写请求地址、出错提示、temperature 重试、请求头这些，就又成了两套（12-14 翻译、AI 改写、AI 回复各抄一份）。
+     */
+    @Test fun pluginsUseTheOneAiConnection() {
+        val shared = File("../plugin-core/src/main/resources/com/kingzcheung/xime/plugin/core/builtin/cyime_ai.lua")
+        assertTrue("没找到宿主内置的 AI 接口模块：${shared.path}", shared.isFile)
+        // 这几样只该在宿主那份里（providerKey、translate 这类名字插件可以包一层自己的，不算）
+        val hostOnly = setOf("chat", "chatParts", "contentOf", "endpoint", "serverMessage", "httpErrorText",
+            "rejectsTemperature", "withCustomHeaders", "translateMessages", "userMessage", "detectLang")
+        val provided = Regex("""(?m)^function M\.(\w+)""").findAll(shared.readText()).map { it.groupValues[1] }.toSet()
+        assertTrue("cyime_ai.lua 里少了：${hostOnly - provided}", provided.containsAll(hostOnly))
+        val copies = pluginDir.walkTopDown().filter { it.isFile && it.extension == "lua" }.flatMap { file ->
+            val code = DuplicateEntryScanner.luaCodeOnly(file.readText())
+            val defined = Regex("""(?m)^\s*(?:local\s+)?function\s+(?:\w+\.)?(\w+)\s*\(""").findAll(code)
+                .map { it.groupValues[1] }.filter { it in hostOnly }.map { "${file.parentFile.name}/${file.name} 自己写了 $it" }
+            val endpoint = if ("/chat/completions" in code) sequenceOf("${file.parentFile.name}/${file.name} 自己拼了 /chat/completions 请求") else emptySequence()
+            defined + endpoint
+        }.toList()
+        assertTrue("插件里又有一份 AI 接口代码，改用 require(\"cyime_ai\")：$copies", copies.isEmpty())
+    }
 }
