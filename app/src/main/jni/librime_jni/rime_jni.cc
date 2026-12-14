@@ -26,7 +26,6 @@
 #include "pinyin_syllable_selection.h"
 #include "t9_processor.h"
 #include "t9_patch_utils.h"
-#include "t9_digit_userdict.h"
 #include "t9_suppression.h"
 #include "t9_sentence_scorer.h"
 #include "t9_ngram_model.h"
@@ -2658,17 +2657,6 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeInitialize(
     LOGI("Initializing Rime engine with user_dir=%s, shared_dir=%s", user_dir, shared_dir);
     Rime::Instance().startup(user_dir, shared_dir);
 
-    // 初始化 T9 数字序列用户词典持久化路径（全局唯一，不依赖 schema 部署）。
-    // SetFilePath 内部 loaded_ 标志防重复 Open。
-    {
-        static bool t9_db_initialized = false;
-        if (!t9_db_initialized) {
-            rime::T9DigitUserDict::SetFilePath(
-                std::string(user_dir) + "/t9_digit.userdb");
-            t9_db_initialized = true;
-        }
-    }
-
     env->ReleaseStringUTFChars(user_data_dir, user_dir);
     env->ReleaseStringUTFChars(shared_data_dir, shared_dir);
 }
@@ -4114,8 +4102,6 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeDestroy(
     jobject thiz
 ) {
     LOGI("Destroying Rime engine");
-    // Compact T9 数字词典（flush WAL 为 .ldb），确保进程退出时数据持久化。
-    rime::T9DigitUserDict::CompactDb();
     Rime::Instance().destroy();
 }
 

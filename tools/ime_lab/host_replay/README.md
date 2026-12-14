@@ -90,6 +90,11 @@ the letters must stay (remaining digits `96636`, 我们 takes all of it); a tap 
 `rime_ice`) adds a phrase to `custom_phrase.txt` while a session is open and reports which step makes
 it appear. 2026-10-23: nothing until the schema is selected again; maintenance is not needed.
 
+`ClosedUserDataProbe.java LIB USER SCHEMA...` (Windows build) closes the engine and checks that no user
+dictionary directory is still open, because restoring a backup replaces those files at that point. Two
+rounds in one process; fails as well if nothing was open while a schema was selected. 2026-12-15:
+`t9_digit.userdb`, unused since 48610e391, was still open after closing; it is no longer opened at all.
+
 `com.cyime.audit.WeightExperiment LIB USER CASES OUTPUT SETTINGS [SCHEMA]` accepts an already
 deployed, isolated nine-key scheme. The default is `t9_pinyin`. Use an empty JSON object for
 `SETTINGS` when no numerical schema overrides are expected. The [phrase recall cases](../fixtures/phrase_recall_20261101.json)
