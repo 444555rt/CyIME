@@ -190,7 +190,7 @@ class OneHandedKeyboardTest {
      * 1.16.12 以前只按横竖屏存的旧记录在这块屏没有自己的记录时照旧用。
      */
     @Test fun oneHandedReturnIsStoredPerOrientationAndScreen() {
-        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-sw800dp")
+        RuntimeEnvironment.setQualifiers("sw800dp-w800dp-h1280dp")
         assertNull(SettingsPreferences.getOneHandedReturn(app, landscape = false))
         SettingsPreferences.saveOneHandedReturn(app, false, OneHandedReturn(600, 0, split = false, floating = true))
         SettingsPreferences.saveOneHandedReturn(app, true, OneHandedReturn(820, 0, split = true))
@@ -198,9 +198,9 @@ class OneHandedKeyboardTest {
         assertEquals(OneHandedReturn(820, 0, split = true), SettingsPreferences.getOneHandedReturn(app, true))
 
         // 折叠屏合上换到外屏：内屏记的那份不带过去。
-        RuntimeEnvironment.setQualifiers("w380dp-h800dp-sw380dp")
+        RuntimeEnvironment.setQualifiers("sw380dp-w380dp-h800dp")
         assertNull(SettingsPreferences.getOneHandedReturn(app, false))
-        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-sw800dp")
+        RuntimeEnvironment.setQualifiers("sw800dp-w800dp-h1280dp")
 
         assertEquals(OneHandedReturn(600, 0, floating = true), SettingsPreferences.takeOneHandedReturn(app, false))
         assertNull("取出后删掉", SettingsPreferences.getOneHandedReturn(app, false))
