@@ -497,6 +497,24 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val backgroundMotionWindowShown = mutableStateOf(false)
     /** Between onWindowShown and onWindowHidden; the stall watchdog runs only then. */
     private var imeWindowShown = false
+    /**
+     * 键盘开着按电源键熄屏，系统不走 onWindowHidden，键盘一直算「显示」（平板 12-14 实测）。剪贴板同步找电脑、
+     * 连不上时重试和寻找附近电脑、相册新截图监听都只看「键盘显示」，熄屏后会接着跑。熄屏时按收起处理，亮屏
+     * 且键盘还开着时按弹出处理（亮屏后的第一次报到本来就会拉一次最新）。手机 12-14 装前 CyIME 的 CPU 耗电有
+     * 36% 在熄屏时。
+     */
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (!imeWindowShown) return
+            val on = when (intent?.action) {
+                Intent.ACTION_SCREEN_ON -> true
+                Intent.ACTION_SCREEN_OFF -> false
+                else -> return
+            }
+            clipboardSyncBridge?.setKeyboardVisible(on)
+            if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(on)
+        }
+    }
     /** onStartInput 留下、等 onStartInputView 再做的引擎准备（键盘收着换应用时不做）。 */
     private var pendingEditorPreparation: PendingEditorPreparation? = null
     /** 游戏直通生效中：键盘不显示，实体按键不经过 CyIME（见 [HardwareGamePassthrough]）。
@@ -1625,6 +1643,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onCreate() {
         super.onCreate()
         ImeServiceLiveness.alive = true
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(this, screenStateReceiver,
+                android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
         com.kingzcheung.xime.report.TypoReports.init(this)
@@ -6834,6 +6857,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onDestroy() {
         ImeServiceLiveness.alive = false
         imeSideInsetsHook.uninstall()
+        runCatching { unregisterReceiver(screenStateReceiver) }
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
         if (com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply === highRefreshVote) {
             setHighRefresh(false)
