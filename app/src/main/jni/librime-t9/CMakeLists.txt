@@ -87,6 +87,12 @@ if(T9_BUILD_TESTS)
     target_include_directories(t9_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     # 测试只测试纯算法层，与 t9-algo-objs 一致使用 T9_ALGO_ONLY_BUILD
     target_compile_definitions(t9_test PRIVATE T9_ALGO_ONLY_BUILD)
+    # learned_spelling_test checks that both copies of the Rime patch apply the rule (run from jni/librime-t9).
+    get_filename_component(CYIME_RIME_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/RimeDictionary.patch" ABSOLUTE)
+    get_filename_component(CYIME_RIME_PATCH_TWIN "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../patches/cyime-librime.patch" ABSOLUTE)
+    if(EXISTS "${CYIME_RIME_PATCH}" AND EXISTS "${CYIME_RIME_PATCH_TWIN}")
+      target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${CYIME_RIME_PATCH}" CYIME_RIME_PATCH_TWIN="${CYIME_RIME_PATCH_TWIN}")
+    endif()
 
     # 纯算法测试不需要 RIME 引擎初始化
     add_test(NAME t9_test COMMAND t9_test)

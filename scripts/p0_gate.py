@@ -7,7 +7,7 @@
   1. lint      scripts/p0_lint.py：会在边界条件下崩的写法只许减不许增，remember 放在 && 后面一处都不许有
   2. scripts   scripts/test_p0_lint.py、test_p0_gate.py、test_latency_gate.py：检查脚本和门禁本身没坏
   3. unit      scripts/p0_tests.txt 里的单元测试（每个历史 P0 的回归测试 + 布局尺寸属性测试 + 故障注入）
-  4. native    整句模型文件损坏的故障注入（librime-t9 NgramModel 测试）
+  4. native    整句模型文件损坏的故障注入（librime-t9 NgramModel 测试）；学过的词没打全不压打全的词（LearnedSpelling，12-14 九键 9474）
   5. latency   把要发的包（给了两版时测大的那个，即完整版）装到测试设备，按固定按键流打字录每键耗时，
                scripts/latency_gate.py 判：先算没生效、超过 latency_budget.json、比上一版慢，都不过
   6. smoke     Release 包装到测试设备上：切到本输入法、点输入框弹键盘、打字上屏、收起再弹 5 次、
@@ -39,7 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "com.cyletix.cyime"
 GATE_VERSION = 2  # 2：加了 latency，旧回执不认
-NATIVE_FILTER = "*NgramModel*"
+NATIVE_FILTER = "*NgramModel*:*LearnedSpelling*"
 SHOW_HIDE_ROUNDS = 5
 # 预算里的方案名 -> 驱动写的日志名（latency-<名>.log、meta-<名>.json）
 LATENCY_RUNS = {"26键": "full", "14键": "k14", "小鹤": "flypy", "九键": "t9"}
