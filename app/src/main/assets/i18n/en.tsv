@@ -5339,3 +5339,10 @@ CyIME 隐私策略	CyIME Privacy Policy
 首右 Plus 辅助码	Shouyou Plus shape codes
 “你”是 rp，“好”是 nv	你 uses rp and 好 uses nv
 “你”是 rg，“好”是 nz	你 uses rg and 好 uses nz
+悬浮和通话字幕显示几行	Lines in the floating and call captions
+离开字幕页后的浮窗和通话字幕条只显示最新的一行或两行	The floating and call caption bars show only the newest one or two lines
+悬浮和通话时显示	Show when floating or in calls
+一行	One line
+两行	Two lines
+✓ 一行	✓ One line
+✓ 两行	✓ Two lines

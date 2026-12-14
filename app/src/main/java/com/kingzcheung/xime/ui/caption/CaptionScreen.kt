@@ -836,6 +836,7 @@ private fun MoreSheet(controller: CaptionController, onDismiss: () -> Unit, onPi
                     }
                     Text(controller.display.hint, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     BackgroundRow(controller)
+                    BarLinesRow()
                     section("记录")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CaptionButton("保存和分享", Modifier.weight(1f), icon = Icons.Rounded.Save, height = 52.dp, fontSize = 17.sp, onClick = onSave)
@@ -920,6 +921,22 @@ private fun BackgroundRow(controller: CaptionController) {
             controller.chooseFloat(on)
             if (on && !controller.callCaptionEnabled) openAccessibility()
         })
+    }
+}
+
+/** 悬浮和通话字幕显示几行（他 12-14）：和插件设置页同一个开关，放在「离开字幕页后继续显示」下面。 */
+@Composable
+private fun BarLinesRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lines = CaptionBarLines.get(context)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("悬浮和通话时显示", fontSize = 17.sp, modifier = Modifier.weight(1f))
+        for (choice in CaptionBarLines.CHOICES) {
+            val on = choice == lines
+            CaptionButton(if (on) "✓ ${CaptionBarLines.label(choice)}" else CaptionBarLines.label(choice), height = 48.dp, fontSize = 17.sp,
+                emphasis = if (on) CaptionEmphasis.Primary else CaptionEmphasis.Normal) { CaptionBarLines.set(context, choice) }
+        }
     }
 }
 

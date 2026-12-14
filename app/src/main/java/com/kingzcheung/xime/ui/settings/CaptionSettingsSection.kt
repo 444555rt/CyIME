@@ -137,6 +137,15 @@ internal fun CaptionSettingsSection() {
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
+        // 悬浮和通话时字幕条显示几行（他 12-14）：一行 / 两行，字幕页本身不受影响。
+        var barLines by remember { mutableStateOf(com.kingzcheung.xime.ui.caption.CaptionBarLines.get(context)) }
+        SettingsChoiceRow("悬浮和通话字幕显示几行", "离开字幕页后的浮窗和通话字幕条只显示最新的一行或两行") {
+            SettingsSegmented(com.kingzcheung.xime.ui.caption.CaptionBarLines.CHOICES, barLines,
+                com.kingzcheung.xime.ui.caption.CaptionBarLines::label, "caption-bar-lines") {
+                barLines = it
+                com.kingzcheung.xime.ui.caption.CaptionBarLines.set(context, it)
+            }
+        }
         var captionFloat by remember { mutableStateOf(com.kingzcheung.xime.ui.caption.CaptionFloat.isOn(context)) }
         val callCaptionOn = remember(captionFloat) { com.kingzcheung.xime.ui.caption.CallCaptionService.isEnabled(context) }
         Column(Modifier.settingsSearchAnchor("后台浮窗").fillMaxWidth().padding(16.dp)) {
