@@ -19,8 +19,8 @@
 用法（工作区必须干净）：
   python -I scripts/p0_gate.py --serial <测试设备> --apk <Release 安装包> [--apk <另一版>]
 不允许的设备（例如他自己正在用的手机）放在环境变量 CYIME_P0_FORBIDDEN_SERIALS（逗号分隔），
-门禁拒绝在这些设备上安装或操作。录延迟的驱动脚本在本机，用环境变量 CYIME_LATENCY_DRIVER 或
---latency-driver 给路径；没给就算没过。只用标准库。
+门禁拒绝在这些设备上安装或操作。录延迟的驱动脚本和按键流只在本机（默认 tools/latency/latency_drive.py，
+不进仓库；也可用 CYIME_LATENCY_DRIVER 或 --latency-driver 给路径），没有就算没过。只用标准库。
 """
 from __future__ import annotations
 
@@ -368,12 +368,13 @@ def main(argv=None) -> int:
     ap.add_argument("--serial", required=True, help="测试设备（不能是他自己在用的手机）")
     ap.add_argument("--apk", action="append", required=True, type=Path, help="要发的 Release 安装包，可多次")
     ap.add_argument("--adb", default=shutil.which("adb") or "adb")
-    ap.add_argument("--latency-driver", type=Path, default=os.environ.get("CYIME_LATENCY_DRIVER") or None,
-                    help="在设备上打字录延迟的脚本（默认读 CYIME_LATENCY_DRIVER）")
+    ap.add_argument("--latency-driver", type=Path, default=os.environ.get("CYIME_LATENCY_DRIVER")
+                    or ROOT / "tools/latency/latency_drive.py",
+                    help="在设备上打字录延迟的脚本（默认读 CYIME_LATENCY_DRIVER，再就是 tools/latency/latency_drive.py）")
     a = ap.parse_args(argv)
     try:
         receipt = Gate(ROOT, a.serial, [p.resolve() for p in a.apk], adb=a.adb,
-                       latency_driver=Path(a.latency_driver).resolve() if a.latency_driver else None).run()
+                       latency_driver=Path(a.latency_driver).resolve()).run()
     except GateError as exc:
         print(f"[P0] 门禁没跑完：{exc}", file=sys.stderr)
         return 2
