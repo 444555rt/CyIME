@@ -140,6 +140,15 @@ internal fun HardwareKeyboardCandidateBar(
     forgetNotice: String? = null,
     /** 可撤销的忘记操作回调；非空时显示「撤销」按钮。 */
     onUndoForget: (() -> Unit)? = null,
+    /**
+     * 展开网格里放的候选：本页从当前窗口起剩下的全部（和原来贴底展开网格一样，不只 10 个）；
+     * null = 照旧用 [expandedCandidates]。下标和候选行一样从当前窗口算起。
+     */
+    gridCandidates: List<String>? = null,
+    /** 展开网格后面还有候选（本页没放完或引擎还有下一页）。 */
+    gridHasNextPage: Boolean = false,
+    /** 展开网格里翻页：-1 上一页，+1 下一页（和滚轮翻页同一条路）；null = 网格不翻页。 */
+    onGridPage: ((Int) -> Unit)? = null,
 ) {
     val reportBounds by rememberUpdatedState(onBoundsChanged)
     val wheelPage by rememberUpdatedState(onWheelPage)
@@ -486,16 +495,25 @@ internal fun HardwareKeyboardCandidateBar(
                             }
                         }
                         if (candidates.isNotEmpty()) {
-                            val gridCandidates = if (expandedCandidates.size > candidates.size) expandedCandidates else candidates
+                            val gridWords = gridCandidates?.takeIf { it.size > 1 }
+                                ?: (if (expandedCandidates.size > candidates.size) expandedCandidates else candidates)
+                                    .take(MAX_VISIBLE_CANDIDATES)
+                            // 底部通栏展开成网格时最多占屏高四成（原来贴底网格 148–260 dp）；浮窗照旧。
+                            val gridMaxHeight = if (fullBottomStrip) (safeHostHeight * 0.42f).coerceIn(148.dp, 260.dp) else 236.dp
                             androidx.compose.animation.Crossfade(expanded,
                                 animationSpec = com.kingzcheung.xime.ui.theme.CyMotion.enter(com.kingzcheung.xime.ui.theme.CyMotion.MEDIUM),
                                 label = "hardware-candidate-expand") { open ->
                                 if (open) HardwareCandidateGrid(
-                                    gridCandidates.take(MAX_VISIBLE_CANDIDATES), highlightIndex,
+                                    gridWords, highlightIndex,
                                     visuals,
                                     onCandidateSelect = { expanded = false; onCandidateSelect?.invoke(it) },
                                     onCollapse = { expanded = false },
                                     showNumberLabels = showNumberLabels,
+                                    maxGridHeight = gridMaxHeight,
+                                    hasPrevPage = hasPrevPage,
+                                    hasNextPage = gridHasNextPage,
+                                    onPreviousPage = onGridPage?.let { page -> { page(-1) } },
+                                    onNextPage = onGridPage?.let { page -> { page(1) } },
                                     onCandidateLongPress = onCandidateLongPress?.let { lp -> { idx -> expanded = false; lp(idx) } },
                                 )
                                 else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -508,7 +526,7 @@ internal fun HardwareKeyboardCandidateBar(
                                             onCandidateLongPress = onCandidateLongPress,
                                         )
                                     }
-                                    if (gridCandidates.size > 1) KeyboardToolbarButton({ expanded = true }, Color.Transparent,
+                                    if (gridWords.size > 1) KeyboardToolbarButton({ expanded = true }, Color.Transparent,
                                         modifier = Modifier.testTag("hardware-candidate-expand")) {
                                         Icon(Icons.Default.ExpandMore, "展开候选", tint = visuals.textColor)
                                     }

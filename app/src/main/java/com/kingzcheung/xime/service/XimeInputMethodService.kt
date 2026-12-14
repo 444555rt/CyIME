@@ -3281,6 +3281,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     onCoversTyping = { cardCoversTyping = it },
                                     onWheelPage = wheelPageHardwareCandidates.takeUnless { hardwareCandidates.association },
                                     expandedCandidates = fullWindowCandidates.windowWords(associationInWindow),
+                                    // 展开网格放本页剩下的全部候选、能翻页（G5c：原来贴底展开网格的行为，12-13 合并独立候选窗时只剩 10 个、不能翻页）。
+                                    gridCandidates = if (hardwareCandidates.association) null
+                                        else baseHardwarePresentation.words.drop(hardwareWindow),
+                                    // 网格已放到本页最后一个，后面只剩引擎的下一页。
+                                    gridHasNextPage = !hardwareCandidates.association && cand.hasNextPage,
+                                    onGridPage = wheelPageHardwareCandidates.takeUnless { hardwareCandidates.association || hardwareExample },
                                 )
                             }
                             if (showToolbar) HardwareKeyboardToolbar(
