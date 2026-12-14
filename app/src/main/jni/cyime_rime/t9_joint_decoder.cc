@@ -1205,10 +1205,12 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
       if (std::none_of(finished.begin(), finished.end(), [&](const auto& other) { return other->text == line->text; }))
         finished.push_back(line);
   }
+  // After a pause t9/pause_eos_weight is added (see T9ScriptOptions::t9_pause_eos_weight_).
+  const double eos_weight = o.t9_ngram_eos_weight_ + (T9RefiningSentences() ? o.t9_pause_eos_weight_ : 0.0);
   for (const auto& line : states[total]) {
     double rank = line->score;
-    if (o.t9_ngram_ && o.t9_ngram_eos_weight_ > 0)
-      rank += o.t9_ngram_eos_weight_ * o.t9_ngram_->LogProb3(line->lm_prev, line->lm_id, o.t9_ngram_->Eos());
+    if (o.t9_ngram_ && eos_weight > 0)
+      rank += eos_weight * o.t9_ngram_->LogProb3(line->lm_prev, line->lm_id, o.t9_ngram_->Eos());
     final.emplace_back(rank, line);
   }
   std::stable_sort(final.begin(), final.end(), [](const auto& a, const auto& b) { return a.first > b.first; });

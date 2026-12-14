@@ -912,6 +912,10 @@ val prepareChineseDictionaries by tasks.registering {
             // 4 / 8 / 16 句结果相同。reading_table 给拼句用（少见读音扣分，否则 kuai 会拼出「会」）。
             "  model_sentences: 16\n  model_sentences_on_pause: true\n  model_sentences_rime_weight: 0.15\n  reading_table: cyime_readings\n" +
             "  sentence_model: t9_rerank\n  sentence_weight: 2.05\n  sentence_margin: 1.15\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
+            // 2026-12-14 停一下后整句再加句尾概率 ln P(</s> | 末两词)（t9/pause_eos_weight，见 T9ScriptOptions）：打字途中不加（句子可能
+            // 还没完），停下时只像一句话开头的说法让位给在这里能结束的。typo-correction-1214 打对的长句：调参一半首选 +1/−0，
+            // 留出一半 +3/−0（26 键）；每个键耗时不变（只在停顿那一次算）。
+            "  pause_eos_weight: 1\n" +
             // 2026-12-04 上文（光标前已上屏的字，同九键）：整句重排时句子的分数往「接在上文后」的分数挪一半。输入框空着或上文以
             // 标点结尾 = 句首。云端 3ec5d6b + v10d：接真上文 tune 2000 句首选 +17（18/1），另 1146 句 +7（11/4）；空输入框
             // 2153 句 +9（10/1）；上文和这句无关（最坏）1146 句 −6（1/7）。1.0 改坏更多，0.3 改好更少。只打声母不用上文
@@ -1233,6 +1237,8 @@ val prepareChineseDictionaries by tasks.registering {
                     // tune 双拼 2153 句首选 1666 → 1680（修好 14、改坏 0）。每个键的候选和耗时不变。
                     "  model_sentences: 16\n  model_sentences_on_pause: true\n  model_sentences_rime_weight: 0.15\n" +
                     "  sentence_model: t9_rerank\n  sentence_weight: 2.05\n  sentence_margin: 1.15\n  sentence_min_syllables: 4\n  sentence_max_candidates: 24\n  sentence_use_context: true\n" +
+                    // 2026-12-14 停顿后加句尾概率，同全拼（上面 26 键 t9 段 pause_eos_weight）。小鹤打对的长句：调参一半 +2/−0，留出一半 +3/−0。
+                    "  pause_eos_weight: 1\n" +
                     "  joint_requires_ngram: true\n  source_budget: 16\n  pool_budget: 16\n  dictionary_beam: 64\n  sentence_beam: 8\n" +
                     "  result_budget: 12\n  spelling_penalty: 0\n  word_penalty: 8.0\n  whole_input_phrases: 16\n" +
                     "  prefer_user_entries: true\n  ngram_dictionary_prior: 0.02\n  reading_table: cyime_readings\n" +
@@ -1278,7 +1284,10 @@ val prepareChineseDictionaries by tasks.registering {
         check(doublePinyin.readText().split("  dependencies:\n").size == 2) { "Upstream double_pinyin_flypy dependencies changed" }
         doublePinyin.writeText(doublePinyin.readText().replace("  dependencies:\n", "  dependencies:\n    - $pauseId\n    - $radicalId\n    - $flypyCnEnDict\n") +
             "\ncyime:\n  candidate_policy: true\n" +
-            "\ncyime_omission_schema: $pauseId\n\ncyime_pause_correction:\n  margin: 3.0\n  max_keys: 24\n")
+            // max_keys 24 → 80 (2026-12-14): a sentence often runs past 24 keys and then was never checked after a pause;
+            // 80 is the app's own limit for the pause pass (ImeSessionController). Typo set (typo-correction-1214): omission
+            // rescued in the first five 18%→20%, extra key 14%→18%, sentences typed right unchanged.
+            "\ncyime_omission_schema: $pauseId\n\ncyime_pause_correction:\n  margin: 3.0\n  max_keys: 80\n")
         // 14-key full pinyin after a pause (2026-11-20, 九键14键纠错方案 A): 14 keys had no correction at all. The input
         // is merged keys (QETUOADGJZCB, l and m alone), so this prism spells every syllable with merged keys only and
         // adds it with one key left out, one key pressed twice and two keys typed in the wrong order, inside one

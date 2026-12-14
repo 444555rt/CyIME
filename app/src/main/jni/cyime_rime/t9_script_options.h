@@ -76,6 +76,13 @@ struct T9ScriptOptions {
   // over 事后). 2026-11-25 他：「你直接改词权」.
   double t9_whole_word_weight_margin_ = 0;
   double t9_ngram_eos_weight_ = 0;
+  // t9/pause_eos_weight: after a pause (T9RefiningSentences: the person stopped typing, the input is most likely
+  // all there) every whole-input sentence also gets this weight of ln P(</s> | last two words). While typing the
+  // input may go on, so t9/ngram_eos_weight stays 0 there; at a pause a sentence that reads well only as the start
+  // of a longer one loses to one that ends there. 2026-12-14 (他：纠错、打字不如百度), typo-correction-1214 set,
+  // held-out 300 long sentences typed right, first candidate: 14 keys +2/-0, 26 keys +3/-0, double pinyin +3/-0,
+  // nine keys unchanged (the pause pass there runs only when the neural rerank was asked for, 4+ syllables).
+  double t9_pause_eos_weight_ = 0;
   // Sentence-final particles (t9/final_particles: 吗, 呢, 吧…) and t9/particle_eos_weight: when one of
   // the first whole-input sentences ends with such a particle, every finished sentence is ordered with
   // that weight of ln P(</s> | last words), so 我们吗 beats 我们那 and 礼貌吗 beats 礼貌嘛 at the end of

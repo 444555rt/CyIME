@@ -338,7 +338,7 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
                         const deque<an<Sentence>>* built, double built_rime_weight, bool* stray_decided,
                         const vector<int>* built_fuzzy, double fuzzy_penalty,
                         const string& left_context, double context_weight,
-                        const T9KvRescoreOptions* kv_opts) {
+                        const T9KvRescoreOptions* kv_opts, double eos_weight) {
   // translator/max_sentences gave the n-best to choose from; the menu keeps one sentence, as with
   // max_sentences: 1 (followed by Rime's best when that one is a correction).
   auto corrected = [&](const an<Sentence>& sentence) {
@@ -533,7 +533,9 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
         }
       }
       double total = -std::numeric_limits<double>::infinity();
-      for (const State& s : states[n]) total = log_add(total, s.value);
+      for (const State& s : states[n])
+        total = log_add(total, s.value + (eos_weight > 0 && s.started
+                                              ? eos_weight * ngram->LogProb3(s.prev2, s.prev1, ngram->Eos()) : 0.0));
       const auto& words = sentence.components();
       if (!words.empty() && poet) {
         total += poet->PositionAdjust(words.front().text, true, words.size() == 1);

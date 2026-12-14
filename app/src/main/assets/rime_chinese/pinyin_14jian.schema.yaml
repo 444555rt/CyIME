@@ -280,6 +280,9 @@ t9:
   model_sentences_on_pause: true
   model_sentences_rime_weight: 0.15
   sentence_model: t9_rerank
+  # 停一下后整句再加句尾概率 ln P(</s> | 末两词)（2026-12-14，同 26 键、双拼）：打字途中不加，停下时只像一句话开头的说法
+  # 让位给在这里能结束的。typo-correction-1214 打对的长句：调参一半首选 +3/−1，留出一半 +2/−0；每个键耗时不变。
+  pause_eos_weight: 1
   sentence_weight: 2.05
   sentence_margin: 1.40
   sentence_min_syllables: 4
@@ -310,6 +313,9 @@ t9:
 # 停一下后的纠错（2026-11-20，原来 14 键完全没有纠错）：同一个音节里少按一个键、一个键多按一下、两个键打反。
 # 纠错索引 cyime_pause_14jian 由 tasks-chinese.gradle.kts 生成（只按合并键拼写）；只在停顿后查一次，打字途中不增加耗时。
 # 词组模型认为纠出的说法比现在首选常见 e^margin 倍以上才给（同双拼停顿纠错的 3.0）；max_keys 以上的长输入不查。
+# max_keys 24 → 80（2026-12-14）：一句话常常超过 24 个键，以前整句打错就不查；80 同 App 停顿补算的长度上限
+# （ImeSessionController 4..80）。评测：漏键救回前5 14%→27%、多键 1%→16%，打对的不变；停顿后补算云端中位 26→66 ms
+# （在后台、按 OmissionPause 的预算跳过，不算进每键耗时）。
 # 打分不按句首算（同上面 ngram_sentence_start）。
 # letters：一个键一个字母，把纠出读音按合并键拼出来和打的键比，认出是漏键、多键还是打反，
 # 各跟「拼音纠错」里漏键、多键、顺序三个开关（同双拼）。
@@ -322,7 +328,7 @@ cyime_pause_correction:
   margin: 3.0
   swap_margin: 3.0
   word_margin: 3.0
-  max_keys: 24
+  max_keys: 80
   letters: true
 
 # 英文词（同九键英文词表，按 14 键合并键编码）：整词排在中文后，按到第 4 个键起再给出最多 3 个开头相符的词。
