@@ -98,10 +98,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val LightBackground = Color(0xFFF5F5F0)
-private val LightText = Color(0xFF111111)
-private val DarkBackground = Color(0xFF121212)
-private val DarkText = Color(0xFFEDEDED)
 
 /** A person's colour from the theme in use (see [SpeakerColors]); 「我」 and replies take the theme's quiet text colour. */
 @Composable
@@ -562,89 +558,6 @@ class Turn(val key: Long, val speaker: SpeakerUi?, val segments: List<SegmentUi>
 
 /** Same speaker, less than this apart → one row; the unlabeled tail is its own live row. */
 private const val MERGE_GAP_MS = 10_000L
-
-private fun buildTurns(controller: CaptionController): List<Turn> {
-    val turns = ArrayList<Turn>()
-    var current = ArrayList<SegmentUi>()
-    var speaker: SpeakerUi? = null
-    var lastWall = 0L
-    fun flush() {
-        if (current.isNotEmpty()) turns.add(Turn(current.first().id, speaker, current))
-        current = ArrayList()
-    }
-    for (line in controller.segments) {
-        if (line.text.isEmpty()) continue
-        val who = line.speakerId?.let { id -> controller.speakers.firstOrNull { it.id == id } }
-        if (who?.ignored == true) continue
-        val same = current.isNotEmpty() && who != null && speaker?.id == who.id && line.wallMs - lastWall < MERGE_GAP_MS
-        if (!same) { flush(); speaker = who }
-        current.add(line)
-        lastWall = line.wallMs
-    }
-    flush()
-    return turns
-}
-
-/** Vertical transcript using the full width: newest row at the bottom, followed automatically. */
-@Composable
-private fun Transcript(controller: CaptionController, fontSp: Int, onSpeakerTap: (SpeakerUi) -> Unit, onTurnLongPress: (Turn) -> Unit) {
-    val turns = buildTurns(controller)
-    val hidden = controller.segments.count { line -> line.text.isNotEmpty() && controller.speakers.any { it.id == line.speakerId && it.ignored } }
-    val listState = rememberLazyListState()
-    var follow by remember { mutableStateOf(true) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling) {
-                val info = listState.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull()
-                follow = last == null || last.index >= info.totalItemsCount - 1
-            }
-        }
-    }
-    val tail = turns.lastOrNull()
-    val itemCount = turns.size + if (hidden > 0) 1 else 0
-    LaunchedEffect(itemCount, tail?.text, follow) {
-        if (follow && itemCount > 0) listState.scrollToItem(itemCount - 1, Int.MAX_VALUE / 2)
-    }
-    Box(Modifier.fillMaxSize()) {
-        if (turns.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("等对方说话，字会出现在这里。", fontSize = fontSp.sp, lineHeight = (fontSp * 1.3f).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (hidden > 0) item(key = "hidden") { Text("（电视声 ×$hidden 已折叠）", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(turns.size, key = { turns[it].key }) { index ->
-                TurnRow(turns[index], fontSp, onSpeakerTap, onTurnLongPress)
-            }
-        }
-        if (!follow && turns.isNotEmpty()) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) { BigButton("回到最新") { follow = true } }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TurnRow(turn: Turn, fontSp: Int, onSpeakerTap: (SpeakerUi) -> Unit, onLongPress: (Turn) -> Unit) {
-    val speaker = turn.speaker
-    val color = speaker?.let { speakerColor(it.colorIndex) } ?: Color.Gray
-    val time = remember(turn.key) { SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(turn.segments.first().wallMs)) }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = .10f))
-        .combinedClickable(onClick = {}, onLongClick = { if (speaker != null) onLongPress(turn) })) {
-        Box(Modifier.width(10.dp).fillMaxHeight().background(color))
-        // Name column: the whole block is the tap target for "这是谁？".
-        Column(Modifier.width(150.dp).fillMaxHeight().heightIn(min = 72.dp)
-            .combinedClickable(onClick = { speaker?.let(onSpeakerTap) }).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(speaker?.name ?: "正在说", fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                color = if (speaker == null) Color.Gray else Color.Unspecified, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(time, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        androidx.compose.material3.Text(turn.text + if (turn.live) "…" else "", fontSize = fontSp.sp, lineHeight = (fontSp * 1.3f).sp,
-            modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 10.dp, end = 14.dp))
-    }
-}
-
 
 /**
  * The caption page's edges. Full-screen pages opened from it (快捷回复) use the same edges, so their bottom
