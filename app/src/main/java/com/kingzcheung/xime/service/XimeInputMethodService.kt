@@ -4342,8 +4342,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val hardwareLanguageShortcuts = HardwareLanguageShortcuts()
 
     /** 只按着 Alt 时这个键在本机键盘布局里打出的字（没有就是 null）；普通电脑键盘的 Alt+字母没有字。 */
-    private fun altLayerChar(e: KeyEvent): Char? {
-        if (!e.isAltPressed || e.isCtrlPressed || e.isMetaPressed) return null
+    private fun altLayerChar(e: KeyEvent): Char? = if (e.isAltPressed) layoutChar(e) else null
+
+    /** 本机键盘布局下这一下打出的字（带 Ctrl/Meta 的组合、死键、控制字符、空白都算没有）。 */
+    private fun layoutChar(e: KeyEvent): Char? {
+        if (e.isCtrlPressed || e.isMetaPressed) return null
         val code = runCatching { e.getUnicodeChar(e.metaState) }.getOrDefault(0)
         if (code == 0 || code and KeyCharacterMap.COMBINING_ACCENT != 0) return null
         return code.toChar().takeUnless { it.isISOControl() || it.isWhitespace() }
@@ -4600,6 +4603,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             shortcut.switchMode?.let { switchHardwareLanguage(it) }
             shortcut.tool?.let { handleHardwareTool(it) }
             if (shortcut.consume) return true
+            // 键帽上的符号按本机键盘布局认（#757）：Titan 2 的 Alt 符号层、@ # * + 独立键打的符号换成普通键盘上的那个键，
+            // 和普通键盘一样交给方案的标点表（中文标点下出全角）；以前带着 Alt 交给应用，应用按英文原样插入半角。
+            // 终端里 Alt 组合是终端自己的键；注音的 , . / ; - 是注音键，照旧。
+            if (!isTerminalEditor() && !keyRouter.zhuyinHardwareActive()) {
+                hardwareLayoutSymbol(keyCode, e.isAltPressed, layoutChar(e))?.let { (symbolCode, shift) ->
+                    val symbol = keyCodeToKey(symbolCode, shift) ?: return@let
+                    val symbolEvent = KeyEvent(e.downTime, e.eventTime, e.action, symbolCode, e.repeatCount,
+                        if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0,
+                        e.deviceId, e.scanCode, e.flags, e.source)
+                    if (!isInputViewShown && currentInputConnection != null) requestShowSelf(0)
+                    keyRouter.handleKeyPress(symbol, shift, hardwareEvent = symbolEvent)
+                    return true
+                }
+            }
             // 实体键盘 Ctrl+回车：和屏幕上按住 !@# 点回车同一条规则，发送（终端照旧交给终端）。
             // 属于「工具快捷键」，关掉后交给应用。
             if (uiState.value.hardwareOptions.toolShortcuts &&
