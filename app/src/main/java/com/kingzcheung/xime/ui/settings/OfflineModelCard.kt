@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
@@ -15,6 +16,8 @@ import com.kingzcheung.xime.model.*
 import com.kingzcheung.xime.speech.AsrModelManager
 import com.kingzcheung.xime.speech.SpeechModelCatalog
 import com.kingzcheung.xime.speech.SpeechModelSelection
+import com.kingzcheung.xime.speech.SpeechPlanner
+import com.kingzcheung.xime.speech.SpeechScenario
 import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,14 @@ internal fun OfflineModelCard() {
     var plans by remember { mutableStateOf(emptyMap<InputLanguage, com.kingzcheung.xime.speech.SpeechPlan?>()) }
     var refineReady by remember { mutableStateOf(false) }
     var captionsRefined by remember { mutableStateOf(false) }
+    // 手动指定（他 12-14 22:47：「我现在根本不知道哪个场景用哪个模型好，我必须自己试过 测试过才知道结果」）：
+    // 每个场景默认「自动」，也可以指定一个组合来试；每一项后面小字写表里的实测数（错字率、速度）。
+    var choiceVersion by remember { mutableStateOf(0) }
+    var autoPlans by remember { mutableStateOf(emptyMap<InputLanguage, com.kingzcheung.xime.speech.SpeechPlan?>()) }
+    var manual by remember { mutableStateOf(emptyMap<InputLanguage, String?>()) }
+    var choiceRows by remember { mutableStateOf(emptyMap<InputLanguage, List<ChoiceRow>>()) }
+    var qwen by remember { mutableStateOf(emptyMap<SpeechScenario, String?>()) }
+    var qwenNumbers by remember { mutableStateOf(emptyMap<SpeechScenario, kotlin.Pair<String, String>>()) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ModelManager.loadFromRemote(context) } }
     LaunchedEffect(models, downloads) {
         ready = withContext(Dispatchers.IO) {
@@ -43,6 +54,24 @@ internal fun OfflineModelCard() {
         plans = withContext(Dispatchers.IO) { listOf(InputLanguage.CHINESE, InputLanguage.JAPANESE).associateWith { manager.plannedDictation(it) } }
         refineReady = withContext(Dispatchers.IO) { runCatching { manager.isQwen3Ready() }.getOrDefault(false) }
         captionsRefined = withContext(Dispatchers.IO) { manager.captionRefinerDir("zh") != null }
+    }
+    LaunchedEffect(models, downloads, choiceVersion) {
+        withContext(Dispatchers.IO) {
+            val languages = InputLanguage.speech.filter { manager.dictationChoices(it).isNotEmpty() }
+            autoPlans = languages.associateWith { manager.autoDictation(it) }
+            manual = languages.associateWith { manager.manualDictation(it) }
+            choiceRows = languages.associateWith { language ->
+                val code = when (language) { InputLanguage.CHINESE -> "zh"; InputLanguage.JAPANESE -> "ja"; else -> "en" }
+                manager.dictationChoices(language)
+                    // 旧的中文 Zipformer 已不提供下载：没下载就不列（与 Windows 相同）。
+                    .filter { !it.startsWith("zipformer:") || manager.choiceDownloaded(it) }
+                    .map { ChoiceRow(it, SpeechPlanner.label(it), manager.choiceDownloaded(it), manager.choiceNumbers(it, code)) }
+            }
+            qwen = listOf(SpeechScenario.FILE, SpeechScenario.CAPTION).associateWith { manager.manualQwen(it) }
+            // 千问在这两条路径上都是经把关器替换、不和 SenseVoice 融合，所以「用」那一项按不融合取数；字幕的初稿
+            // （流式 + SenseVoice）是逐处融合的，录音转文字的初稿走旧的把关器、不融合。
+            qwenNumbers = QWEN_ROWS.associate { it.scenario to (manager.pathNumbers(it.off, it.offFused) to manager.pathNumbers(it.on, false)) }
+        }
     }
     fun download(id: String) { ModelManager.getModel(id)?.let { ModelManager.downloadModelInBackground(context, it) } }
     // 没开日语不列「日语语音」（用户 11-22）；韩语语音（#453）同样只在开了韩语时列出。
@@ -57,9 +86,21 @@ internal fun OfflineModelCard() {
             SettingsSection(title = "${language.displayName}语音") {
                 Column(Modifier.fillMaxWidth().testTag("speech-language:${language.id}").padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("自动", style = MaterialTheme.typography.bodyLarge)
+                    Text("现在怎么认", style = MaterialTheme.typography.bodyLarge)
                     Text(speechPlanSummary(language, plans[language], ready),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val rows = choiceRows[language].orEmpty()
+                if (rows.isNotEmpty()) {
+                    val picked = manual[language]
+                    val auto = autoPlans[language]
+                    ChoiceRadio("自动（按实测）",
+                        auto?.let { "现在是 " + SpeechPlanner.label(SpeechPlanner.idOf(it.draft, it.steps.map { s -> s.model })) } ?: "表里没有这种语言的对比，按原来的默认",
+                        picked == null, "speech-choice:${language.id}:auto") { manager.setManualDictation(language, null); choiceVersion++ }
+                    rows.forEach { row ->
+                        ChoiceRadio(row.label + if (row.downloaded) "" else "（未下载）", row.numbers, picked == row.id,
+                            "speech-choice:${language.id}:${row.id}") { manager.setManualDictation(language, row.id); choiceVersion++ }
+                    }
                 }
                 val missing = speechPacks(language).filter { it !in ready }
                 if (missing.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -82,10 +123,50 @@ internal fun OfflineModelCard() {
             if (!refineReady) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 ModelDownloadAction(SpeechModelCatalog.QWEN3_ASR_06B, downloads) { download(SpeechModelCatalog.QWEN3_ASR_06B) }
             }
+            // 千问再听一遍：录音转文字、实时字幕各自可以指定用或不用；自动 = 按实测（这种语言千问更准、手机算得过来才用）。
+            QWEN_ROWS.forEach { group ->
+                val value = qwen[group.scenario]
+                Column(Modifier.fillMaxWidth().then(if (group.scenario == SpeechScenario.FILE) Modifier.settingsSearchAnchor("千问再听一遍") else Modifier)
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Text(group.title, style = MaterialTheme.typography.bodyLarge)
+                }
+                ChoiceRadio("自动（按实测）", "这种语言千问更准、手机算得过来、又已下载才用", value == null,
+                    "speech-qwen:${group.scenario.id}:auto") { manager.setManualQwen(group.scenario, null); choiceVersion++ }
+                ChoiceRadio("不用", qwenNumbers[group.scenario]?.first.orEmpty(), value == AsrModelManager.QWEN_OFF,
+                    "speech-qwen:${group.scenario.id}:off") { manager.setManualQwen(group.scenario, AsrModelManager.QWEN_OFF); choiceVersion++ }
+                ChoiceRadio("千问再听一遍" + if (refineReady) "" else "（未下载）", qwenNumbers[group.scenario]?.second.orEmpty(),
+                    value == AsrModelManager.QWEN_ON, "speech-qwen:${group.scenario.id}:on") {
+                    manager.setManualQwen(group.scenario, AsrModelManager.QWEN_ON); choiceVersion++ }
+            }
             Spacer(Modifier.height(8.dp))
         }
-        Text("按已下载的语音包和实测效果自动安排，下次说话时生效。",
+        Text("默认按已下载的语音包和实测效果自动安排；也可以在每种语言下自己指定，指定了就照它用。下次说话时生效。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** 听写手动列表的一行：组合（调度表写法）、模型名、下没下载、表里的实测数。 */
+internal class ChoiceRow(val id: String, val label: String, val downloaded: Boolean, val numbers: String)
+
+/** 千问再听一遍的一组：不用 / 用 各是哪个组合（算小字用，和这个场景实际跑的顺序一致）。 */
+internal class QwenRow(val scenario: SpeechScenario, val title: String, val off: String, val offFused: Boolean, val on: String)
+
+internal val QWEN_ROWS = listOf(
+    QwenRow(SpeechScenario.FILE, "录音转文字的千问再听", "paraformer:sensevoice", false, "paraformer:sensevoice,qwen3"),
+    QwenRow(SpeechScenario.CAPTION, "实时字幕的千问再听", "paraformer:sensevoice", true, "paraformer:sensevoice,qwen3"))
+
+/** 单选的一行：标题 + 小字。 */
+@Composable
+private fun ChoiceRadio(title: String, detail: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag(tag)
+        .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+        .padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -17,6 +17,10 @@ import java.io.File
 class AsrModelManager(private val context: Context) {
 
     companion object {
+        private const val KEY_CHOICE = "choice_"
+        internal const val QWEN_ON = "qwen3"
+        internal const val QWEN_OFF = "off"
+
         /** 内置默认 ASR 模型（远程索引加载前/失败时的兜底）。 */
         val DEFAULT_MODEL = AsrModelInfo(
             id = "zipformer-zh-int8",
@@ -173,6 +177,12 @@ class AsrModelManager(private val context: Context) {
     /** Called on the speech worker: model file checks/migration never enter the key path. */
     fun selectionForLanguage(language: InputLanguage): Selection {
         val mode = getSelectedModelId(language)
+        // 手动指定的使用记下来（他要自己试，这是调度表的实测证据之一）：语言、组合、手动还是自动。
+        runCatching {
+            val manual = manualDictation(language)
+            com.kingzcheung.xime.util.FileLogger.i("SpeechRoute", "dictation lang=${language.id} mode=$mode " +
+                (if (manual != null) "manual=$manual" else "auto"))
+        }
         val chosen = selection(mode, language)
         if (chosen.ready) return chosen
         if (language == InputLanguage.JAPANESE) {
@@ -196,10 +206,101 @@ class AsrModelManager(private val context: Context) {
      * （日语那一栏是短句听写的实测，FLEURS + Common Voice）；调度表没有这种语言的组合、或一个能用的模型都没有时
      * 返回 null，照旧用下面的语言默认。
      */
-    internal fun plannedDictation(language: InputLanguage): SpeechPlan? = when (language) {
-        InputLanguage.CHINESE -> planned(SpeechScenario.DICTATION, "zh")
-        InputLanguage.JAPANESE -> planned(SpeechScenario.DICTATION, "ja")
+    internal fun plannedDictation(language: InputLanguage): SpeechPlan? =
+        manualDictation(language)?.let { evaluated(it, policyLanguage(language)) } ?: autoDictation(language)
+
+    /** 不手动指定时调度表给的方案（设置页「自动」那一行说现在是哪个）。 */
+    internal fun autoDictation(language: InputLanguage): SpeechPlan? {
+        return when (language) {
+            InputLanguage.CHINESE -> planned(SpeechScenario.DICTATION, "zh")
+            InputLanguage.JAPANESE -> planned(SpeechScenario.DICTATION, "ja")
+            else -> null
+        }
+    }
+
+    // ── 手动指定（他 12-14 22:47：「我现在根本不知道哪个场景用哪个模型好，我必须自己试过、测试过才知道结果」）──
+    // 每个场景默认「自动」= 调度表；也可以指定一个组合（调度表的写法「初稿:第一步,第二步」，与 Windows 相同），指定了
+    // 就照它用，不再按表改。没下载的模型开始说话时照常提示去下载。
+
+    /** 听写这种语言能手动选的组合：只列这个版本接得上的（流式 X-ASR 没接）。 */
+    internal fun dictationChoices(language: InputLanguage): List<String> = when (language) {
+        InputLanguage.CHINESE -> listOf("paraformer:sensevoice", "paraformer:sensevoice,xasr", "paraformer:", "zipformer:sensevoice", "zipformer:", ":sensevoice")
+        InputLanguage.ENGLISH -> listOf("paraformer:sensevoice", "paraformer:", ":sensevoice")
+        InputLanguage.JAPANESE -> listOf("zipformer-ja-fp32:", "zipformer-ja-int8:", ":sensevoice")
+        else -> emptyList()
+    }
+
+    private fun policyLanguage(language: InputLanguage) = when (language) {
+        InputLanguage.CHINESE -> "zh"; InputLanguage.JAPANESE -> "ja"; InputLanguage.ENGLISH -> "en"; else -> language.id
+    }
+
+    /** 这种语言听写手动指定的组合；null = 自动。 */
+    internal fun manualDictation(language: InputLanguage): String? =
+        preferences.getString(KEY_CHOICE + "dictation_" + language.id, null)?.takeIf { it in dictationChoices(language) }
+
+    /** [id] = null 或 [SpeechPlanner.AUTO]：回到自动。 */
+    internal fun setManualDictation(language: InputLanguage, id: String?) {
+        val key = KEY_CHOICE + "dictation_" + language.id
+        if (id == null || id == SpeechPlanner.AUTO) preferences.edit().remove(key).apply()
+        else { require(id in dictationChoices(language)) { "不支持的组合：$id" }; preferences.edit().putString(key, id).apply() }
+    }
+
+    /** 录音转文字、实时字幕要不要千问再听一遍：[QWEN_ON] / [QWEN_OFF]；null = 自动（按调度表）。 */
+    internal fun manualQwen(scenario: SpeechScenario): String? =
+        preferences.getString(KEY_CHOICE + scenario.id, null)?.takeIf { it == QWEN_ON || it == QWEN_OFF }
+
+    internal fun setManualQwen(scenario: SpeechScenario, value: String?) {
+        val key = KEY_CHOICE + scenario.id
+        if (value == null || value == SpeechPlanner.AUTO) preferences.edit().remove(key).apply()
+        else { require(value == QWEN_ON || value == QWEN_OFF); preferences.edit().putString(key, value).apply() }
+    }
+
+    private fun evaluated(id: String, language: String): SpeechPlan? = runCatching {
+        SpeechPlanner.evaluate(SpeechPolicy.load(context), language, id, SpeechPlanner.ACOUSTIC_SCORER in plannedInstalled())
+    }.getOrNull()
+
+    /** 设置页小字：这个组合在表里的实测数（这台手机算多快用平板的先验）。 */
+    internal fun choiceNumbers(id: String, language: String): String = runCatching {
+        val policy = SpeechPolicy.load(context)
+        SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, language, id, true), DeviceTier.PHONE)
+    }.getOrDefault("")
+
+    /** 设置页「千问再听」那几项的小字：中英日并排，按这条路径实际有没有融合取数（见 [SpeechPlanner.numbersByLanguage]）。 */
+    internal fun pathNumbers(id: String, canFuse: Boolean): String = runCatching {
+        SpeechPlanner.numbersByLanguage(SpeechPolicy.load(context), id, canFuse, DeviceTier.PHONE)
+    }.getOrDefault("")
+
+    /** 组合里的模型是不是都下载完整了。 */
+    internal fun choiceDownloaded(id: String): Boolean {
+        val (draft, steps) = SpeechPlanner.parseId(id)
+        val installed = plannedInstalled()
+        return (listOfNotNull(draft) + steps).all { it in installed }
+    }
+
+    /** 字幕页的识别模式 → 调度表的写法（算小字用）；字幕页没有的模式返回 null。 */
+    internal fun planIdOfMode(mode: String): String? = when (mode) {
+        SpeechModelCatalog.TWO_PASS -> "paraformer:sensevoice"
+        SpeechModelCatalog.PARAFORMER -> "paraformer:"
+        SpeechModelCatalog.ZIPFORMER_TWO_PASS -> "zipformer:sensevoice"
+        SpeechModelCatalog.ZIPFORMER -> "zipformer:"
+        SpeechModelCatalog.SENSEVOICE -> ":sensevoice"
+        SpeechModelCatalog.ZIPFORMER_JA -> "zipformer-ja-fp32:"
+        SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "zipformer-ja-int8:"
         else -> null
+    }
+
+    /** 手动指定的组合落到现有的模型组合上：照指定的来，不看别的包下没下载。 */
+    private fun manualMode(id: String): String? {
+        val (draft, steps) = SpeechPlanner.parseId(id)
+        val sense = steps.firstOrNull() == "sensevoice"
+        return when (draft) {
+            "paraformer" -> if (sense) SpeechModelCatalog.TWO_PASS else SpeechModelCatalog.PARAFORMER
+            "zipformer" -> if (sense) SpeechModelCatalog.ZIPFORMER_TWO_PASS else SpeechModelCatalog.ZIPFORMER
+            "zipformer-ja-fp32" -> SpeechModelCatalog.ZIPFORMER_JA
+            "zipformer-ja-int8" -> SpeechModelCatalog.ZIPFORMER_JA_INT8
+            null -> if (sense) SpeechModelCatalog.SENSEVOICE else null
+            else -> null
+        }
     }
 
     /** 本机已下载完整的模型（调度表里的名字）。 */
@@ -216,7 +317,10 @@ class AsrModelManager(private val context: Context) {
     }.getOrNull()
 
     /** 这一场景、这种语言，调度表选不选 [model] 再认一遍；表里没有这种语言（没测过）时不选，留初稿。 */
-    internal fun refinesWith(model: String, scenario: SpeechScenario, language: String): Boolean = planned(scenario, language)?.uses(model) == true
+    internal fun refinesWith(model: String, scenario: SpeechScenario, language: String): Boolean {
+        if (model == "qwen3") manualQwen(scenario)?.let { return it == QWEN_ON }
+        return planned(scenario, language)?.uses(model) == true
+    }
 
     /**
      * 字幕要不要再用千问精修（代替原来的「字幕二次校正」开关，speech-arch-1214）：按字幕语言查调度表，
@@ -224,13 +328,14 @@ class AsrModelManager(private val context: Context) {
      * 跟不上连续说话，所以手机上现在都不用；日语实测千问不如 SenseVoice。表里没有的语言不用（原来默认关）。
      */
     fun captionRefinerDir(languageId: String): File? =
-        if (planned(SpeechScenario.CAPTION, SpeechPlanner.spoken(languageId))?.uses("qwen3") == true) qwen3Dir() else null
+        if (refinesWith("qwen3", SpeechScenario.CAPTION, SpeechPlanner.spoken(languageId))) qwen3Dir() else null
 
     /**
      * [plannedDictation] 落到现有的模型组合上：流式首遍 + SenseVoice（逐处融合）、或只用 SenseVoice。日语：表里选的
      * 日语 Zipformer（原版 / 轻量），只下了 SenseVoice 就用它；日语 Zipformer 之后再过整句模型的组合这版没有，只用初稿。
      */
     fun plannedMode(language: InputLanguage): String? {
+        manualDictation(language)?.let { id -> manualMode(id)?.takeIf { SpeechLanguages.supports(it, language) }?.let { return it } }
         val plan = plannedDictation(language) ?: return null
         val sense = runCatching { selection(SpeechModelCatalog.SENSEVOICE).ready }.getOrDefault(false)
         return when (plan.draft) {

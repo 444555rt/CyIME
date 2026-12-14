@@ -171,4 +171,35 @@ class EvidenceFusionTest {
         fun refines(lang: String) = SpeechPlanner.plan(policy, SpeechScenario.FILE, lang, DeviceTier.PHONE, setOf("sensevoice", "qwen3"))?.uses("qwen3") == true
         assertTrue(refines("zh")); assertTrue(refines("en")); assertFalse(refines("ja")); assertFalse(refines("ko"))
     }
+
+    // 手动指定（他 12-14 22:47：要自己试过才知道哪个好）：指定了照指定，数字照表算（与 Windows FusionTests 同一组）。
+    @Test fun manualChoice_isUsedAsChosen_withTheTablesNumbers() {
+        val pinned = SpeechPlanner.choose(policy, SpeechScenario.DICTATION, "ja", DeviceTier.PHONE,
+            setOf("zipformer-ja-int8", "zipformer-ja-fp32", "sensevoice"), "zipformer-ja-int8:")!!
+        assertEquals("zipformer-ja-int8", pinned.draft); assertTrue(pinned.steps.isEmpty()); assertEquals(9.3, pinned.expectedCer, 1e-9)
+        assertEquals("zipformer-ja-int8", SpeechPlanner.choose(policy, SpeechScenario.DICTATION, "ja", DeviceTier.PHONE,
+            setOf("zipformer-ja-int8", "sensevoice"), SpeechPlanner.AUTO)!!.draft)
+        val fused = SpeechPlanner.evaluate(policy, "zh", "paraformer:sensevoice", true)
+        assertTrue(fused.steps[0].fuse); assertEquals(8.88, fused.expectedCer, 1e-9)
+        assertEquals("错字率 8.9% · 每秒语音算 0.21 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PC))
+        assertEquals("错字率 8.9% · 每秒语音算 0.27 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PHONE))
+        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "en", "paraformer:", true), DeviceTier.PC).startsWith("错字率没测过"))
+        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "ja", "zipformer-ja-fp32:", true), DeviceTier.PHONE).endsWith("速度没测过"))
+        assertEquals("千问 0.6B → SenseVoice", SpeechPlanner.label(":qwen3,sensevoice"))
+        assertEquals(null to listOf("sensevoice"), SpeechPlanner.parseId(":sensevoice"))
+        assertEquals("paraformer:sensevoice,xasr", SpeechPlanner.idOf("paraformer", listOf("sensevoice", "xasr")))
+        // 不融合（没有 SenseVoice 做声音证据）时用表里「直接用后一个」的数。
+        assertEquals(8.96, SpeechPlanner.evaluate(policy, "zh", "paraformer:sensevoice", false).expectedCer, 1e-9)
+        assertEquals(7.77, SpeechPlanner.evaluate(policy, "zh", ":sensevoice,qwen3", true).expectedCer, 1e-9)
+    }
+
+    // 小字按实际走的路径取数（Windows 0007 在电脑上发现：没有融合那一步时仍按融合取数）。安卓千问走把关器替换、不融合。
+    @Test fun pathNumbers_followTheRealPath() {
+        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 17.3% · 每秒语音算 1.37 秒",
+            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
+        assertEquals("错字率 中文 8.9% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
+            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice", true, DeviceTier.PHONE))
+        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
+            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice", false, DeviceTier.PHONE))
+    }
 }

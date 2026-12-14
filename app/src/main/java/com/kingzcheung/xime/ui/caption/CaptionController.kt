@@ -314,6 +314,12 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
                 val chosen = language
                 val mode = captionMode(chosen)
                 val picked = chosenModel(chosen) == mode
+                // 手动还是自动都记下来（他要自己试，这是调度表的实测证据之一）。
+                runCatching {
+                    val manager = AsrModelManager(app)
+                    FileLogger.i(TAG, "route caption lang=${chosen.id} mode=$mode ${if (picked) "manual" else "auto"} " +
+                        "qwen=${manager.manualQwen(com.kingzcheung.xime.speech.SpeechScenario.CAPTION) ?: "auto"}")
+                }
                 main.post {
                     // Chinese: SenseVoice corrects; English: it is the model; Japanese never uses it. A model
                     // the reader picked is never second-guessed with a download offer.
@@ -1103,6 +1109,19 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
 
     /** The recognizer [language] would be read with now, or null when it has none on the phone. */
     fun modelInUse(language: CaptionLanguage): String? = runCatching { captionMode(language) }.getOrNull()
+
+    /** 小字：表里的实测数（错字率、速度），给他比较（他 12-14 22:47：「我必须自己试过 测试过才知道」）。 */
+    fun modelNumbers(language: CaptionLanguage, id: String): String {
+        val manager = AsrModelManager(app)
+        return manager.planIdOfMode(id)?.let { manager.choiceNumbers(it, language.id) }.orEmpty()
+    }
+
+    /** 回到自动：按调度表和已下载的模型选。 */
+    fun chooseAuto(language: CaptionLanguage) {
+        chosenModels.remove(language)
+        prefs.edit().remove(KEY_MODEL_PREFIX + language.id).apply()
+        restartIfListening(language)
+    }
 
     /** The reader's pick for [language], remembered per language; null = the automatic choice. */
     fun chosenModel(language: CaptionLanguage): String? = chosenModels[language]?.takeIf { id -> modelChoices(language).any { it.id == id } }

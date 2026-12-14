@@ -155,4 +155,76 @@ internal object SpeechPlanner {
         return options.minWithOrNull(compareBy<SpeechPlan> { Math.round(it.expectedCer * 100) }
             .thenBy { it.steps.size }.thenBy { p -> p.steps.sumOf { speed(it.model) } })
     }
+
+    // ── 手动指定（他 12-14 22:47：「我现在根本不知道哪个场景用哪个模型好，我必须自己试过、测试过才知道结果」）──
+    // 每个场景默认「自动」（上面的 plan）；也可以指定一个组合，指定了就照它用。一个组合写成「初稿:第一步,第二步」，
+    // 没有初稿时冒号前空着（":sensevoice"）。数字照表算，给他比较用；表里没测过的写「没测过」。与 Windows 同一写法。
+    const val AUTO = "auto"
+
+    fun idOf(draft: String?, steps: List<String>): String = (draft ?: "") + ":" + steps.joinToString(",")
+
+    fun parseId(id: String): kotlin.Pair<String?, List<String>> {
+        val i = id.indexOf(':')
+        val d = if (i < 0) id else id.substring(0, i)
+        val rest = if (i < 0) "" else id.substring(i + 1)
+        return d.ifEmpty { null } to rest.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** 按表算一个指定组合：每步融不融合（和 [plan] 同一规则）、字错率（表里没有 = NaN）。 */
+    fun evaluate(policy: SpeechPolicy, language: String, id: String, canFuse: Boolean): SpeechPlan {
+        val (draft, steps) = parseId(id)
+        fun cer(m: String) = policy.models[m]?.cer?.get(language) ?: Double.NaN
+        var cer = if (draft != null) cer(draft) else Double.NaN
+        var prev = draft
+        val list = ArrayList<SpeechPlan.Step>()
+        for (step in steps) {
+            var fuse = false
+            val p = prev?.let { policy.pair(language, it, step) }
+            if (p != null) { if (p.fuse && canFuse) { cer = p.cer; fuse = true } else cer = p.secondAlone } else cer = cer(step)
+            list.add(SpeechPlan.Step(step, fuse)); prev = step
+        }
+        return SpeechPlan(draft, list, cer)
+    }
+
+    /** 每秒语音一共要算多少秒（各步相加）；有一个模型表里没有这档速度 = NaN。 */
+    fun speed(policy: SpeechPolicy, plan: SpeechPlan, tier: DeviceTier): Double =
+        (listOfNotNull(plan.draft) + plan.steps.map { it.model }).sumOf { policy.models[it]?.rtf?.get(tier.id) ?: Double.NaN }
+
+    /** 小字：表里的实测数。 */
+    fun numbers(policy: SpeechPolicy, plan: SpeechPlan, tier: DeviceTier): String {
+        val speed = speed(policy, plan, tier)
+        return (if (plan.expectedCer.isNaN()) "错字率没测过" else "错字率 %.1f%%".format(java.util.Locale.ROOT, plan.expectedCer)) + " · " +
+            (if (speed.isNaN()) "速度没测过" else "每秒语音算 %.2f 秒".format(java.util.Locale.ROOT, speed))
+    }
+
+    /**
+     * 小字，几种语言并排（设置页不分语言的那几项用）：[canFuse] = 这条路径上有没有逐处融合（安卓录音转文字、字幕的千问
+     * 走的是把关器替换，不是融合，传 false），错字率按实际走的路径取：没有融合就是最后一个模型单独的数。
+     */
+    fun numbersByLanguage(policy: SpeechPolicy, id: String, canFuse: Boolean, tier: DeviceTier,
+        languages: List<kotlin.Pair<String, String>> = listOf("zh" to "中文", "en" to "英文", "ja" to "日语")): String {
+        val cers = languages.joinToString(" / ") { (code, name) ->
+            val c = evaluate(policy, code, id, canFuse).expectedCer
+            name + if (c.isNaN()) " 没测过" else " %.1f%%".format(java.util.Locale.ROOT, c)
+        }
+        val speed = speed(policy, evaluate(policy, languages.first().first, id, canFuse), tier)
+        return "错字率 $cers · " + if (speed.isNaN()) "速度没测过" else "每秒语音算 %.2f 秒".format(java.util.Locale.ROOT, speed)
+    }
+
+    /** 手动列表里的名字：这里是给要比较模型的人看的，写模型名。 */
+    fun label(id: String): String {
+        val (draft, steps) = parseId(id)
+        fun name(m: String) = when (m) {
+            "paraformer" -> "Paraformer"; "zipformer" -> "Zipformer 中文"; "sensevoice" -> "SenseVoice"
+            "qwen3" -> "千问 0.6B"; "zipformer-ja-fp32" -> "日语 Zipformer 原版"; "zipformer-ja-int8" -> "日语 Zipformer 轻量"
+            "xasr" -> "X-ASR 整句"; "xstream" -> "X-ASR 流式"; else -> m
+        }
+        return (listOfNotNull(draft) + steps).joinToString(" → ", transform = ::name)
+    }
+
+    /** 自动（[choice] 为空或 [AUTO]）= [plan]；指定了 = 照指定的组合。 */
+    fun choose(policy: SpeechPolicy, scenario: SpeechScenario, language: String, tier: DeviceTier, installed: Set<String>,
+        choice: String?, rtf: (String) -> Double? = { null }): SpeechPlan? =
+        if (choice.isNullOrEmpty() || choice == AUTO) plan(policy, scenario, language, tier, installed, rtf)
+        else evaluate(policy, language, choice, ACOUSTIC_SCORER in installed)
 }

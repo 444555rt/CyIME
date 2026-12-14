@@ -707,7 +707,8 @@ private fun MoreSheet(controller: CaptionController, onDismiss: () -> Unit, onPi
                     val choices = controller.modelChoices(controller.language)
                     if (choices.isNotEmpty()) {
                         val inUse = controller.modelInUse(controller.language)
-                        val label = choices.firstOrNull { it.id == inUse }?.label ?: "选择"
+                        val label = (choices.firstOrNull { it.id == inUse }?.label ?: "选择")
+                            .let { if (controller.chosenModel(controller.language) == null) "自动 · $it" else it }
                         CaptionButton("识别模型：$label ▾", Modifier.fillMaxWidth(), height = 52.dp, fontSize = 18.sp, maxLines = 2, onClick = onPickModel)
                     }
                     SwitchRow("区分说话人", if (controller.separateSpeakers) "按声音分人、标名字；会多占手机算力，一个人说话时建议关掉"
@@ -787,8 +788,16 @@ private fun ModelDialog(controller: CaptionController, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("用哪个模型听${language.label}？", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 val inUse = controller.modelInUse(language)
+                val picked = controller.chosenModel(language)
+                // 默认自动（按实测和已下载的模型）；也可以自己指定一个来试，指定了就照它用。
+                CaptionButton((if (picked == null) "✓ " else "") + "自动（按实测）", Modifier.fillMaxWidth(), maxLines = 2,
+                    emphasis = if (picked == null) CaptionEmphasis.Primary else CaptionEmphasis.Normal) {
+                    controller.chooseAuto(language); onDismiss()
+                }
+                Text(controller.modelChoices(language).firstOrNull { it.id == inUse }?.let { "现在用：${it.label}" } ?: "还没有能用的模型",
+                    fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
                 for (choice in controller.modelChoices(language)) {
-                    val chosen = choice.id == inUse
+                    val chosen = choice.id == picked
                     val state = controller.modelDownload(choice.id)
                     val extra = when {
                         state is ModelDownloadState.Downloading -> "（下载中 ${(state.progress * 100).toInt()}%）"
@@ -801,6 +810,9 @@ private fun ModelDialog(controller: CaptionController, onDismiss: () -> Unit) {
                         if (controller.modelReady(choice.id)) onDismiss()
                     }
                     Text(choice.hint, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+                    controller.modelNumbers(language, choice.id).takeIf { it.isNotEmpty() }?.let {
+                        Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
                 BigButton("关闭", Modifier.fillMaxWidth(), outlined = true, onClick = onDismiss)
             }
