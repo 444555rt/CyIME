@@ -334,10 +334,30 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
                     main.removeCallbacks(muteCheck); main.postDelayed(muteCheck, 5_000)
                     main.removeCallbacks(diagnostics); main.postDelayed(diagnostics, 5_000)
                     recordingCallback?.let { callback -> audioManager.registerAudioRecordingCallback(callback, main) }
+                    // The service now drops every late result of the sessions before this one; a moment for the
+                    // ones already on their way, then their unfinished lines go.
+                    main.postDelayed({ dropUnfinished(before = epoch) }, ORPHAN_GRACE_MS)
                     FileLogger.i(TAG, "session started speakers=${separateSpeakers && speakerModelReady} source=$source")
                 }.onFailure { if (it.message == HELD_FOR_DICTATION) hold() else fail(it.message ?: "字幕启动失败") }
             }
         }
+    }
+
+    /**
+     * Lines of an ended session that never got their final words. A restart (language, model, 区分说话人,
+     * 几个人, source, pause and go on, dictation in between) makes the service drop the old session's late
+     * results, so such a line would stay on the page for good as a grey, never-checked streaming guess,
+     * e.g. the Chinese session's last half-sentence above the Japanese captions (user 2026-12-14:
+     * 「新开的识别总是有奇怪的东西残留」). Finished lines and replies are never touched.
+     */
+    private fun dropUnfinished(before: Long) {
+        val orphans = segments.filter { !it.confirmed && it.id > 0 && it.id / SESSION_STRIDE < before }
+        if (orphans.isEmpty()) return
+        for (line in orphans) {
+            segments.remove(line); transcript.remove(line.id); stable.remove(line.id); firstPartialAt.remove(line.id)
+            deleted += line.id
+        }
+        FileLogger.i(TAG, "dropped ${orphans.size} unfinished line(s) of ended sessions")
     }
 
     private fun fail(message: String) {
@@ -687,6 +707,8 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
     fun newSegment() {
         if (CaptionAutoSave.isOn(app)) saveTranscript()
         for (line in segments.filter { it.confirmed }) { segments.remove(line); transcript.remove(line.id) }
+        // Only the sentence of the running session is still being spoken; anything older is left over.
+        if (status == Status.Listening) dropUnfinished(before = sessionEpoch)
         archived.clear()
         savedUri = null
         savedWhere = null
@@ -1208,6 +1230,8 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
         const val SINGLE_SPEAKER = 0
         /** Above every id a session uses, including pieces split at a change of voice (SPLIT_BASE = 2^40). */
         const val SESSION_STRIDE = 1_000_000_000_000_000L
+        /** How long after a new session starts the old sessions' unfinished lines may still be finished. */
+        private const val ORPHAN_GRACE_MS = 1_500L
         const val MAX_LINES = 400
         private const val AUTO_SAVE_DELAY_MS = 3_000L
         /** Phone's sound silent this long: the floating bar shrinks to a small pill. */
