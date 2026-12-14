@@ -377,7 +377,8 @@ fun SwipeableKeyButton(
     val letterSwipeLayout = letterSwipeAvailable(LocalFourteenKeyLayout.current,
         customLayout?.mergedGroups?.isNotEmpty() == true)
     val mergedLetterSwipeActive = letterSwipeLayout && inputPreferences.fourteenLetterSwipeActive
-    val liveStrokeSlide = LocalStrokeAssistSlideActive.current
+    // 只有打字键才看笔画辅助接没接管（非打字键两种情况下结果都是 false）：不读就不会在组词开始、结束时跟着重组。
+    val liveStrokeSlide = if (isTypingKey) LocalStrokeAssistSlideActive.current else null
     val strokeSlideOwnsDrag = if (liveStrokeSlide != null) (liveStrokeSlide && isTypingKey)
         else (inputPreferences.strokeAssistSlideActive && !inputActions.englishLetters && !mergedLetterSwipeActive && isTypingKey)
     // 这个键盘的键上滑动给了别的功能（笔画筛选、键盘手写、移动光标、关…，见 KeySlides）：打字键的角标一律改为长按弹出，
