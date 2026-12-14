@@ -52,6 +52,11 @@ enum class LayoutFeature(
      */
     KEYBOARD_PAGE_MEMORY("记住上次停在的数字/符号页", ALL_SCHEMES, emptySet()),
     /**
+     * 收起再在同一个输入框弹出，键盘原样回来：数字页、常用符号页、符号面板还在，大写锁定还锁着（他 12-14）。
+     * 记的是页和 Shift 状态，各布局共用，什么都不要求，所有布局都开。XimeInputMethodService.restoreKeptKeyboard 读这里。
+     */
+    KEEP_STATE_ON_HIDE("收起再打开保留数字页和大写锁定", ALL_SCHEMES, emptySet()),
+    /**
      * 候选里的表情：最多一个、最早排第三（引擎 emoji_limit.h，接在每个方案后面，和布局无关），长按换肤色
      * （KeyboardView emojiTones）。不要求布局有什么：所有布局都开。
      */

@@ -101,6 +101,8 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                     remembered = service.rememberedKeyboardPage())
                 service.keyboardViewModel.synchronizeInputSession(service.uiState.value.inputSessionId,
                     service.uiState.value.t9ResetSignal, ascii, target)
+                // 同一个框收起再弹出、收着时宿主重开了这个框：上面复位了键盘，收起时停的页和大写锁定再放回来（KeepStateOnHide）。
+                service.restoreKeptKeyboardAfterPreparation()
                 policy.completePreparation(ascii, target)
                 if (refreshName) service.sessionController.updateSchemaName()
                 else service.sessionController.refreshSchemaSwitches()

@@ -13,6 +13,8 @@ import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.keyboard.textMainType
 import com.kingzcheung.xime.keyboard.afterEditorPreparation
+import com.kingzcheung.xime.keyboard.HiddenPage
+import com.kingzcheung.xime.keyboard.hiddenPage
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.MainType
 import com.kingzcheung.xime.keyboard.OverlayRoute
@@ -811,6 +813,41 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** 文字键盘（中文/英文/九键/笔画）：在数字、符号页上时是返回后回到的那个。 */
+    private fun textLayoutState(): KeyboardLayoutState = when (_keyboardState.value) {
+        KeyboardLayoutState.Number, KeyboardLayoutState.CommonSymbol, KeyboardLayoutState.Symbol ->
+            _savedKbStateBeforePanel ?: _lastMainLayout.value
+        else -> _keyboardState.value
+    }
+
+    /** 收起那一刻键盘的样子，交给 [com.kingzcheung.xime.keyboard.KeepStateOnHide] 记着。 */
+    internal fun hiddenKeyboard(): HiddenKeyboard =
+        HiddenKeyboard(_page.value.hiddenPage(), textLayoutState(), shiftMode.value == ShiftMode.CAPS)
+
+    /**
+     * 同一个输入框收起再弹出：放回收起时的页（数字页、常用符号页、符号面板）和大写锁定。
+     * - 开着别的工具页（准备时用户点开了 OCR 等）、在语音页：不动页。
+     * - 文字键盘已经不是收起时那个（「打开键盘时退出英文」、换了方案）：只放回页，不放大写锁定，
+     *   大写锁定只对收起时那个键盘有意义；[capsLock] 为 false 时也不放（调用处知道马上要退出英文）。
+     * - 主键盘类型（手写、笔画）不在这里换：收起不会换它们，手写全屏另有 restoreHandwritingFullscreen。
+     */
+    internal fun restoreHiddenKeyboard(kept: HiddenKeyboard, capsLock: Boolean = true) {
+        val current = _page.value
+        val toolOpen = current is KeyboardPage.Overlay && current.route != OverlayRoute.Symbol
+        if (!toolOpen && current.textMainType() != MainType.VOICE && current.hiddenPage() != kept.page) {
+            // 先回到文字键盘（关符号面板、退出数字页），再照收起时的样子一层层放上去。
+            if (current !is KeyboardPage.Main) returnToTextKeyboard()
+            (kept.page.base as? KeyboardPage.Panel)?.let { panel ->
+                enterPanel(panel.type)
+                // 从手写、笔画进的数字页：返回还回那里（收起按钮把它复位成了全键盘）。
+                if (panel.returnTo != MainType.VOICE) _page.value = KeyboardPage.Panel(panel.type, panel.returnTo)
+            }
+            if (kept.page.symbol) showOverlay(OverlayRoute.Symbol)
+        }
+        if (capsLock && kept.capsLock && textLayoutState() == kept.textLayout) shiftState.lockCaps()
+        _syncViewState()
+    }
+
     fun resetKeyboard(
         isAsciiMode: Boolean, schemaId: String = "", forceNumberPanel: Boolean = false,
         remembered: com.kingzcheung.xime.keyboard.RememberedPage? = null,
@@ -887,3 +924,10 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         clipboardManager.togglePinQuickSend(id)
     }
 }
+
+/** 收起那一刻键盘的样子（[KeyboardViewModel.hiddenKeyboard]）：停的页、文字键盘、大写锁定。 */
+internal data class HiddenKeyboard(
+    val page: HiddenPage,
+    val textLayout: KeyboardLayoutState,
+    val capsLock: Boolean,
+)
