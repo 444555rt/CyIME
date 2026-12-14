@@ -905,10 +905,11 @@ private fun LayoutDisplayPage(
 
             if (page == "key_tips") item { KeyTipsSettings() }
             if (page == "gestures") item { KeySlideModeSection() }
-            // 角标怎么输入、键上显示 12-04 搬进「自定义按键」（用户：自定义按键相关的设置放到一起），这里只留一行指过去。
+            // 角标怎么输入 12-04 放进了「自定义按键」，这里只剩一行指路；12-14 用户：只想换触发方式、不改键的人找不到 → 放回来。
+            // 和「自定义按键 › 怎么输入」是同一个组件、同一份设置，哪边改另一边都跟着变。改每个键出什么仍去「自定义按键」。
             if (page == "gestures") item {
-                SettingsSection(title = "角标与长按", content = {
-                    KeyEditorJumpRow("按键角标、滑动动作与反转方向", "输入方式、反转上下滑方向、26 键与九键滑动动作、键上显示，都在「$KEY_EDITOR_TITLE」里",
+                InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "角标与长按", trailing = {
+                    KeyEditorJumpRow("改每个键的符号和滑动动作", "哪个键出什么、26 键与九键滑动动作，在「$KEY_EDITOR_TITLE」里",
                         "gestures-key-editor-jump")
                 })
             }
@@ -1029,8 +1030,15 @@ internal fun KeyboardAppearanceSettings() {
                 SettingsSection(title = "角标与气泡", content = {
                     // 11-01：去掉和「双拼键位提示」的互锁和「和角标一起显示」开关；都开着时键面自动分层（KeyButton 的 dpWithCorners）。
                     val keyPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
-                    // 上下角标的显示、不透明度 12-04 搬进「自定义按键 › 键上显示」，这里只留一行指过去。
-                    KeyEditorJumpRow("上下角标的显示和不透明度", "在「$KEY_EDITOR_TITLE › 键上显示」", "theme-key-editor-jump")
+                    // 上下角标的显示、不透明度 12-04 放进了「自定义按键 › 键上显示」；12-14 放回这里（不改键的人也找得到）。
+                    // 和「自定义按键 › 键上显示」是同一个组件、同一份设置。
+                    CornerHintVisibilitySettings(Modifier.padding(16.dp))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    CornerHintOpacitySetting(Modifier.padding(16.dp))
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
                         thickness = 0.5.dp,
@@ -1062,7 +1070,7 @@ internal fun KeyboardAppearanceSettings() {
                         }
                         Switch(checked = keyPrefs.doublePinyinKeyHints, onCheckedChange = null)
                     }
-                    // 图例：双拼键位提示开关实时变化，角标照「自定义按键」里的显示开关和不透明度画。
+                    // 图例：上面的角标显示、不透明度和双拼键位提示开关一起实时变化。
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                         KeyFaceHintsLegend(keyPrefs.swipeUpHints, keyPrefs.swipeDownHints, keyPrefs.doublePinyinKeyHints,
                             keyPrefs.cornerHintOpacity)

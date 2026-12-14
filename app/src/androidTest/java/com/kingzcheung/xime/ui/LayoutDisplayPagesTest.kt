@@ -51,6 +51,19 @@ class LayoutDisplayPagesTest {
         }
     }
 
+    /** 12-14 他：不改键、只想换角标触发方式的人，在原来的「按键与手势」里就能换，不用进「自定义按键」。 */
+    @Test fun gesturesPageChangesCornerTriggerWithoutKeyEditor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context).copy(cornerSymbolInput = true).save(context)
+        rule.setContent { MaterialTheme { LayoutDisplaySettingsContent(onBack = {}, initialPage = "gestures") } }
+        rule.onNodeWithTag("corner-symbol-input").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("corner-input:LONG_PRESS").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("symbol-long-press-slider").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("reverse-symbol-swipe").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("gestures-key-editor-jump").performScrollTo().assertIsDisplayed()
+        save("page-gestures-corner")
+    }
+
     @Test fun nineKeyPageHoldsFourteenKeyFlickAndKanaSettings() = withJapaneseOn(
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext) {
         rule.setContent { MaterialTheme { LayoutInputSettingsContent(LayoutInputCategory.Nine, onBack = {}) } }

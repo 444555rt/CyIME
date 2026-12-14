@@ -37,7 +37,9 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 // Groups of [InputExperienceSettings]; the 布局与显示 sub-pages each show some of them.
 /**
  * [SYMBOLS]：角标怎么输入（上下滑输入符号、三选一、长按时长、反转方向）；[CORNER_HINTS]：键上画不画上下角标。
- * 12-04 两样都搬进「自定义按键」页（用户：自定义按键相关的设置都放到一起），分成「怎么输入」「键上显示」两组。
+ * 12-04 两样都放进「自定义按键」页（用户：自定义按键相关的设置都放到一起），分成「怎么输入」「键上显示」两组。
+ * 12-14 用户：只想换触发方式、不改键的人在「自定义按键」里找不到 → 原来的「按键与手势 › 角标与长按」放回 [SYMBOLS]，
+ * 「主题与外观 › 角标与气泡」放回显示和不透明度。两处是同一个组件、读写同一份 KeyboardInputPreferences，不另存。
  */
 internal enum class InputExperiencePart { SYMBOLS, CORNER_HINTS, DELETE, FLICK_DISC, KANA, CURSOR, EDGE, TIMING, HANDWRITING, KEY_TEXT }
 
@@ -53,6 +55,8 @@ internal fun InputExperienceSettings(
     collapsedSummary: String? = null,
     /** 角标三选一卡片里画哪个键和它的两个角标；自定义按键页传这一套里 A 键的真实符号，和上面的键盘图对得上。 */
     cornerSample: Triple<String, String, String>? = null,
+    /** 组尾附加的一行（在内容的 16dp 边距外，整行可点），比如指去别的页。 */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val saved = rememberKeyboardInputPreferences()
@@ -581,6 +585,11 @@ internal fun InputExperienceSettings(
                     Text("只改键上显示，不改输入", style = MaterialTheme.typography.bodySmall)
             }
             }
+        }
+        // 组尾附一行（如「按键与手势 › 角标与长按」末尾指去「自定义按键」改每个键）；收起时不画。
+        if (expanded && trailing != null) {
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            trailing()
         }
     })
 }

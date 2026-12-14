@@ -2719,6 +2719,8 @@ Z X C V {0}改为撤销、剪切、复制、粘贴	Z X C V {0} changed to Undo, 
 每个键的符号和滑动动作、角标怎么输入和显示、侧栏和数字行	Symbols and swipe actions for each key, how hints are typed and shown, side bars and the number row
 输入方式、反转方向、键上显示，都在「{0}」里	Input method, reversed direction and what keys show are all in “{0}”
 上下角标的显示和不透明度	Showing top and bottom hints, and their opacity
+改每个键的符号和滑动动作	Change each key's symbols and swipe actions
+哪个键出什么、26 键与九键滑动动作，在「{0}」里	What each key types and 26-key / 9-key swipe actions are in “{0}”
 在「{0} › 键上显示」	In “{0} › Shown on keys”
 怎么输入	How to type
 键上显示	Shown on keys
