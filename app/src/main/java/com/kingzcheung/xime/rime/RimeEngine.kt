@@ -348,10 +348,19 @@ class RimeEngine {
         for (speculation in arrayOf(keySpeculation, t9Speculation)) {
             if (!speculation.hasPending) continue
             if (nativeHasSession()) {
-                speculation.revert(if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else "worker")
+                val thread = if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else "worker"
+                speculation.revert(if (latencyProbeOn()) thread + "@" + speculationSettler() else thread)
             } else speculation.drop()
         }
     }
+
+    /** 延迟探针开着（setprop log.tag.CyIMELatency DEBUG）时才找是谁撤掉了先算键，平时不取调用栈。 */
+    private fun latencyProbeOn(): Boolean = android.util.Log.isLoggable("CyIMELatency", android.util.Log.DEBUG)
+
+    /** 撤掉先算键的调用方：调用栈里第一个不在 RimeEngine/KeySpeculation 里的帧，记成「类名.方法:行号」。 */
+    private fun speculationSettler(): String = Throwable().stackTrace.firstOrNull {
+        !it.className.startsWith(RimeEngine::class.java.name) && !it.className.startsWith(KeySpeculation::class.java.name)
+    }?.let { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber } ?: "?"
 
     /**
      * 字母键按下时调用（按键队列线程）：方案对得上、编码没在改中间、没选过段、候选在第一页时，
@@ -662,6 +671,7 @@ class RimeEngine {
     /** 后台按键队列必须等待引擎锁，不能把短暂繁忙伪装成未处理并直接上屏字母。 */
     @androidx.annotation.WorkerThread
     fun processQueuedKeyAndGetResult(keycode: Int, mask: Int): RimeProcessResult = locked(keepSpeculation = true) {
+        if (!keySpeculation.hasPending) KeySpeculationMeter.noteNotPending(keySpeculation, keycode)
         if (keySpeculation.hasPending) {
             val ready = if (nativeHasSession()) keySpeculation.take(keycode, mask, appliedNeighbors)
                 else null.also { keySpeculation.drop() }
@@ -683,6 +693,7 @@ class RimeEngine {
     fun processQueuedLetterKeyAndGetResult(keycode: Int, mask: Int, leftContext: String?): RimeProcessResult = locked(keepSpeculation = true) {
         // 首键先算（12-08）：同一个键、上文和按下时读到的一样，才直接交出先算的结果。界面还没显示上一键时
         // 这里也会进来，那时引擎里已有编码、上文用不上，按普通字母核对。
+        if (!keySpeculation.hasPending) KeySpeculationMeter.noteNotPending(keySpeculation, keycode)
         if (keySpeculation.hasPending) {
             val tag = if (keySpeculation.pendingBefore.isNullOrEmpty()) firstKeyTag(appliedNeighbors, leftContext) else appliedNeighbors
             val ready = if (nativeHasSession()) keySpeculation.take(keycode, mask, tag)
@@ -2060,6 +2071,7 @@ class RimeEngine {
     @androidx.annotation.WorkerThread
     internal fun processQueuedT9KeyAndGetResult(keycode: Int, leftContext: String? = null): T9KeyResult? = locked(keepSpeculation = true) {
         // 九键按下先算（12-08）：同一个数字、中间没人碰过引擎、开始新组合时上文没变，直接交出按下时算好的结果。
+        if (!t9Speculation.hasPending) KeySpeculationMeter.noteNotPending(t9Speculation, keycode)
         if (t9Speculation.hasPending && keycode in '2'.code..'9'.code) {
             val first = t9Speculation.pendingBefore.isNullOrEmpty()
             val ready = if (nativeHasSession()) t9Speculation.take(keycode, 0,
@@ -2637,6 +2649,22 @@ class RimeEngine {
     internal fun readQueuedResult(): RimeProcessResult? = locked {
         if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) null
         else withDisplayPreedit(nativeGetProcessResult(true))
+    }
+
+    /**
+     * 只要编码（判断有没有在打、编码多长）时用这个，不用 [readQueuedComposition]（12-14）：
+     * 有按下先算的键挂着时，按「像没按过这一下」的约定直接给按下前的编码，不撤先算、不进原生重算。
+     * 以前抬手路上 AuxCodeController/ImeKeyRouter 每键读一次组合取编码长度，把先算撤掉（原生放回一遍），
+     * 抬手又照常重算一遍：26 键每键引擎算三遍（平板 1.16.12 实测 10.6 + 10.4 + 8.3 ms），先算从没取用过。
+     * 没有挂着的先算键时和 [readQueuedComposition]`?.input` 完全一样（含记录上屏文字）。
+     */
+    @androidx.annotation.WorkerThread
+    internal fun readQueuedInput(): String? {
+        locked(keepSpeculation = true) {
+            val before = keySpeculation.pendingBefore ?: t9Speculation.pendingBefore
+            if (before != null && isInitialized && nativeHasSession() && !nativeIsMaintaining()) return before
+        }
+        return readQueuedComposition()?.input
     }
 
     @androidx.annotation.WorkerThread

@@ -1102,7 +1102,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     /** 实体键盘：非英文、没在打字、光标前是数字时，. , : 照半角上屏（#527、#548；. , 随自动半角开关）。 */
     private suspend fun keepsDigitSeparatorHalfWidth(key: String): Boolean =
         !service.uiState.value.isAsciiMode && service.t9PartialSegments.isEmpty() &&
-            service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty() &&
+            service.rimeEngine.readQueuedInput().isNullOrEmpty() &&
             (key == ":" || SettingsPreferences.isDigitSmartPunctuationEnabled(service)) &&
             digitSeparatorStaysHalfWidth(key, withEditor {
                 runCatching { service.editorConnection()?.getTextBeforeCursor(1, 0) }.getOrNull() })
@@ -1540,7 +1540,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (key.length != 1 || key[0] !in '0'..'9') return false
         val state = service.uiState.value
         if (state.isAsciiMode || state.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.T9) return false
-        val input = service.rimeEngine.readQueuedComposition()?.input.orEmpty()
+        val input = service.rimeEngine.readQueuedInput().orEmpty()
         return com.kingzcheung.xime.settings.PersonalDictManager.continuesPhraseCode(service, state.currentSchemaId, input, key[0])
     }
 
@@ -1916,7 +1916,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 (semicolonIsCode() || (!service.uiState.value.isAsciiMode &&
                     service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE)) &&
                 service.t9PartialSegments.isEmpty() &&
-                service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty()) {
+                service.rimeEngine.readQueuedInput().isNullOrEmpty()) {
                 service.textCommit.literalSubmission(semicolonPunctuation(), preserveWidth = true)?.invoke()
                 return@command
             }
@@ -1928,7 +1928,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (physical && capitalsKeepLiteralKey(key) && !service.uiState.value.isAsciiMode &&
                 service.t9PartialSegments.isEmpty() &&
                 hardwareEvent?.let { it.isCtrlPressed || it.isAltPressed || it.isMetaPressed } != true &&
-                compositionIsAllCapitals(service.rimeEngine.readQueuedComposition()?.input)) {
+                compositionIsAllCapitals(service.rimeEngine.readQueuedInput())) {
                 commitHardwareLiteral(key)
                 return@command
             }
@@ -1944,7 +1944,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (hardwareEvent != null && zhuyinHardwareActive() && zhuyinChordDigitIndex(hardwareEvent.keyCode,
                     hardwareEvent.isShiftPressed, hardwareEvent.isCtrlPressed, hardwareEvent.isAltPressed,
                     hardwareEvent.isMetaPressed) != null) {
-                if (service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true) {
+                if (service.rimeEngine.readQueuedInput()?.isNotEmpty() == true) {
                     processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, hardwareEvent.keyCode))
                     hardwareNavigation.releasePress(HardwareCandidateKey.DIGIT)
                 } else {
@@ -1964,7 +1964,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 // Idle Tab belongs to the editor: single-line fields move focus (Shift+Tab backwards),
                 // multi-line ones insert a tab. Only an unfinished composition keeps Tab in the IME.
                 if (hardwareEvent.keyCode == KeyEvent.KEYCODE_TAB && service.t9PartialSegments.isEmpty() &&
-                    service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty()) {
+                    service.rimeEngine.readQueuedInput().isNullOrEmpty()) {
                     withEditor {
                         service.predictionManager.invalidatePendingPredictions()
                         service.candidateState.value = service.candidateState.value.copy(
@@ -1987,7 +1987,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 if (hardwareEvent.keyCode in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER) &&
                     zhuyinHardwareActive() && !hardwareEvent.isShiftPressed && !hardwareEvent.isCtrlPressed &&
                     !hardwareEvent.isAltPressed && !hardwareEvent.isMetaPressed &&
-                    service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true) {
+                    service.rimeEngine.readQueuedInput()?.isNotEmpty() == true) {
                     // 注音（大千）打字中按回车：上屏转好的字，和空格选词同一条（Rime 注音、微软注音都这样）；
                     // 以前回车上屏的是注音符号本身（注音用户 11-20：ㄅㄨˋㄓˉㄉㄠˋ… 回车发不出去）。没在打字时回车照旧发送、换行。
                     processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE))
@@ -2029,7 +2029,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     schemeCode == null && isLiteralPunctuation(key) &&
                     !service.uiState.value.isAsciiMode &&
                     service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
-                    (service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true ||
+                    (service.rimeEngine.readQueuedInput()?.isNotEmpty() == true ||
                         service.t9PartialSegments.isNotEmpty()) && !commitHardwareLiteral("")) return@command
             } else {
                 hardwareNavigation.clear()
@@ -2729,7 +2729,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 (state.typesEnglishCapitals() || externalCapitalInRime(char[0]))
                             // 其余方案（如 14 键的大写代表合并键）不能把大写当英文编码：已打的字母按原样连同大写字母上屏，
                             // 不丢弃拼音（与桌面端“整串按原样处理”一致）。
-                            if (isShiftedChinese && !capitalsInRime && (service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true ||
+                            if (isShiftedChinese && !capitalsInRime && (service.rimeEngine.readQueuedInput()?.isNotEmpty() == true ||
                                     service.t9PartialSegments.isNotEmpty())) {
                                 commitHardwareLiteral(char)
                                 return@command
@@ -2738,13 +2738,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             // 字母照常起新的编码（U2 kanle → U2看了）。先看屏上的编码，不是 U 起头就不读引擎。
                             if (isChinese && isLetter && !japaneseCase && !mergedKey && char[0] !in 'a'..'f' &&
                                 candState.inputText.firstOrNull() == 'U' && isRimeIceCapitalSchema(state.currentSchemaId) &&
-                                service.rimeEngine.readQueuedComposition()?.input?.let(::isUnicodeCodeWithDigit) == true) {
+                                service.rimeEngine.readQueuedInput()?.let(::isUnicodeCodeWithDigit) == true) {
                                 if (!commitHardwareLiteral("")) return@command
                             }
                             // 英文单词方案开着「首字母大写」：句首打的第一个字母按大写进组字区，候选跟着首字母大写（Hello），
                             // 和英文直接输入同一规则（#311）；实体键盘、手动 Shift 不在此列，打到一半不再判断。
                             val wordsFirstLetter = isLetter && !mergedKey && typesEnglishWords(state.inputProfile, state.isAsciiMode) &&
-                                service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty()
+                                service.rimeEngine.readQueuedInput().isNullOrEmpty()
                             val wordsSentenceCap = wordsFirstLetter && hardwareEvent == null && !isShifted &&
                                 !ExplicitLowercase.consume(key) &&
                                 SettingsPreferences.getPrefsPublic(service).getBoolean(ENGLISH_SENTENCE_CAPS, false) &&
@@ -3074,7 +3074,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     internal fun commitCompositionAsTyped() {
         postRimeJob {
             if (hasPendingCandidateCommit) return@postRimeJob
-            if (service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true ||
+            if (service.rimeEngine.readQueuedInput()?.isNotEmpty() == true ||
                 service.t9PartialSegments.isNotEmpty()) commitHardwareLiteral("")
         }
     }
@@ -3197,7 +3197,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 处理了返回 true；音节后已有声调的空格、回车、删除和数字键盘等走原来的路。
      */
     private suspend fun routeZhuyinKey(key: String, hardwareEvent: KeyEvent?): Boolean {
-        val input = service.rimeEngine.readQueuedComposition()?.input.orEmpty()
+        val input = service.rimeEngine.readQueuedInput().orEmpty()
         val code = when {
             key == "space" -> if (ZhuyinKeys.takesTone(input)) ' ' else return false
             hardwareEvent == null && key.length == 1 && key[0].code in 0x21..0x7E -> {
@@ -3228,7 +3228,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      */
     private suspend fun routeZhuyinHardwareKey(key: String): Boolean {
         val code = if (key == "space") ' ' else key.takeIf(ZhuyinKeys::isHardwareSymbolCode)?.single() ?: return false
-        val input = service.rimeEngine.readQueuedComposition()?.input.orEmpty()
+        val input = service.rimeEngine.readQueuedInput().orEmpty()
         if (ZhuyinKeys.isTone(code) && !ZhuyinKeys.takesTone(input)) return false
         val result = service.rimeEngine.processQueuedKeyAndGetResult(code.code, 0)
         if (!result.processed) return false

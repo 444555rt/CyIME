@@ -225,7 +225,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
     fun hasActiveConditions(): Boolean = !session.isEmpty
 
     private fun hasActiveOrQueuedComposition(): Boolean =
-        service.candidateState.value.isComposing || !service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty()
+        service.candidateState.value.isComposing || !service.rimeEngine.readQueuedInput().isNullOrEmpty()
 
     /** 分号引导开关已就绪（供主线程按键回调把分号排入按键队列，避免连打时主线程 isComposing 尚未刷新而提前当标点上屏）。 */
     fun semicolonTriggerArmed(): Boolean {
@@ -263,7 +263,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
         if (!uppercaseAuxOn() || activeShapeSchema(hardware = hardwareEvent != null) == null) return false
         if (service.keyboardViewModel.shiftMode.value == com.kingzcheung.xime.viewmodel.ShiftMode.CAPS) return false
         if (hardwareEvent?.isCapsLockOn == true && !hardwareEvent.isShiftPressed) return false
-        val input = service.rimeEngine.readQueuedComposition()?.input?.takeIf { it.isNotEmpty() }
+        val input = service.rimeEngine.readQueuedInput()?.takeIf { it.isNotEmpty() }
             ?: service.candidateState.value.inputText
         if (input.isEmpty() || isUnicodeCodeInput(input) || input.all { it in 'A'..'Z' }) return false
         if (session.shapeCountAtEnd(input) >= 2) return false
@@ -362,7 +362,7 @@ internal class AuxCodeController(private val service: XimeInputMethodService) {
     fun handle(key: String, hardwareEvent: KeyEvent?, exactSwipe: Boolean = false,
                isShifted: Boolean = false, publish: (RimeProcessResult?) -> Unit): Boolean {
         prepareDirect()
-        val queuedLen = service.rimeEngine.readQueuedComposition()?.input?.length ?: 0
+        val queuedLen = service.rimeEngine.readQueuedInput()?.length ?: 0
         flushPendingDirectTable(waitIfReady = maxOf(service.candidateState.value.inputText.length, queuedLen) >= 2)
         val hardware = hardwareEvent != null
         val single = key.singleOrNull()
