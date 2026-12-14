@@ -43,11 +43,13 @@ class LandscapeImeWorkflowTest {
             engine.setUserConfigBool("var/option/ascii_mode", false)
             SettingsPreferences.setCurrentSchema(context, "t9_pinyin")
             // 横屏新装默认固定、不透明（用户 10-31）；本用例测横屏悬浮流程，自己开悬浮、设半透明。
-            prefs.edit().remove("landscape_layout_v2").remove("keyboard_opacity_landscape")
+            prefs.edit().remove("landscape_layout_v2").remove("keyboard_opacity_landscape").remove("floating_keyboard_opacity_landscape")
                 .remove("floating_mode_landscape").putInt("keyboard_height_dp_landscape", 60).commit()
             assertFalse(SettingsPreferences.isFloatingMode(context, true))
             assertEquals(1f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
-            prefs.edit().putBoolean("floating_mode_landscape", true).putFloat("keyboard_opacity_landscape", 0.5f).commit()
+            // 老数据只有一份透明度、当时存着悬浮：这份归悬浮（固定/悬浮分开存之前写的人保留原值）。
+            prefs.edit().putBoolean("floating_mode_landscape", true).putFloat("keyboard_opacity_landscape", 0.5f)
+                .remove("floating_keyboard_opacity_landscape").commit()
             assertTrue(SettingsPreferences.isFloatingMode(context, true))
             assertEquals(0.5f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
             assertTrue(SettingsPreferences.getKeyboardHeightDp(context, true) >= 228)

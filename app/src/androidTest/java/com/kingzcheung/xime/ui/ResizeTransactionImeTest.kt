@@ -51,7 +51,8 @@ class ResizeTransactionImeTest {
 
     private val savedKeys = listOf("toolbar_buttons", SettingsPreferences.KEY_SPLIT_KEYBOARD,
         "keyboard_height_dp", "keyboard_height_dp_landscape", "keyboard_bottom_padding_dp",
-        "keyboard_opacity", "keyboard_opacity_landscape", "floating_mode", "floating_mode_landscape",
+        "keyboard_opacity", "keyboard_opacity_landscape",
+        "floating_keyboard_opacity", "floating_keyboard_opacity_landscape", "floating_mode", "floating_mode_landscape",
         "floating_offset_x", "floating_offset_y", "floating_offset_x_landscape", "floating_offset_y_landscape",
         "landscape_layout_v2", "fixed_width_dp", "fixed_width_dp_landscape",
         "fixed_offset_x", "fixed_offset_x_landscape")
@@ -68,6 +69,8 @@ class ResizeTransactionImeTest {
         prefs.edit().putBoolean("landscape_layout_v2", true).apply()
         SettingsPreferences.setFloatingMode(context, false, landscape)
         initialHeight = SettingsPreferences.getKeyboardHeightDp(context, landscape)
+        SettingsPreferences.setKeyboardOpacity(context, false, landscape, 1f)
+        SettingsPreferences.setKeyboardOpacity(context, true, landscape, 1f)
         initialOpacity = SettingsPreferences.getKeyboardOpacity(context)
         previousIme = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         previousSubtype = Settings.Secure.getInt(context.contentResolver, Settings.Secure.SELECTED_INPUT_METHOD_SUBTYPE, -1)
@@ -179,7 +182,8 @@ class ResizeTransactionImeTest {
         rule.chooseModeThroughLanguageAndPanel(id)
     }
 
-    @Test fun dockingPreviewsZeroTransparencyAndCancelRestoresFloatingOpacity() {
+    /** 固定、悬浮各存一份透明度：切回固定显示固定自己的值（这里是 0%），悬浮设的 40% 不被改写（12-14）。 */
+    @Test fun dockingPreviewsFixedOwnOpacityAndKeepsFloatingOpacity() {
         chooseMode(InputModes.ENGLISH)
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
@@ -206,6 +210,16 @@ class ResizeTransactionImeTest {
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
         assertEquals(1f, SettingsPreferences.getKeyboardOpacity(context), 0f)
+        assertEquals("docking must not rewrite the floating opacity",
+            0.4f, SettingsPreferences.getKeyboardOpacity(context, true, landscape), 0.001f)
+
+        // 再切回悬浮：还是刚才设的 40%，不是 0%。
+        rule.onNodeWithContentDescription("键盘调节").performClick()
+        rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
+        rule.onNodeWithText("40%").assertIsDisplayed()
+        shell("input keyevent KEYCODE_BACK")
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
     }
 
     @Test fun cancelRestoresSplitAndSavedGeometryAfterLivePreview() {

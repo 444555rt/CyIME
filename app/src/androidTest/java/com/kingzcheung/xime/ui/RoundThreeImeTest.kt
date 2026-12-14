@@ -33,7 +33,7 @@ class RoundThreeImeTest {
         val context = instrumentation.targetContext
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val keys = listOf(SettingsPreferences.KEY_SHOW_CANDIDATE_CANCEL_BUTTON, "floating_mode", "floating_offset_x", "floating_offset_y",
-            "keyboard_height_dp", "keyboard_bottom_padding_dp", "keyboard_opacity",
+            "keyboard_height_dp", "keyboard_bottom_padding_dp", "keyboard_opacity", "floating_keyboard_opacity",
             "current_schema", "current_schema_dual", "mode_change_target", "input_mode_order", "toolbar_buttons")
         val saved = (keys + bottomCalibrationFixtureKeys).associateWith { prefs.all[it] }
         val previousIme = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
@@ -55,8 +55,9 @@ class RoundThreeImeTest {
             previousSavedAscii = engine.getUserConfigBool("var/option/ascii_mode")
             SettingsPreferences.setKeyboardHeightDp(context, 300)
             SettingsPreferences.setKeyboardBottomPaddingDp(context, 80)
-            SettingsPreferences.setKeyboardOpacity(context, 1f)
             SettingsPreferences.setFloatingMode(context, true)
+            // 固定、悬浮各存一份透明度：先切到悬浮再设，设的是悬浮那份。
+            SettingsPreferences.setKeyboardOpacity(context, 1f)
             SettingsPreferences.setFloatingOffsetY(context, 120)
             shell("ime enable $ime")
             shell("ime set $ime")

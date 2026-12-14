@@ -196,7 +196,9 @@ internal fun KeyboardResizeOverlay(
     // 分体两半贴边：开启前的宽度留着，关闭分体时还原。
     var rectBeforeSplit by remember(floatingMode, isLandscape) { mutableStateOf<ResizeRect?>(null) }
     val splitActive = splitMode && splitKeyboardSupported
-    var opacity by remember { mutableFloatStateOf(initialOpacity.coerceIn(0.3f, 1f)) }
+    // 固定、悬浮各有一份透明度：切换模式后宿主把 initialOpacity 换成目标模式的值（这次调过的优先，其次存着的），
+    // 滑条跟着换，不归零、不改写另一种模式（12-14）。
+    var opacity by remember(isFloatingMode) { mutableFloatStateOf(initialOpacity.coerceIn(0.3f, 1f)) }
 
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         // The IME consumes system Back as cancellation of the entire resize transaction.
@@ -378,10 +380,6 @@ internal fun KeyboardResizeOverlay(
             joinMotion.active?.let { it.contact { finishJoin(it) } }
             joinMotion.active = null
             floatingMode = enabled
-            if (!enabled) {
-                opacity = 1f // 透明度 0%，即完全不透明。
-                currentOnPreviewOpacity(opacity)
-            }
             currentOnFloatingModeChange?.invoke(enabled)
         }
         // 拖动切换模式：固定上拖或悬浮下拖贴底，渐变框变到目标位置，满了松手即切换。

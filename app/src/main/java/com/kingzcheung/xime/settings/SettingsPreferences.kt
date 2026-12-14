@@ -1883,17 +1883,53 @@ object SettingsPreferences {
     private const val KEY_FLOATING_WIDTH_DP = "floating_width_dp"
     private const val KEY_FLOATING_WIDTH_DP_LANDSCAPE = "floating_width_dp_landscape"
     private const val KEY_KEYBOARD_OPACITY = "keyboard_opacity"
+    private const val KEY_FLOATING_KEYBOARD_OPACITY = "floating_keyboard_opacity"
 
-    fun getKeyboardOpacity(context: Context): Float {
-        val landscape = context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp
+    /** 每个方向、每种模式（固定/悬浮）各存一份透明度的键；固定沿用老键名 keyboard_opacity。 */
+    fun keyboardOpacityKey(floating: Boolean, isLandscape: Boolean): String =
+        (if (floating) KEY_FLOATING_KEYBOARD_OPACITY else KEY_KEYBOARD_OPACITY) + if (isLandscape) "_landscape" else ""
+
+    /**
+     * 键盘透明度：固定、悬浮各记各的，切换模式只换成那种模式自己存的值，谁都不改写（12-14：设成多少就一直是多少）。
+     * 以前两种模式共用一份，切回固定时把它写回 100%（连悬浮的设定也丢了）；老数据只有一份时，
+     * 它属于当时存着的模式，另一种按以前切过去的效果算 100%，第一次读写时分开存，之后互不影响。
+     */
+    fun getKeyboardOpacity(context: Context, floating: Boolean, isLandscape: Boolean): Float {
         // 横屏新装和竖屏一样固定、不透明（用户 10-31）。早先版本第一次横屏时写入了半透明悬浮（landscape_layout_v2），
         // 写过的人保留原值；没写过的按这里的默认。
-        return getPrefs(context).getFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, 1f).coerceIn(0.3f, 1f)
+        val prefs = getPrefs(context)
+        splitLegacyKeyboardOpacity(prefs, isLandscape)
+        return prefs.getFloat(keyboardOpacityKey(floating, isLandscape), 1f).coerceIn(0.3f, 1f)
+    }
+
+    fun setKeyboardOpacity(context: Context, floating: Boolean, isLandscape: Boolean, opacity: Float) {
+        val prefs = getPrefs(context)
+        splitLegacyKeyboardOpacity(prefs, isLandscape)
+        prefs.edit().putFloat(keyboardOpacityKey(floating, isLandscape), opacity.coerceIn(0.3f, 1f)).apply()
+    }
+
+    /** 当前方向、当前存着的模式的透明度（测试和旧调用方用）；键盘里一律按显示的模式传 floating。 */
+    fun getKeyboardOpacity(context: Context): Float {
+        val landscape = context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp
+        return getKeyboardOpacity(context, isFloatingMode(context, landscape), landscape)
     }
 
     fun setKeyboardOpacity(context: Context, opacity: Float) {
         val landscape = context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp
-        getPrefs(context).edit().putFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, opacity.coerceIn(0.3f, 1f)).apply()
+        setKeyboardOpacity(context, isFloatingMode(context, landscape), landscape, opacity)
+    }
+
+    /** 老版本只有一份透明度：归给当时存着的模式，另一种模式 100%（和以前切过去看到的一样）。只做一次。 */
+    private fun splitLegacyKeyboardOpacity(prefs: SharedPreferences, isLandscape: Boolean) {
+        val floatingKey = keyboardOpacityKey(true, isLandscape)
+        if (prefs.contains(floatingKey)) return
+        val fixedKey = keyboardOpacityKey(false, isLandscape)
+        val legacy = prefs.getFloat(fixedKey, 1f)
+        val floatingStored = prefs.getBoolean(if (isLandscape) KEY_FLOATING_MODE_LANDSCAPE else KEY_FLOATING_MODE, false)
+        prefs.edit()
+            .putFloat(floatingKey, if (floatingStored) legacy else 1f)
+            .putFloat(fixedKey, if (floatingStored) 1f else legacy)
+            .apply()
     }
 
     fun isFloatingMode(context: Context, isLandscape: Boolean = false): Boolean {

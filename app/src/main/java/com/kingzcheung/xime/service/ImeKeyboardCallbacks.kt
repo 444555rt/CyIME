@@ -247,6 +247,7 @@ internal fun rememberImeKeyboardCallbacks(
                 // 分体时显示的是贴边占满的宽度，不是存着的非分体宽度：进调节时不拿它当起点，
                 // 否则确认（或在调节里关掉分体）会把窄键盘存成整屏宽（11-05 平板）。
                 val splitShown = service.splitFullWidthActive(s)
+                service.resizeOpacityDrafts.clear()
                 service.uiState.value = service.uiState.value.copy(
                     showKeyboardResize = true,
                     resizePreviewHeightDp = currentHeight,
