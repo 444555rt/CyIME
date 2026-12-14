@@ -1448,8 +1448,9 @@ object SettingsPreferences {
      */
     /** 整句定稿：调度器把 X-ASR 排为最后一步时必须开（X-ASR 只在这条路上用）；否则照旧（默认开，带模型标点）。 */
     fun isSttWholeSentence(context: Context): Boolean {
-        if (getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR) return true
-        return getPrefs(context).getBoolean(KEY_STT_WHOLE_SENTENCE, true)
+        // 先看开关：说话中每出一次预览都会问到这里，查调度表要逐个看模型文件在不在，只在关掉时才查。
+        if (getPrefs(context).getBoolean(KEY_STT_WHOLE_SENTENCE, true)) return true
+        return getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR
     }
 
     fun setSttWholeSentence(context: Context, enabled: Boolean) {
