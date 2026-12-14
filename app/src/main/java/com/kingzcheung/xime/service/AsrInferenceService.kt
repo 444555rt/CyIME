@@ -16,6 +16,9 @@ import com.kingzcheung.xime.speech.SpeechBoundary
 import com.kingzcheung.xime.speech.SpeechModelSelection
 import com.kingzcheung.xime.speech.SpeechTuningRecorder
 import com.kingzcheung.xime.speech.caption.KnownVoices
+import com.kingzcheung.xime.speech.SherpaQwen3Recognizer
+import com.kingzcheung.xime.speech.ThirdPassGate
+import com.kingzcheung.xime.speech.caption.CaptionCorrector
 import com.kingzcheung.xime.speech.caption.CaptionSpeechSession
 import com.kingzcheung.xime.speech.caption.EmbeddingSource
 import com.kingzcheung.xime.speech.caption.SpeakerTracker
@@ -333,7 +336,33 @@ class AsrInferenceService : Service() {
         try { held.onHold(false) } catch (_: Exception) { }
     }
 
+    /** 「二次校正」用的 Qwen3-ASR 目录（字幕页在 start 前设好）；空 = 不校正。 */
+    @Volatile private var correctionDir = ""
+
+    /** 字幕二次校正：日语不校（Qwen3 在日语会议上比 SenseVoice 差，12-07 实测 63% vs 48%）。 */
+    private fun captionCorrector(languageId: String): CaptionCorrector? {
+        val dir = java.io.File(correctionDir.ifEmpty { return null })
+        if (languageId == "ja" || !dir.isDirectory) return null
+        val hotwords = SherpaQwen3Recognizer.defaultHotwords(this)
+        val power = getSystemService(POWER_SERVICE) as? android.os.PowerManager
+        return CaptionCorrector(
+            open = {
+                val qwen = SherpaQwen3Recognizer(dir, hotwords = hotwords, numThreads = 3)
+                object : CaptionCorrector.Recognizer {
+                    override fun decode(samples: FloatArray) = qwen.decode(samples)
+                    override fun close() = qwen.close()
+                }
+            },
+            gate = ThirdPassGate.forContext(this),
+            tooHot = {
+                com.kingzcheung.xime.platform.AndroidPlatform.thermalStatus && power != null &&
+                    power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+            },
+        )
+    }
+
     private val captionBinder = object : ICaptionService.Stub() {
+        override fun setCorrection(modelDir: String) { correctionDir = modelDir }
         override fun start(modelId: String, speakerModelPath: String, callback: ICaptionCallback): Boolean =
             startLanguage(modelId, "zh", speakerModelPath, callback)
         override fun startLanguage(modelId: String, languageId: String, speakerModelPath: String, callback: ICaptionCallback): Boolean {
@@ -379,7 +408,8 @@ class AsrInferenceService : Service() {
                 val startedAt = SystemClock.elapsedRealtime()
                 val ready = sessions.start(selection.key,
                     createEngine = { SherpaSpeechEngine(this@AsrInferenceService, selection) },
-                    createSession = { engine -> CaptionSpeechSession(engine, tracker, tracker?.let { embeddingSource }, listener) },
+                    createSession = { engine -> CaptionSpeechSession(engine, tracker, tracker?.let { embeddingSource }, listener,
+                        corrector = captionCorrector(languageId)) },
                     owner = owner, isActive = { captionGeneration.get() == token })
                 FileLogger.i("AsrInferenceService", "caption start ready=$ready speaker=${tracker != null} totalMs=${SystemClock.elapsedRealtime() - startedAt}")
                 if (ready) {

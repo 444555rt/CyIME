@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.caption
 
+import com.kingzcheung.xime.speech.caption.CaptionCorrector
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -322,6 +323,8 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
                 }
                 val speakerPath = if (withSpeakers) speakerModelFile()?.absolutePath.orEmpty() else ""
                 check(client.bind()) { "无法连接语音服务" }
+                readCorrection(correctionChoices)
+                client.setCorrection(correctionDir(chosen)?.absolutePath.orEmpty())
                 check(client.start(mode, speakerPath, sessionListener(epoch), chosen.id)) {
                     if (client.isHeld()) HELD_FOR_DICTATION else "语音模型启动失败" }
                 client.setPeopleCount(people)
@@ -457,6 +460,7 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
             // reads aloud is kept (someone may answer over it, e.g. 「对，三号窗口」); only if its final words
             // are the read-aloud words themselves is it dropped as the phone's own voice.
             if (transcript[id] == null && (ttsSpeaking || SystemClock.elapsedRealtime() - ttsEndedAt < TTS_ECHO_MS)) heardWhileSpeaking += id
+            if (event == CaptionCorrector.EVENT) { applyCorrection(id, text); return@post }
             if (transcript[id]?.confirmed == true) return@post
             // While the sentence is being said only words two readings agree on are shown, and only added
             // at the end; the final replaces it once (user 12-01: 「一句话被反复修改了11次」).
@@ -487,6 +491,17 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
             }
             trimHistory()
         }
+    }
+
+    /** 「二次校正」改了这句：只换一次字，读者已经手改过的句子不动。 */
+    private fun applyCorrection(id: Long, text: String) {
+        val line = transcript[id] ?: return
+        val ui = segments.firstOrNull { it.id == id } ?: return
+        if (!line.confirmed || ui.edited || !transcript.correct(id, text)) return
+        ui.text = displayText(line)
+        ui.translation = null
+        FileLogger.i(TAG, "seg=$id corrected len=${text.length}")
+        scheduleSave()
     }
 
     override fun onSpeaker(id: Long, speakerId: Int, confident: Boolean) {
@@ -1116,6 +1131,34 @@ class CaptionController(context: Context) : CaptionInferenceClient.Listener {
             main.post { modelDownloads[id] = ModelDownloadState.Complete; if (chosenModel(language) == id) restartIfListening(language) }
         }
     }
+
+    /** 「二次校正」能用在这门语言上吗：日语不给（Qwen3 在日语会议上比 SenseVoice 差，12-07 实测）。 */
+    fun correctionOffered(language: CaptionLanguage) = CaptionCorrection.offered(language)
+    /** 读者给 [language] 开了「二次校正」（默认关）。 */
+    fun correctionOn(language: CaptionLanguage): Boolean = correctionChoices[language] == true && correctionOffered(language)
+    private val correctionChoices = mutableStateMapOf<CaptionLanguage, Boolean>().also(::readCorrection)
+    /** 设置里的「字幕二次校正」也写同一份开关：每次开始听之前重读。 */
+    private fun readCorrection(into: MutableMap<CaptionLanguage, Boolean>) =
+        CaptionLanguage.entries.forEach { language -> into[language] = CaptionCorrection.isOn(app, language) }
+    val correctionModelReady: Boolean get() = AsrModelManager(app).qwen3Dir() != null
+    val correctionDownload: ModelDownloadState get() = modelDownload(SpeechModelCatalog.QWEN3_ASR_06B)
+
+    /** 开关「二次校正」；模型不在手机上时先下载（约 840 MB），下完再用。 */
+    fun chooseCorrection(language: CaptionLanguage, on: Boolean) {
+        correctionChoices[language] = on
+        CaptionCorrection.setOn(app, language, on)
+        val id = SpeechModelCatalog.QWEN3_ASR_06B
+        if (!on || correctionModelReady) { restartIfListening(language); return }
+        if (modelDownload(id) is ModelDownloadState.Downloading) return
+        modelDownloads[id] = ModelDownloadState.Downloading(0f, 0, -1)
+        scope.launch {
+            ModelManager.downloadModel(app, id) { state -> main.post { modelDownloads[id] = state } }
+            main.post { if (correctionModelReady && correctionOn(language)) restartIfListening(language) }
+        }
+    }
+
+    private fun correctionDir(language: CaptionLanguage): java.io.File? =
+        if (correctionOn(language)) AsrModelManager(app).qwen3Dir() else null
 
     private fun restartIfListening(language: CaptionLanguage) {
         if (language == this.language && (status == Status.Listening || status == Status.Starting)) { pause(); start() }

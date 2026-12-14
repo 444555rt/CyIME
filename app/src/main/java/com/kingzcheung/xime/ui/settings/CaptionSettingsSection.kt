@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ internal fun CaptionSettingsSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        CaptionCorrectionRow()
         var captionAutoSave by remember { mutableStateOf(com.kingzcheung.xime.ui.caption.CaptionAutoSave.isOn(context)) }
         Column(Modifier.settingsSearchAnchor("自动保存字幕").fillMaxWidth().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -176,5 +179,51 @@ internal fun CaptionSettingsSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/** 默认关。打开时手机上没有 Qwen3-ASR 就开始下载，下好后自动生效。 */
+@Composable
+private fun CaptionCorrectionRow() {
+    val context = LocalContext.current
+    val downloads by com.kingzcheung.xime.model.ModelManager.downloadStates.collectAsState()
+    val state = downloads[com.kingzcheung.xime.speech.SpeechModelCatalog.QWEN3_ASR_06B]
+    var on by remember { mutableStateOf(com.kingzcheung.xime.ui.caption.CaptionCorrection.isOn(context)) }
+    var ready by remember { mutableStateOf(true) }
+    LaunchedEffect(state) {
+        ready = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.kingzcheung.xime.speech.AsrModelManager(context).isQwen3Ready()
+        }
+    }
+    val downloading = state as? com.kingzcheung.xime.model.ModelDownloadState.Downloading
+    Column(Modifier.settingsSearchAnchor("字幕二次校正").fillMaxWidth().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "字幕二次校正",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = on,
+                onCheckedChange = {
+                    on = it
+                    com.kingzcheung.xime.ui.caption.CaptionCorrection.setOn(context, it)
+                    if (it && !ready && downloading == null) {
+                        com.kingzcheung.xime.model.ModelManager.getModel(com.kingzcheung.xime.speech.SpeechModelCatalog.QWEN3_ASR_06B)
+                            ?.let { model -> com.kingzcheung.xime.model.ModelManager.downloadModelInBackground(context, model) }
+                    }
+                },
+            )
+        }
+        Text(
+            text = "每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。" + when {
+                ready -> ""
+                downloading != null -> "正在下载模型 ${(downloading.progress * 100).toInt()}%。"
+                else -> "打开后会下载模型（838 MB）。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
