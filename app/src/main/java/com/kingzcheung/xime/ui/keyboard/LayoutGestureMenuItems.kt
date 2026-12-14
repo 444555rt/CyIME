@@ -30,12 +30,11 @@ internal fun ToolbarButton.gestureOn(prefs: KeyboardInputPreferences, chinese: B
     else -> false
 }
 
-/** 同一含义的全部存储键（旧键随新键一起写，保持读取兼容）。 */
-internal fun ToolbarButton.gestureKeys(chinese: Boolean = false, nine: Boolean = false): List<String> = when (this) {
-    ToolbarButton.GLIDE -> if (nine) listOf("t9_glide_typing")
-        else if (chinese) listOf(KeyboardInputPreferences.CHINESE_GLIDE_KEY) else listOf("glide_typing_v2", "glide_typing")
-    ToolbarButton.T9_FLICK -> listOf("t9_flick_letters")
-    ToolbarButton.FOURTEEN_SWIPE -> listOf("fourteen_letter_swipe")
+/**
+ * 不归「键上滑动」管的开关的存储键（旧键随新键一起写，保持读取兼容）。
+ * 滑行、拂动、左右选字母走 [keySlideTarget]，只存 key_slide_* 一份，这里不列（12-14 查重复）。
+ */
+internal fun ToolbarButton.gestureKeys(): List<String> = when (this) {
     ToolbarButton.KANA_HINTS -> listOf("kana_direction_hints")
     ToolbarButton.FLICK_DISC -> listOf("flick_direction_disc_v2", "flick_direction_disc")
     else -> emptyList()
@@ -61,6 +60,6 @@ internal fun ToolbarButton.flipGesture(context: Context, prefs: KeyboardInputPre
     }
     val next = !gestureOn(prefs, chinese, nine)
     val edit = SettingsPreferences.getPrefsPublic(context).edit()
-    gestureKeys(chinese, nine).forEach { edit.putBoolean(it, next) }
+    gestureKeys().forEach { edit.putBoolean(it, next) }
     edit.apply()
 }

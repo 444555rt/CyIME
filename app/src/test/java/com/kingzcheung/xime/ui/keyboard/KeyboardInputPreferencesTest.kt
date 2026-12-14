@@ -105,7 +105,6 @@ class KeyboardInputPreferencesTest {
         // 用户在新版自己打开后保持打开。
         KeyboardInputPreferences.read(context).copy(glideTyping = true).save(context)
         assertEquals(true, KeyboardInputPreferences.read(context).glideTyping)
-        assertEquals(listOf("glide_typing_v2", "glide_typing"), com.kingzcheung.xime.keyboard.ToolbarButton.GLIDE.gestureKeys())
     }
 
     @Test fun `chinese glide has its own switch and an english glide user does not get it`() {
@@ -284,7 +283,28 @@ class KeyboardInputPreferencesTest {
         KeyboardInputPreferences().copy(glideTyping = false, t9FlickLetters = true).save(context)
         val unwatched = values.keys - KeyboardInputPreferences.watchedKeys
         assertTrue("save() 写入但键盘不监听：$unwatched", unwatched.isEmpty())
-        assertTrue("glide_typing" in values && "t9_flick_letters" in values)
+        assertTrue(SlideKeyboard.entries.all { it.prefKey in values })
+    }
+
+    /** 12-14 查重复：键上滑动只存 key_slide_* 一份，旧开关 save() 只删不写；旧备份里的旧开关读一次就并进来。 */
+    @Test fun `key slides are stored once and old switches are folded in then removed`() {
+        values["glide_typing_v2"] = true
+        values["glide_typing"] = true
+        values["t9_flick_letters"] = false
+        val upgraded = KeyboardInputPreferences.read(context)
+        assertEquals(true, upgraded.glideTyping)
+        upgraded.save(context)
+        assertTrue(KeyboardInputPreferences.LEGACY_SLIDE_KEYS.none { it in values })
+        assertEquals(KeySlide.GLIDE.name, values[SlideKeyboard.OTHER_LETTERS.prefKey])
+        assertEquals(upgraded.keySlides, KeyboardInputPreferences.read(context).keySlides)
+        // 「移动光标」记在 key_slide_*，cursor_gesture_mode 只存长按空格那一层
+        val cursor = upgraded.toggleKeySlide(SlideKeyboard.OTHER_LETTERS, KeySlide.CURSOR, true)
+        cursor.save(context)
+        assertTrue(values["cursor_gesture_mode"] != CursorGestureMode.KEYBOARD.name)
+        assertEquals(KeySlide.CURSOR, KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
+        // 恢复一份旧备份：只带旧开关，按旧开关算
+        values["glide_typing_v2"] = true
+        assertEquals(KeySlide.GLIDE, KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
     }
 
     private val context = mock<Context>()

@@ -138,7 +138,7 @@ class SettingsEffectGateTest {
             // 旧键：save() 还写/删它们，只为装回旧版时不丢设置；现在读的是 _v2 或别的键。
             "zhuyin_simplified" to "旧版注音简繁开关，已并进「繁体输出」，save() 只删它",
             "flick_direction_disc" to "旧键，现在读 flick_direction_disc_v2；save() 同时写旧键给降级用",
-            "glide_typing" to "旧键，现在读 glide_typing_v2；save() 同时写旧键给降级用",
+            "glide_typing" to "旧键，键上滑动只存 key_slide_*；save() 只删它，读到时（旧备份）换算一次",
             "handwriting_external_engine" to "旧键，save() 只删它",
             "qwerty_period_key" to "旧键，现在读 qwerty_period_key_v2；save() 同时写旧键给降级用",
             "custom_keyboard_layout_status" to "自建布局页的结果提示文字（键盘那边写、布局页读），不是开关",

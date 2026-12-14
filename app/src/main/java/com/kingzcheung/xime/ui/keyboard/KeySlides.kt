@@ -14,8 +14,9 @@ import com.kingzcheung.xime.settings.TapCode
  *
  * 存法：每类键盘一个字符串（[SlideKeyboard.prefKey]）。旧开关（glide_typing_v2、glide_typing_chinese、t9_glide_typing、
  * t9_flick_letters、fourteen_letter_swipe、stroke_assist_slide、keyboard_handwriting、cursor_gesture_mode=KEYBOARD）
- * 照样由 save() 按这里的选择写出来，降级、备份和只认旧键的地方读到的都对得上；
- * 别处直接改了旧键（工具栏快捷开关、新手页、备份恢复），读的时候按「新打开的那个说了算」换算回来（[reconcile]）。
+ * 只用来升级和恢复旧备份：save() 只删不写（12-14 查重复，以前跟着再存一份，每次读写来回换算）。
+ * 存储里读到旧键（旧备份、旧版本写的），读的时候按「新打开的那个说了算」换算进来一次（[reconcile]），下次 save() 删掉。
+ * 程序里改键上滑动只走 [withKeySlide] / [toggleKeySlide]。
  */
 /** [short]：设置页分段按钮里的字（六格放得下）。 */
 enum class KeySlide(val label: String, val short: String) {
@@ -111,7 +112,7 @@ data class KeySlides(
 
     fun any(slide: KeySlide): Boolean = SlideKeyboard.entries.any { this[it] == slide }
 
-    /** 按这些选择写出来的旧开关（降级、备份、只认旧键的地方读）。 */
+    /** 按这些选择算出来的旧开关（设置页读「任一键盘开着」、和存储里的旧键比对时用）。 */
     fun legacy(): LegacySlideFlags = LegacySlideFlags(
         englishGlide = otherLetters == KeySlide.GLIDE,
         chineseGlide = chineseLetters == KeySlide.GLIDE,

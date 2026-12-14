@@ -625,7 +625,10 @@ data class KeyboardInputPreferences(
             return readFlags(context, prefs, isDark, pause, languageHold, hold, numberRow).withStoredKeySlides(prefs)
         }
 
-        /** 键上滑动按键盘的选择（[KeySlides]）：存过就按存的，再和旧键对一遍（别处只改了旧键时按新打开的算）；没存过按 1.16.11 的实际效果换算。 */
+        /**
+         * 键上滑动按键盘的选择（[KeySlides]）：只存 key_slide_* 一份。没存过（1.16.11 及以前升上来）按旧开关换算；
+         * 存过的，存储里如果还有旧开关（恢复的旧备份、旧版本写的——save() 只删不写），按「新打开的说了算」并进来一次。
+         */
         private fun KeyboardInputPreferences.withStoredKeySlides(prefs: android.content.SharedPreferences): KeyboardInputPreferences {
             val flags = legacySlideFlags
             val stored = SlideKeyboard.entries.associateWith { KeySlide.fromName(prefs.getString(it.prefKey, null)) }
@@ -637,9 +640,38 @@ data class KeyboardInputPreferences(
                     t9 = stored[SlideKeyboard.T9] ?: migrated.t9,
                     otherLetters = stored[SlideKeyboard.OTHER_LETTERS] ?: migrated.otherLetters,
                 )
-                KeySlides.reconcile(base, flags, cornerSymbolInput)
+                KeySlides.reconcile(base, storedLegacyFlags(prefs, base.legacy()), cornerSymbolInput)
             }
             return copy(keySlides = slides).withLegacyFromSlides()
+        }
+
+        /** 旧开关（只删不写的那几个）。 */
+        internal val LEGACY_SLIDE_KEYS = listOf("glide_typing_v2", "glide_typing", CHINESE_GLIDE_KEY, "t9_glide_typing",
+            "t9_flick_letters", "fourteen_letter_swipe", STROKE_ASSIST_SLIDE_KEY, KEYBOARD_HANDWRITING_KEY, KEY_SLIDE_MODE_KEY)
+
+        /**
+         * 存储里还留着的旧开关：有的按它，没有的按 [written]（现在的选择写出来的样子），不拿默认值冒充「改过」。
+         * 整个键盘移光标记在 cursor_gesture_mode=KEYBOARD：save() 不再写 KEYBOARD，所以读到它、或者旧开关还在
+         * （同一批外来的设置）时才按它算，否则按 [written]。
+         */
+        internal fun storedLegacyFlags(prefs: android.content.SharedPreferences, written: LegacySlideFlags): LegacySlideFlags {
+            fun flag(key: String, now: Boolean) = if (prefs.contains(key)) prefs.getBoolean(key, now) else now
+            val outside = LEGACY_SLIDE_KEYS.any { prefs.contains(it) }
+            val cursorMode = prefs.getString("cursor_gesture_mode", null)
+            return LegacySlideFlags(
+                englishGlide = flag("glide_typing_v2", written.englishGlide),
+                chineseGlide = flag(CHINESE_GLIDE_KEY, written.chineseGlide),
+                t9Glide = flag("t9_glide_typing", written.t9Glide),
+                t9Flick = flag("t9_flick_letters", written.t9Flick),
+                mergedLetters = flag("fourteen_letter_swipe", written.mergedLetters),
+                stroke = flag(STROKE_ASSIST_SLIDE_KEY, written.stroke),
+                handwriting = flag(KEYBOARD_HANDWRITING_KEY, written.handwriting),
+                cursor = when {
+                    cursorMode == CursorGestureMode.KEYBOARD.name -> true
+                    outside && cursorMode != null -> false
+                    else -> written.cursor
+                },
+            )
         }
 
         private fun readFlags(context: Context, prefs: android.content.SharedPreferences, isDark: Boolean, pause: Float,
@@ -824,7 +856,9 @@ data class KeyboardInputPreferences(
         SettingsPreferences.getPrefsPublic(context).edit()
             .also { editor -> SlideKeyboard.entries.forEach { editor.putString(it.prefKey, keySlides[it].name) } }
             .putString("space_hold_action", spaceHold.name)
-            .putString("cursor_gesture_mode", cursorGesture.name)
+            // 「移动光标」是哪个键盘的键上滑动记在 key_slide_*；这里只存长按空格那一层（SPACE / NONE）
+            .putString("cursor_gesture_mode", (if (cursorGesture == CursorGestureMode.KEYBOARD)
+                (if (spaceHold == SpaceHoldAction.CURSOR) CursorGestureMode.SPACE else CursorGestureMode.NONE) else cursorGesture).name)
             .putFloat("cursor_hold_seconds", normalizeCursorHoldSeconds(cursorHoldSeconds))
             .putFloat("language_key_hold_seconds_v2", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
             .putFloat("language_key_hold_seconds", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
@@ -857,7 +891,6 @@ data class KeyboardInputPreferences(
             .putBoolean(CHEMICAL_FORMULAS_KEY, chemicalFormulas)
             .putBoolean(GREEK_LETTERS_KEY, greekLetters)
             .putBoolean(CYLM_LONG_ALTERNATIVE_KEY, cylmLongAlternative)
-            .putBoolean("fourteen_letter_swipe", fourteenLetterSwipe)
             .putFloat("fourteen_letter_swipe_dp", normalizeLetterSwipeDistance(fourteenLetterSwipeDp))
             .putFloat(SYMBOL_SWIPE_DP_KEY, normalizeSymbolSwipeDistance(symbolSwipeDp))
             .putString("symbol_input_mode", symbolInputMode.name)
@@ -873,22 +906,15 @@ data class KeyboardInputPreferences(
             .putBoolean("kana_direction_hints", kanaDirectionHints)
             .putBoolean("flick_direction_disc_v2", flickDirectionDisc)
             .putBoolean("flick_direction_disc", flickDirectionDisc)
-            .putBoolean("glide_typing_v2", glideTyping)
             .putBoolean("letter_long_press_menu", letterLongPressMenu)
             .putBoolean(CORNER_SYMBOL_INPUT_KEY, cornerSymbolInput)
-            .putBoolean("glide_typing", glideTyping)
-            .putBoolean(CHINESE_GLIDE_KEY, chineseGlideTyping)
-            .apply {
-                if (keySlideMode == null) remove(KEY_SLIDE_MODE_KEY) else putString(KEY_SLIDE_MODE_KEY, keySlideMode.name)
-            }
-            .putBoolean(STROKE_ASSIST_SLIDE_KEY, strokeAssistSlide)
-            .putBoolean(KEYBOARD_HANDWRITING_KEY, keyboardHandwriting)
+            // 键上滑动只存一份：上面每类键盘一个 key_slide_*（12-14 查重复：以前 8 个旧开关跟着再存一份，每次读写来回换算）。
+            // 旧开关只删不写，读到它们说明是恢复的旧备份、旧版本写的，read() 换算进来一次。
+            .apply { LEGACY_SLIDE_KEYS.forEach { remove(it) } }
             .putBoolean(DELETE_CHINESE_GLIDE_CHARACTER_KEY, deleteChineseGlideCharacter)
             .putString(com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY,
                 com.kingzcheung.xime.glide.ExternalGlideEncodings.format(externalGlideEncodings))
             .putBoolean(GLIDE_PREVIEW_KEY, glidePreview)
-            .putBoolean("t9_flick_letters", t9FlickLetters)
-            .putBoolean("t9_glide_typing", t9GlideTyping)
             .putBoolean(T9_MERGE_ZERO_ENTER_KEY, t9MergeZeroIntoEnter)
             .putBoolean(STROKE_MERGE_ZERO_ENTER_KEY, strokeMergeZeroIntoEnter)
             .putBoolean(T9_SPACE_UP_ZERO_KEY, t9SpaceSwipeUpZero)
