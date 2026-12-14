@@ -307,7 +307,6 @@ fun SwipeableKeyButton(
     followSymbolSwipeDirection: Boolean = true,
     /** 角标固定上滑且长按也输入（「底排标点固定上滑」）；不跟全局「长按输入/滑动输入」走。 */
     keepSymbolSwipeOnLongPress: Boolean = false,
-    symbolLongPressOnly: Boolean = false,
     /** 长按先出 [longPressItems] 的菜单，不让「长按输入角标」顶掉（注音逗号键的标点菜单）；角标照旧能滑出来。 */
     longPressMenuFirst: Boolean = false,
     /** Literal upper-hint input, independent of whether its visual hint is enabled. */
@@ -385,7 +384,7 @@ fun SwipeableKeyButton(
     // 空闲和打拼音时一样，不再「空闲出角标、打字时筛笔画」（他 12-13）。
     val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag ||
         inputPreferences.cornersOnLongPress && isTypingKey
-    val symbolInputMode = if (symbolLongPressOnly || (nonCornerSlide && !t9GlideOwnsDrag)) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
+    val symbolInputMode = if (nonCornerSlide && !t9GlideOwnsDrag) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
     val letters = fourteenKeyLetters(letterGroup, mergedLetterSwipeActive && onLetterSelection != null)
     var isPressed by remember { mutableStateOf(false) }
     val release = keyReleaseOrShared(onRelease, onPress != null)
@@ -579,7 +578,6 @@ fun SwipeableKeyButton(
         longPressTimeoutMillis = longPressTimeoutMillis,
         bubbleTimeoutMillis = inputPreferences.scaledLongPressMs(LETTER_BUBBLE_LONG_PRESS_MS),
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
-        onLongPressStepFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) },
     ).let { rawActions ->
         // 九键拂动键自己定好了四个方向的字母和长按（上面那一段），不再套角标那一套：以前这里把向上拂出的字母也当角标清掉了。
         if (flick != null) return@let rawActions

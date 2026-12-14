@@ -124,43 +124,14 @@ internal object KeyLongPressCatalog {
         return ResolvedLongPressMenu(items = items, anchor = anchor)
     }
 
-    /** `!@#` 常用符号页的同族变体长按菜单。 */
+    /**
+     * `!@#` 常用符号页的长按：只有数字键，和数字行、123 页同一张表（A45a）。
+     * 其余符号键长按不弹菜单，同 1.16.11（12-13 顺带加的同族变体菜单 12-14 撤掉，说明里没写、没人要过）。
+     */
     fun commonSymbolMenu(
         symbol: String,
-        asciiMode: Boolean,
+        @Suppress("UNUSED_PARAMETER") asciiMode: Boolean,
         colIndex: Int,
         colCount: Int,
-    ): ResolvedLongPressMenu? {
-        digitMenu(symbol, colIndex, colCount)?.let { return it }
-        val spec = when (symbol) {
-            "@", "＠" -> Spec(if (symbol == "@") "＠" else "@", listOf("©", "®", "™"))
-            "#", "＃" -> Spec("№", listOf(if (symbol == "#") "＃" else "#", "§"))
-            "$", "＄", "￥", "¥" -> {
-                val anchor = if (symbol == "$") "¥" else "$"
-                Spec(anchor, listOf("€", "£", "¢", "₩", "¥", "$").filter { it != symbol && it != anchor })
-            }
-            "&", "＆" -> Spec("§", listOf(if (symbol == "&") "＆" else "&", "‰"))
-            "_", "＿" -> Spec("—", listOf("~", "-"))
-            "-", "－" -> Spec("—", listOf("–", "~", "·", "±"))
-            "+", "＋" -> Spec("±", listOf("×", "÷", "≠", "≈"))
-            "(", "（" -> Spec("[", listOf("{", "<", "《", "【", if (symbol == "(") "（" else "("))
-            ")", "）" -> Spec("]", listOf("}", ">", "》", "】", if (symbol == ")") "）" else ")"))
-            "/", "／" -> Spec("\\", listOf("÷", "|", "‰", if (symbol == "/") "／" else "/"))
-            "*", "＊" -> Spec("×", listOf("★", "☆", "※"))
-            "，", "," -> Spec("、", listOf(if (symbol == "，") "," else "，", "；", "："))
-            "“", "”", "\"" -> Spec(if (symbol == "\"") "「" else "\"", listOf("「", "」", "『", "』", "“", "”").filter { it != symbol })
-            "’", "‘", "'" -> Spec("`", listOf("′", "″", if (symbol == "'") "’" else "'"))
-            "。", "." -> Spec("…", listOf(if (symbol == "。") "." else "。", "·", "、"))
-            "！", "!" -> Spec(if (symbol == "！") "!" else "！", listOf("¡"))
-            "？", "?" -> Spec(if (symbol == "？") "?" else "？", listOf("¿", "‽"))
-            else -> null
-        } ?: return null
-        val safeCount = colCount.coerceAtLeast(1)
-        val clampedCol = colIndex.coerceIn(0, safeCount - 1)
-        val rightHalf = safeCount > 1 && clampedCol >= (safeCount + 1) / 2
-        val outwardSlots = if (safeCount <= 1) 1
-            else if (rightHalf) safeCount - 1 - clampedCol else clampedCol
-        val items = bilateralOrder(spec.anchor, spec.extras, rightHalf = rightHalf, maxOutwardSlots = outwardSlots)
-        return ResolvedLongPressMenu(items = items, anchor = spec.anchor)
-    }
+    ): ResolvedLongPressMenu? = digitMenu(symbol, colIndex, colCount)
 }

@@ -397,7 +397,10 @@ fun SymbolKeyboardLayout(
 /** 功能列比一个符号格窄一点（按一格的 0.85 算）。 */
 private const val SymbolFunctionColumnWeight = 0.85f
 
-/** 符号和表情页的删除键：点按、长按连删、左右滑按距离删、上滑清空、下滑撤回统一同主键盘删除键。 */
+/**
+ * 符号和表情页的删除键：按键音、长按连删、左右滑按距离删、上滑清空、下滑撤回同其他键盘的删除键。
+ * 颜文字页给了 [onDeleteWhole] 时，长按一次删掉整个颜文字、不连删（同 1.16.11）。
+ */
 @Composable
 internal fun PanelDeleteKey(
     onSelect: (String) -> Unit,
@@ -411,15 +414,14 @@ internal fun PanelDeleteKey(
     shadowShapeRadius: Dp,
     modifier: Modifier = Modifier,
     tag: String = "symbol-delete",
-    onDeleteStep: (() -> Unit)? = null,
+    onDeleteWhole: (() -> Unit)? = null,
 ) {
-    val stepDelete = onDeleteStep ?: { onSelect("delete") }
     SwipeableIconKeyButton(
         icon = androidx.compose.ui.graphics.vector.rememberVectorPainter(
             androidx.compose.material.icons.Icons.AutoMirrored.Filled.Backspace),
-        onClick = stepDelete,
-        onLongClick = stepDelete,
-        distanceDelete = true, swipeText = "清空",
+        onClick = { onSelect("delete") },
+        onLongClick = if (onDeleteWhole == null) ({ onSelect("delete") }) else null,
+        onLongPressOnce = onDeleteWhole, distanceDelete = true, swipeText = "清空",
         // 按键音和振动在按下时给，长按连删每一下也给，同 26 键删除键（11-21「符号页删除键没有按键声音」）。
         onPress = { if (onKeyPressDown != null) onKeyPressDown("delete") else onHapticFeedback?.invoke() },
         onRelease = { onKeyRelease?.invoke("delete") },
@@ -432,7 +434,7 @@ internal fun PanelDeleteKey(
         iconColor = iconColor,
         modifier = modifier.testTag(tag).semantics {
             contentDescription = "删除"
-            onLongClick("删除") { stepDelete(); true }
+            if (onDeleteWhole != null) onLongClick("删除整个颜文字") { onDeleteWhole(); true }
         },
         shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation,

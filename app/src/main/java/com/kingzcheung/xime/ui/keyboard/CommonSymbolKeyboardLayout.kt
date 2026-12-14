@@ -64,7 +64,7 @@ private val row3Keys = listOf(
 /** 当前模式下的显示/输出字符 */
 private fun SymbolKey.resolve(asciiMode: Boolean): String = if (asciiMode) ascii else full
 
-/** `!@#` 常用符号页字符键：点按输出键面字符，长按弹出统一同族符号/上标分数胶囊。 */
+/** `!@#` 常用符号页字符键：点按输出键面字符；数字键长按出上标/分数（A45a），别的符号键长按不弹，同 1.16.11。 */
 @Composable
 private fun CommonSymbolKey(
     text: String,
@@ -84,6 +84,21 @@ private fun CommonSymbolKey(
     fontSize: TextUnit,
 ) {
     val menu = KeyLongPressCatalog.commonSymbolMenu(text, asciiMode, colIndex, colCount)
+    if (menu == null) {
+        KeyButton(
+            text = text,
+            onClick = { onKeyPress(text) },
+            backgroundColor = keyBackgroundColor,
+            textColor = keyTextColor,
+            modifier = modifier.testTag("common-symbol:$text"),
+            onPress = { onKeyPressDown?.invoke(text) },
+            shadowEnabled = shadowEnabled,
+            shadowElevation = shadowElevation,
+            shadowShapeRadius = shadowShapeRadius,
+            fontSize = fontSize,
+        )
+        return
+    }
     SwipeableKeyButton(
         text = text,
         isTypingKey = text.singleOrNull()?.isDigit() == true,

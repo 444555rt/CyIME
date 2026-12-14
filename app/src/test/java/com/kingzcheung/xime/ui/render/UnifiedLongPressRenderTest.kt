@@ -34,6 +34,7 @@ import com.kingzcheung.xime.ui.keyboard.CommonSymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeyLongPressCatalog
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardExplicitWidth
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
@@ -44,6 +45,7 @@ import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -325,7 +327,7 @@ class UnifiedLongPressRenderTest {
         rule.waitForIdle()
         assertEquals(listOf("³", "↉"), committed)
 
-        // !@# 常用符号键盘：长按 3 → ³，长按 ＄ → $（默认锚点）且可滑选 €。
+        // !@# 常用符号键盘：数字键和数字行同一张表，长按 3 → ³；别的符号键长按不弹菜单（同 1.16.11）。
         committed.clear()
         rule.runOnIdle { showSymbols = true }
         rule.waitForIdle()
@@ -336,17 +338,10 @@ class UnifiedLongPressRenderTest {
         rule.onNodeWithTag("key-choice-popup", true).assertExists()
         sym3.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(200L)
-
-        val symCurrency = rule.onNodeWithTag("common-symbol:＄", true)
-        holdUntilSettled(symCurrency)
-        captureAllWindows("07_dark_common_symbol_currency")
-        symCurrency.performTouchInput { moveTo(center + Offset(cellPx, 0f)) }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(220L)
-        symCurrency.performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(200L)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(listOf("³", "€"), committed)
+        assertEquals(listOf("³"), committed)
+        for (symbol in listOf("＄", "$", "@", "＃", "（", "？", "，", "。", "“", "*"))
+            assertNull("常用符号页 $symbol 长按不该弹菜单", KeyLongPressCatalog.commonSymbolMenu(symbol, false, 3, 10))
     }
 }

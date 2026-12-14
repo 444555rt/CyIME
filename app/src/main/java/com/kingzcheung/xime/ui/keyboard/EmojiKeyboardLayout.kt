@@ -93,21 +93,6 @@ fun EmojiKeyboardLayout(
         faces = value
         ExpressionPanelMemory.setKaomojiMode(context, value)
     }
-    val deleteStep: () -> Unit = {
-        if (faces && onDeleteFace != null) {
-            val last = pickedKaomoji.lastOrNull()
-            val removed = onDeleteFace(last)
-            if (removed != null) {
-                if (last != null && removed == last) pickedKaomoji.removeLast() else pickedKaomoji.clear()
-            } else {
-                pickedKaomoji.clear()
-                onAction("delete")
-            }
-        } else {
-            if (faces) pickedKaomoji.clear()
-            onAction("delete")
-        }
-    }
     BoxWithConstraints(modifier.fillMaxSize().keyboardPanelBackground(backgroundColor).padding(bottom = bottomPaddingDp.dp)) {
         val bottom = QwertyBottomRowWeights.Standard
         val actionWidth = (maxWidth * (bottom.enter / bottom.total)).coerceIn(48.dp, 88.dp)
@@ -126,7 +111,11 @@ fun EmojiKeyboardLayout(
                         if (faces) pickedKaomoji.clear()
                         onAction(action)
                     },
-                    onDeleteStep = deleteStep,
+                    onDeleteWhole = if (!faces || onDeleteFace == null) null else ({
+                        val last = pickedKaomoji.lastOrNull()
+                        val removed = onDeleteFace(last)
+                        if (last != null && removed == last) pickedKaomoji.removeLast() else pickedKaomoji.clear()
+                    }),
                     onKeyPressDown = onKeyPressDown, onKeyRelease = onKeyRelease, onHapticFeedback = onHapticFeedback,
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,

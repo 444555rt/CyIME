@@ -147,7 +147,7 @@ class PersonalKaomojiRenderTest {
         capture("07_dark_category_minimal")
     }
 
-    @Test fun deleteKeyTapHoldRepeatAndSwipesMatchNormalKeyboardDelete() {
+    @Test fun deleteKeyHoldRemovesWholeFaceOnceTapStepsAndSwipesWork() {
         val context = rule.activity
         AppFonts.initialize(context.application)
         ExpressionPanelMemory.setKaomojiMode(context, true)
@@ -185,22 +185,23 @@ class PersonalKaomojiRenderTest {
             }
         }
 
-        // 1. Single tap on Delete deletes the entire trailing kaomoji "( ˘ ᵕ ˘ )".
-        rule.onNodeWithTag("expression-delete").performClick()
-        rule.runOnIdle {
-            assertEquals("你好( ᗜ ˬ ᗜ )", buffer.toString())
-            assertEquals(listOf("( ᗜ ˬ ᗜ )"), picked.toList())
-        }
-
-        // 2. Holding Delete continuously repeats: deletes "( ᗜ ˬ ᗜ )", then does NOT freeze — continues deleting "好" and "你"!
+        // 1. 长按删除一次：删掉末尾整个颜文字「( ˘ ᵕ ˘ )」，不接着连删（同 1.16.11）。
         rule.onNodeWithTag("expression-delete").performTouchInput {
             down(center)
-            advanceEventTime(650L)
+            advanceEventTime(1500L)
             up()
         }
         rule.runOnIdle {
-            assertEquals("", buffer.toString())
-            assertTrue("Expected repeat character deletes after kaomoji, got actions=$actions", actions.count { it == "delete" } >= 2)
+            assertEquals("你好( ᗜ ˬ ᗜ )", buffer.toString())
+            assertEquals(listOf("( ᗜ ˬ ᗜ )"), picked.toList())
+            assertTrue("长按只删一次整个颜文字，不该连删：$actions", actions.none { it == "delete" })
+        }
+
+        // 2. 点按删除：照普通删除键退一格（同 1.16.11）。
+        rule.onNodeWithTag("expression-delete").performClick()
+        rule.runOnIdle {
+            assertEquals("你好( ᗜ ˬ ᗜ ", buffer.toString())
+            assertEquals(listOf("delete"), actions)
         }
 
         // 3. Vertical swipes on Delete dispatch clear_all (pull down top "清空" label) and undo_clear (push up), matching main keyboard Delete.

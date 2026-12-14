@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -76,20 +79,44 @@ class GlideSettingsInteractionTest {
         capture("glide-settings")
     }
 
-    @Test fun glideNumberPadDotHoldsForOneColonWithFixedSwipeDisabled() {
+    /**
+     * 他 12-13「键盘之间互不锁」：数字键盘没有键上滑动，别的键盘开了滑行，这里的「.」也照样——上滑出「:」、点按出「.」，
+     * 和谁都没开滑行时一模一样（12-13 批量提交曾让任一滑行把它锁成只能长按）。
+     */
+    @Test fun numberPadDotIsNotLockedByAnotherKeyboardsGlide() {
         setup()
         val keys = mutableListOf<String>()
+        var prefs by mutableStateOf(KeyboardInputPreferences())
         rule.setContent {
-            CompositionLocalProvider(LocalKeyboardInputPreferences provides
-                KeyboardInputPreferences(chineseGlideTyping = true, bottomPunctuationSwipeUp = false)) {
+            CompositionLocalProvider(LocalKeyboardInputPreferences provides prefs) {
                 Box(Modifier.requiredSize(360.dp, 240.dp)) {
                     NumberKeyboardLayout({ keys.add(it) }, Color.White, Color.Black, Color.Gray)
                 }
             }
         }
-        val dot = rule.onNodeWithTag("number-dot-key", useUnmergedTree = true)
-        dot.performTouchInput { longClick(durationMillis = 850) }
-        dot.performTouchInput { down(center); up() }
-        assertEquals(listOf(":", "."), keys)
+        fun typeOnDot(): List<String> {
+            rule.runOnIdle { keys.clear() }
+            val dot = rule.onNodeWithTag("number-dot-key", useUnmergedTree = true)
+            dot.performTouchInput { down(center); moveBy(Offset(0f, -height * 1.5f)); up() }
+            rule.waitForIdle()
+            dot.performTouchInput { down(center); up() }
+            rule.waitForIdle()
+            return rule.runOnIdle { keys.toList() }
+        }
+        for (swipeUpFixed in listOf(true, false)) {
+            val plain = KeyboardInputPreferences(bottomPunctuationSwipeUp = swipeUpFixed)
+            rule.runOnIdle { prefs = plain }
+            val expected = typeOnDot()
+            assertEquals("没开滑行时上滑出 :、点按出 .（底排标点固定上滑=$swipeUpFixed）", listOf(":", "."), expected)
+            for ((name, glide) in listOf(
+                "英文滑行" to plain.copy(glideTyping = true),
+                "中文滑行" to plain.copy(chineseGlideTyping = true),
+                "九键滑行" to plain.copy(t9GlideTyping = true),
+            )) {
+                rule.runOnIdle { prefs = glide }
+                assertEquals("开了$name，数字键盘点号不该变（底排标点固定上滑=$swipeUpFixed）", expected, typeOnDot())
+            }
+        }
     }
+
 }
