@@ -196,6 +196,13 @@ translator:
   enable_correction: true
   cyime_neighbor_correction: true
   cyime_merged_key_neighbors: "Q:EA;E:QTD;T:EUG;U:TOJ;O:Ul;A:DQ;D:AGE;G:DJT;J:GlU;l:JO;Z:C;C:ZB;B:Cm;m:B"
+  # 两个键打反（2026-12-14「纠错没有百度好」）：和 26 键一样打字途中当场纠，句中任何位置都查（不只词首）。
+  # 以前 14 键只在停顿后、同一个音节里查打反，句子里打反几乎救不回来。打错字评测（typo-correction-1214，
+  # 语法评测集长句、调参一半 300 句）：打反救回首选 1%→22%、前5 4%→35%，打对的 300 句一句没变；
+  # 云端每键 p90 +4.3 ms（门禁 +5）。多键、重复键、首字母多打（stray initials）试过：每键 p90 超门禁，准确率不涨，不开。
+  # 「拼音纠错」里「顺序纠错」关着时 App 把这两个键写成 false（SpellingPatches.typoParts）。
+  cyime_transposition_correction: true
+  cyime_transposition_anywhere: true
   # 一个键两个字母，按出来的键常拼出好几个读音（12-08「14 键本身就有这种重码，尽可能用权重去修」）：DO 照打是 佛，
   # 少打 u 是 都（容错拼写）。容错读出的词比照打的词权重高出这么多（ln，含容错降权）时仍排第一：DO 出 都、TO 出 头；
   # 整句集 1.4 万句一句不变，2 就太严（都 不够）。App 开着「模糊音」时写成 0，照打的词照旧排第一（11-05 ne 出 呢 不出 了）。
