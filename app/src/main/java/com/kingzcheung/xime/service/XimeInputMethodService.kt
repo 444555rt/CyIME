@@ -6131,6 +6131,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         closeQuickSend()
     }
 
+    /**
+     * 挂上写左右范围的监听（[ImeSideInsetsHook]）。窗口第一次显示时还没 attach（第一轮遍历才 attach），
+     * 这时排到 attach 之后再挂；已经挂在同一个窗口上就什么都不做。
+     */
+    private fun installImeSideInsetsHook() {
+        if (!AndroidPlatform.windowInsetTypes) return
+        val decor = window.window?.decorView ?: return
+        if (decor.isAttachedToWindow) imeSideInsetsHook.install(decor)
+        else decor.post { imeSideInsetsHook.install(decor) }
+    }
+
     override fun onWindowShown() {
         super.onWindowShown()
         // 键盘重新弹出：上次收起时没收到的 Shift 抬起不再算按住（否则候选一直中英对调，空格上屏英文）。
@@ -6144,6 +6155,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         wakeHiddenKeyboard()
         // 即使复用同一张卡片也重新布局。晚到的导航按钮由 observeKeyboardBottomInsets 跟踪。
         window.window?.decorView?.requestApplyInsets()
+        installImeSideInsetsHook()
         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
         inputStallWatchdog?.start()
         HeapReclaim.onKeyboardShown()
@@ -6803,6 +6815,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onDestroy() {
         ImeServiceLiveness.alive = false
+        imeSideInsetsHook.uninstall()
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
         if (com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply === highRefreshVote) {
             setHighRefresh(false)
@@ -7191,7 +7204,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 调节键盘期间报给应用的顶线停在进调节前（见 [ResizeInsetsFreeze]）。 */
     private val resizeInsetsFreeze = ResizeInsetsFreeze()
 
+    /** 窄固定键盘报给系统的左右两边（见 [imeSideInsets]）；每次算避让时重算，其他模式都是 0。 */
+    @Volatile private var imeSideInsetsWanted = ImeSideInsets.NONE
+    private var imeInsetsComputeSeq = 0
+    private val imeSideInsetsHook = ImeSideInsetsHook({ imeSideInsetsWanted }, { imeInsetsComputeSeq })
+
     override fun onComputeInsets(outInsets: Insets) {
+        imeSideInsetsWanted = ImeSideInsets.NONE
+        imeInsetsComputeSeq++
         computeImeInsets(outInsets)
         if (!uiState.value.showKeyboardResize)
             resizeInsetsFreeze.noteReported(outInsets.contentTopInsets, outInsets.visibleTopInsets)
@@ -7356,8 +7376,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     // 透明和触摸范围不改变固定键盘的避让高度。宿主底部操作栏也必须
                     // 避让整张卡片（包含工具栏/候选栏），不能仅依赖编辑框的自动平移。
                     outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                    val wholeWidth = SettingsPreferences.isKeyboardBlankFilled(this) || fixedSideControlsActive()
+                    // 键盘范围只报卡片横向那一段：分屏另一边、旁边的小窗跟卡片不相交，系统就不再把它们往上抬
+                    // （12-14 平板分屏：键盘在右边，左边字幕页被整页抬高）。整宽都是键盘的时候照旧整宽。
+                    if (AndroidPlatform.windowInsetTypes) imeSideInsetsWanted = imeSideInsets(
+                        window.window?.decorView?.width ?: 0, card.left, card.right, wholeWidth)
                     // 「填满留空处」或单手侧栏开启时整宽拦截触摸，避免点穿到底层应用。
-                    if (SettingsPreferences.isKeyboardBlankFilled(this) || fixedSideControlsActive()) outInsets.touchableRegion.set(
+                    if (wholeWidth) outInsets.touchableRegion.set(
                         loc[0], topPx, loc[0] + keyboardContainer.width, card.bottom)
                     else {
                         outInsets.touchableRegion.set(card.left, topPx, card.right, card.bottom)
