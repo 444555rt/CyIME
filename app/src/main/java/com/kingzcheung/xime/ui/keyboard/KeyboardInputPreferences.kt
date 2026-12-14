@@ -508,6 +508,14 @@ data class KeyboardInputPreferences(
          * 和 Gboard 一样打 fime 就看得到 fine。所有读这个开关的地方都用这个默认值。
          */
         const val ENGLISH_TYPO_CORRECTION_DEFAULT = true
+
+        /**
+         * 「拼错时给正确的词」现在开没开。没拨过时默认开，但旧版「智能联想」总开关关着的用户照旧是关的
+         * （用户 11-23：关了智能联想，英文什么候选都不给；同英文下一词 EnglishNextWords.isEnabled）。
+         */
+        fun englishTypoCorrectionOn(prefs: SharedPreferences): Boolean =
+            if (prefs.contains(ENGLISH_TYPO_CORRECTION_KEY)) prefs.getBoolean(ENGLISH_TYPO_CORRECTION_KEY, ENGLISH_TYPO_CORRECTION_DEFAULT)
+            else ENGLISH_TYPO_CORRECTION_DEFAULT && prefs.getBoolean(com.kingzcheung.xime.settings.SettingsPreferences.KEY_SMART_PREDICTION_ENABLED, true)
         /** 英文单独的 i 改成 I；补全和按空格时读它。新键，读不到就是关。 */
         const val ENGLISH_CAPITAL_I_KEY = "english_capital_i"
         /**
@@ -728,7 +736,7 @@ data class KeyboardInputPreferences(
                 datetimeCandidates = prefs.getBoolean(DATETIME_CANDIDATES_KEY, false),
                 englishAutoSpace = prefs.getBoolean(ENGLISH_AUTO_SPACE_KEY, false),
                 englishPunctuationSpace = prefs.getBoolean(ENGLISH_PUNCTUATION_SPACE_KEY, false),
-                englishTypoCorrection = prefs.getBoolean(ENGLISH_TYPO_CORRECTION_KEY, ENGLISH_TYPO_CORRECTION_DEFAULT),
+                englishTypoCorrection = englishTypoCorrectionOn(prefs),
                 englishCapitalI = prefs.getBoolean(ENGLISH_CAPITAL_I_KEY, false),
                 emailSuffixes = prefs.getBoolean(EMAIL_SUFFIXES_KEY, true),
                 addressFieldsEnglish = prefs.getBoolean(ADDRESS_FIELDS_ENGLISH_KEY, true),

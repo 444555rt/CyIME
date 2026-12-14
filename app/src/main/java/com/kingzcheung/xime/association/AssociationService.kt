@@ -118,9 +118,10 @@ object AssociationService {
     }
 
     /** 「拼错时给正确的词」开没开（12-14 起默认开，见 KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT）。 */
-    internal fun typoCorrectionOn(context: Context): Boolean = englishOption(context,
-        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
-        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
+    internal fun typoCorrectionOn(context: Context): Boolean = runCatching {
+        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.englishTypoCorrectionOn(
+            com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context))
+    }.getOrDefault(false)
 
     /** 这块键盘上量到的键距；还没量到（没显示过键盘、测试里）用 QWERTY。 */
     internal fun keyDistance(): TypoCorrection.KeyDistance = TypoCorrection.KeyDistance { a, b ->

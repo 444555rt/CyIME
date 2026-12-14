@@ -953,9 +953,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val capitalI = pending == "i" && english && prefs.getBoolean(
             com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY, false)
         val spelling = next.englishCompletionOff && english &&
-            pending.length >= com.kingzcheung.xime.association.TypoCorrection.MIN_LENGTH && prefs.getBoolean(
-            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
-            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
+            pending.length >= com.kingzcheung.xime.association.TypoCorrection.MIN_LENGTH &&
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.englishTypoCorrectionOn(prefs)
         if (service.isSecretEditor() || !next.englishReplaceSupported ||
             (next.englishCompletionOff && !capitalI && !spelling && !EnglishPhrases.isEnabled(service))) {
             englishCompletionPending = null
@@ -3257,9 +3256,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val picked = associationWordAt(state, index)
         val prefix = state.pendingEnglishText
         val spellingSuggestions = !autoSpace && !nextWordPick && picked != null && prefix.isNotEmpty() &&
-            !picked.startsWith(prefix, ignoreCase = true) && SettingsPreferences.getPrefsPublic(service).getBoolean(
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY,
-            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_DEFAULT)
+            !picked.startsWith(prefix, ignoreCase = true) &&
+            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.englishTypoCorrectionOn(SettingsPreferences.getPrefsPublic(service))
         val caret = if (!autoSpace && !nextWordPick && picked != null &&
             selectedEnglishCompletion.accepts(prefix, picked, spellingSuggestions) && canSuggestEnglishNextWord(afterPick = true))
             SelectedEnglishCompletion.caret(service.currentInputConnection) else null
