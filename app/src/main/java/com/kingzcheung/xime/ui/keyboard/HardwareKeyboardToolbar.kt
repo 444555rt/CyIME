@@ -39,17 +39,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -460,21 +455,23 @@ internal fun HardwareKeyboardToolbar(
                     )
                 }
                 symbolButtons(isVertical)
-                if (showEmoji) HardwareToolbarAction(Icons.Default.EmojiEmotions, "表情", "hardware-toolbar-emoji", protectedContentColor, itemSize,
+                // 表情、剪贴板、语音、手写、设置用屏幕键盘工具栏同一个图标（12-14 查重复：同一个意思不许两种图标，
+                // ToolbarIconConsistencyTest 守着）。
+                if (showEmoji) HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI.icon, "表情", "hardware-toolbar-emoji", protectedContentColor, itemSize,
                     onClick = { moreExpanded = false; onEmoji() })
-                if (showClipboard) HardwareToolbarAction(Icons.Default.ContentPaste, "剪贴板", "hardware-toolbar-clipboard", protectedContentColor, itemSize,
+                if (showClipboard) HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD.icon, "剪贴板", "hardware-toolbar-clipboard", protectedContentColor, itemSize,
                     onClick = { moreExpanded = false; onClipboard() })
                 onVoice?.let { voice ->
                     val readyMark = if (!voiceActive && voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
-                    HardwareToolbarAction(Icons.Default.Mic, "语音输入", "hardware-toolbar-voice", protectedContentColor, itemSize,
+                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.icon, "语音输入", "hardware-toolbar-voice", protectedContentColor, itemSize,
                         active = voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; voice() })
                 }
                 onHandwriting?.let { hand ->
-                    HardwareToolbarAction(Icons.Default.Draw, "手写", "hardware-toolbar-handwriting", protectedContentColor, itemSize,
+                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.HANDWRITING_LOOKUP.icon, "手写", "hardware-toolbar-handwriting", protectedContentColor, itemSize,
                         onClick = { moreExpanded = false; hand() })
                 }
                 onOpenSettings?.let { openSettings ->
-                    HardwareToolbarAction(Icons.Default.Settings, "设置", "hardware-toolbar-settings", protectedContentColor, itemSize,
+                    HardwareToolbarAction(com.kingzcheung.xime.keyboard.ToolbarButton.SETTINGS.icon, "设置", "hardware-toolbar-settings", protectedContentColor, itemSize,
                         onClick = { moreExpanded = false; openSettings() })
                 }
             }
