@@ -49,3 +49,43 @@ class LetterNeighborsTest {
         assertEquals("", encodeLetterNeighbors(keyboard() + ('a' to LetterKeyRect(0f, 0f, 0f, 60f))))
     }
 }
+
+/** 14 键（12-14）：按量出来的键位交邻键表，键码和引擎一致，左右相邻、上下相邻都算；分体中间的空隙隔开的不算。 */
+class FourteenKeyNeighborsTest {
+    private val rows = listOf(listOf("qw", "er", "ty", "ui", "op"), listOf("as", "df", "gh", "jk", "l"), listOf("zx", "cv", "bn", "m"))
+
+    private fun measure(gapAfter: Int? = null): Map<Char, LetterKeyRect> = buildMap {
+        rows.forEachIndexed { r, row ->
+            row.forEachIndexed { c, group ->
+                val x = c * 100f + (if (r == 2) 50f else 0f) + (if (gapAfter != null && c > gapAfter) 300f else 0f)
+                put(fourteenKeyCode(group)!!, LetterKeyRect(x, r * 120f, 100f, 120f))
+            }
+        }
+    }
+
+    private fun neighbors(encoded: String): Map<Char, String> =
+        encoded.split(';').associate { it[0] to it.substringAfter(':') }
+
+    @Test fun codesMatchTheEngine() {
+        assertEquals('Q', fourteenKeyCode("qw"))
+        assertEquals('l', fourteenKeyCode("l"))
+        assertEquals('m', fourteenKeyCode("M"))
+        assertEquals(null, fourteenKeyCode("abc"))
+        assertEquals(14, FOURTEEN_KEY_CODES.size)
+    }
+
+    @Test fun measuredKeysGiveNeighbours() {
+        val near = neighbors(FOURTEEN_KEY_NEIGHBORS.encode(measure()))
+        assertTrue(near.toString(), 'E' in near.getValue('Q') && 'A' in near.getValue('Q'))
+        assertTrue(near.toString(), 'Q' !in near.getValue('O'))
+    }
+
+    @Test fun aSplitGapSeparatesKeys() {
+        val near = neighbors(FOURTEEN_KEY_NEIGHBORS.encode(measure(gapAfter = 1)))
+        assertTrue("分体空隙两边的键不算邻键：$near", 'T' !in near.getValue('E'))
+    }
+
+    @Test fun missingKeysGiveNothing() {
+        assertEquals("", FOURTEEN_KEY_NEIGHBORS.encode(measure() - 'm'))
+    }
+}

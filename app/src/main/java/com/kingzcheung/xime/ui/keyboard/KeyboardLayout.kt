@@ -162,12 +162,20 @@ fun KeyboardLayout(
         com.kingzcheung.xime.settings.DoublePinyinSchemes.find(uiState.currentSchemaId)?.usesSemicolon == true
     }
     val glideSemicolon = !isAsciiMode && doublePinyin && schemeUsesSemicolon
+    // 14 键也按量出来的键位交邻键表（12-14：所有布局都按实际距离），不再只用方案里写死的表。
+    val fourteenKeyNeighbors = !isAsciiMode && uiState.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14
     val geometry = remember(cfgVer, keyRows, neighborCorrection, doublePinyin, doublePinyinCorrection, uiState.currentSchemaId, splitKeyboard,
-        zhuyinNeighbors, spreadMergedKeys, glideSemicolon) {
+        zhuyinNeighbors, spreadMergedKeys, glideSemicolon, fourteenKeyNeighbors) {
         LetterGeometry({ encoded ->
             callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId,
-                com.kingzcheung.xime.keyboard.letterNeighborsForEngine(encoded, neighborCorrection, doublePinyin, doublePinyinCorrection))
-        }, if (zhuyinNeighbors) com.kingzcheung.xime.service.ZhuyinKeys.neighborGeometry else null, spreadMergedKeys, glideSemicolon)
+                // 14 键双拼照旧整串纠（以前写死的表只跟「邻键纠错」），不按「双拼邻键纠错」只纠拼不成的。
+                com.kingzcheung.xime.keyboard.letterNeighborsForEngine(encoded, neighborCorrection,
+                    doublePinyin && !fourteenKeyNeighbors, doublePinyinCorrection))
+        }, when {
+            zhuyinNeighbors -> com.kingzcheung.xime.service.ZhuyinKeys.neighborGeometry
+            fourteenKeyNeighbors -> com.kingzcheung.xime.keyboard.FOURTEEN_KEY_NEIGHBORS
+            else -> null
+        }, spreadMergedKeys, glideSemicolon)
     }
     DisposableEffect(geometry) {
         callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, "")

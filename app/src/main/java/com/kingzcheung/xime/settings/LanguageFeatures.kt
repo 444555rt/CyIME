@@ -98,15 +98,15 @@ object LanguageFeatures {
     val exceptions: List<LanguageException> = listOf(
         LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "中文（全拼、双拼、14 键、九键）", LayoutExceptionKind.NOT_YET,
             "引擎按实测键距挑邻键，但每个邻键扣分一样（ln0.01）；按距离扣分 12-13 用粗模型试过更差（71.4→71.1），" +
-                "要用英文这套高斯落点模型重测，好了再换；14 键、九键的邻键还是写死的表") { t ->
+                "要用英文这套高斯落点模型重测，好了再换（重测要重建主机引擎评测环境）；14 键 12-14 起按实测键位，九键的邻键还是写死的 3×3 表") { t ->
             t.route == CandidateRoute.ENGINE && t.language == InputLanguage.CHINESE
         },
         LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "日语", LayoutExceptionKind.NOT_YET,
-            "azooKey 没配按键纠错") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+            "要改 azooKey 库（Swift），PC 和云端都没有 Swift 6.2 安卓工具链；azooKey 自带的罗马字纠错是写死的 10 组，不按键距，不用") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
         LanguageException(LanguageFeature.CONTEXT_RANK, "日语", LayoutExceptionKind.NOT_YET,
-            "上屏前文没接进 azooKey") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+            "azooKey 的上文只给 Zenzai 神经模型用，CyIME 不带 Zenzai") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
         LanguageException(LanguageFeature.NEXT_WORD, "日语", LayoutExceptionKind.NOT_YET,
-            "上屏联想只查中文词表") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
+            "日语没有前后词表；azooKey 的确定后预测要改库（Swift 工具链，同上）") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
     )
 
     fun decide(feature: LanguageFeature, traits: LanguageTraits): LayoutDecision {
