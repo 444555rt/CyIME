@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.twotone.Upload
-import androidx.compose.material.icons.twotone.Gesture
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.*
@@ -186,7 +185,7 @@ private fun setGlideChoice(context: Context, choice: GlideChoice) {
  */
 @Composable
 internal fun GlidePracticeItem(onOpen: () -> Unit) {
-    SettingsItem(Icons.TwoTone.Gesture, "贡献滑行轨迹", "给改进滑行识别收集数据：出题后用键盘正常滑，自愿上传到魔搭。",
+    SettingsItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "贡献滑行轨迹", "给改进滑行识别收集数据：出题后用键盘正常滑，自愿上传到魔搭。",
         onOpen, showArrow = true)
 }
 
@@ -300,7 +299,7 @@ internal fun GlideContributeScreen(
                 Spacer(Modifier.width(12.dp))
             }
             // 这种键盘的滑行没开时就在这里开，不用跑回设置页。
-            if (!mode.on(settings)) SettingsToggleItem(Icons.TwoTone.Gesture, mode.switchTitle, "要先打开才能滑。",
+            if (!mode.on(settings)) SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, mode.switchTitle, "要先打开才能滑。",
                 checked = false, onCheckedChange = { settings = mode.with(settings, it); settings.save(context) },
                 lockMessage = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.lockFor(settings,
                     com.kingzcheung.xime.ui.keyboard.InputGestureLock.Option.GLIDE_TYPING, true)?.message)

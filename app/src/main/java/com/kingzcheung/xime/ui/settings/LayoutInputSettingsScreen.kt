@@ -287,7 +287,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 // 三个布局各一行，存的还是原来三个开关（glide_typing_v2、glide_typing_chinese、t9_glide_typing），默认值不变。
                 // 12-13：三行就是三个键盘各自「键上滑动」选「滑行」；开一个只换掉那个键盘原来的滑动，别的键盘不变，没有锁。
                 SettingsSection(title = "布局", content = {
-                    SettingsToggleItem(Icons.TwoTone.Gesture, "英文滑行",
+                    SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "英文滑行",
                         "在英文键盘上划过字母输入整个单词；英文键盘的角标改为长按",
                         checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
@@ -295,7 +295,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         },
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLIDE_TYPING)
                     HorizontalDivider()
-                    SettingsToggleItem(Icons.TwoTone.Gesture, "中文滑行",
+                    SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "中文滑行",
                         "在全拼、双拼 26 键上划过拼音输入词语；这个键盘的角标改为长按，笔画、手写不再在它上面",
                         checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
@@ -304,7 +304,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.CHINESE_GLIDE)
                     ExternalGlideSchemeItems(settings) { settings = it; it.save(context) }
                     HorizontalDivider()
-                    SettingsToggleItem(Icons.TwoTone.Gesture, "九键滑行",
+                    SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "九键滑行",
                         "在九键上一笔划过几个键输入词语，2～9 键的角标改为长按输入",
                         checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
@@ -314,7 +314,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 })
                 SettingsSection(title = "选项", content = {
                     // 别的用户 11-02 提的（用惯 Gboard）：默认关；英文、中文、九键滑行都没开时没有作用，关着就置灰。
-                    SettingsToggleItem(Icons.TwoTone.Gesture, "滑行时实时显示词",
+                    SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "滑行时实时显示词",
                         "滑行时边划边显示认出的词",
                         checked = settings.glidePreview, onCheckedChange = {
                             settings = settings.copy(glidePreview = it); settings.save(context)
@@ -323,7 +323,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                             .takeIf { !settings.glidePreview && !settings.glideTyping && !settings.chineseGlideTyping && !settings.t9GlideTyping },
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLIDE_PREVIEW)
                     HorizontalDivider()
-                    SettingsToggleItem(Icons.TwoTone.Gesture, "逐字删除中文滑行",
+                    SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "逐字删除中文滑行",
                         "删除键一次删掉滑行输入的一个字",
                         checked = settings.deleteChineseGlideCharacter, onCheckedChange = {
                             settings = settings.copy(deleteChineseGlideCharacter = it); settings.save(context)

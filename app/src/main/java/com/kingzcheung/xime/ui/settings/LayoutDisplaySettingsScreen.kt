@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.twotone.Dialpad
-import androidx.compose.material.icons.twotone.Gesture
 import androidx.compose.material.icons.twotone.FormatListNumbered
 import androidx.compose.material.icons.twotone.FormatBold
 import androidx.compose.material.icons.twotone.FormatColorFill
@@ -70,7 +69,7 @@ private val LayoutInputCategory.icon: androidx.compose.ui.graphics.vector.ImageV
     get() = when (this) {
         LayoutInputCategory.Qwerty -> Icons.TwoTone.Keyboard
         LayoutInputCategory.Nine -> Icons.TwoTone.Dialpad
-        LayoutInputCategory.Glide -> Icons.TwoTone.Gesture
+        LayoutInputCategory.Glide -> com.kingzcheung.xime.keyboard.GlideTypingIcon
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

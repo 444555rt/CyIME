@@ -11,7 +11,7 @@ import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.twotone.Tune
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.twotone.Draw
 import androidx.compose.material.icons.twotone.OpenWith
 import androidx.compose.material.icons.twotone.Mic
 import androidx.compose.material.icons.twotone.Settings
@@ -44,7 +44,7 @@ enum class ToolbarButton(
     SYMBOL("symbol", "符号", Icons.TwoTone.Paid),
     // 保留已保存的旧 ID，悬浮模式统一在键盘调节中设置。
     FLOAT("float", "键盘调节", Icons.TwoTone.Tune),
-    HANDWRITING_LOOKUP("handwriting_lookup", "手写", Icons.Outlined.Gesture),
+    HANDWRITING_LOOKUP("handwriting_lookup", "手写", Icons.TwoTone.Draw),
     EDIT("edit", "编辑", Icons.TwoTone.OpenWith),
     VOICE("voice", "语音", Icons.TwoTone.Mic),
     // 以下原为菜单专属；工具栏与菜单共用一组入口，可放在任一处或不使用。
@@ -63,7 +63,7 @@ enum class ToolbarButton(
     // 键盘上按当前状态显示“繁体”或“简体”（见 [stateLabel]）；图标随状态换「简」或「繁」（TraditionalGlyphIcons.kt、ToolbarButtonIcon）。
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
     // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），其他布局自动隐藏。
-    GLIDE("glide", "滑行输入", Icons.Outlined.Gesture),
+    GLIDE("glide", "滑行输入", GlideTypingIcon),
     T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
     FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),

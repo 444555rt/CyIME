@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
@@ -1654,7 +1654,7 @@ private fun modelCategoryColors(category: ModelCategory): Pair<Color, Color> {
 private fun modelCategoryIcon(category: ModelCategory): ImageVector = when (category) {
     ModelCategory.CANDIDATE -> Icons.Default.AutoAwesome
     ModelCategory.ASR, ModelCategory.SPEAKER -> Icons.Default.GraphicEq
-    ModelCategory.HANDWRITING -> Icons.Outlined.Gesture
+    ModelCategory.HANDWRITING -> Icons.Default.Draw
     ModelCategory.OTHER -> Icons.Default.AutoAwesome
 }
 

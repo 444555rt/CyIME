@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -470,7 +470,7 @@ internal fun HardwareKeyboardToolbar(
                         active = voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; voice() })
                 }
                 onHandwriting?.let { hand ->
-                    HardwareToolbarAction(Icons.Outlined.Gesture, "手写", "hardware-toolbar-handwriting", protectedContentColor, itemSize,
+                    HardwareToolbarAction(Icons.Default.Draw, "手写", "hardware-toolbar-handwriting", protectedContentColor, itemSize,
                         onClick = { moreExpanded = false; hand() })
                 }
                 onOpenSettings?.let { openSettings ->
