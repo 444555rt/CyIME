@@ -4992,6 +4992,9 @@ CyIME 默认使用本地输入与识别。主动启用在线语音或其他联�
 {0}\n\n照这样保存，下次部署可能失败。	{0}\n\nSaving it like this may make the next deploy fail.
 回去改	Go back and edit
 仍然保存	Save anyway
+安装包自带的文件：改了会一直保留，只有新版本改了这份文件时才换成新版，你改的那份先备份。	This file ships with the app. Your edits stay; only when a new version changes this file is it replaced, and your copy is backed up first.
+长期改法：写进 {0}（patch:），版本更新也不受影响。	For lasting changes, put them in {0} (patch:); updates won't touch it.
+要回原版：删掉这份文件，再点「重新部署(修复)」。	To get the original back, delete this file and tap “Redeploy (repair)”.
 第 {0} 行的「{1}」重复了：第 {2} 行已经有一个。Rime 只会认其中一块，或者整份读不了。	Line {0}: “{1}” is repeated; line {2} already has one. Rime will use only one of them, or can't read the file at all.
 第 {0} 行附近格式不对：{1}	Format error near line {0}: {1}
 超出时删最早的，固定和分组的不算	Oldest go first; fixed and grouped don't count
