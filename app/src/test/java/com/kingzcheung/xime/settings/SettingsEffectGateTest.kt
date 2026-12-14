@@ -77,8 +77,13 @@ class SettingsEffectGateTest {
     }
 
     @Test fun chineseOutputSwitchesReachEveryBuiltInChineseSchema() {
-        val dir = File("src/main/assets/rime_chinese")
-        val schemas = dir.listFiles { f -> f.name.endsWith(".schema.yaml") }!!.associate { it.name.removeSuffix(".schema.yaml") to it.readText() }
+        // 上游子模块 assets/rime 里的方案（五笔等）也算：rime_chinese 里同名的随安装清单装上、盖掉它（tasks-rime-manifest、BundledRimeSync），
+        // 没覆盖的就是装到手机上的那份。五笔 12-14 才发现一个中文输出都没接（开了繁体、表情也不出）。
+        val upstream = File("src/main/assets/rime")
+        assertTrue("assets/rime 子模块没检出：先 git submodule update --init", upstream.listFiles()?.isNotEmpty() == true)
+        val schemas = listOf(upstream, File("src/main/assets/rime_chinese")).flatMap { dir ->
+            dir.listFiles { f -> f.name.endsWith(".schema.yaml") }!!.map { it.name.removeSuffix(".schema.yaml") to it.readText() }
+        }.toMap()
         val unknown = schemas.keys - chineseKeyboards - notKeyboards.keys
         assertEquals("新的中文方案：写进 chineseKeyboards（中文输出要接上）或 notKeyboards（写理由）", emptySet<String>(), unknown)
         // 输入法按键前写给引擎的中文输出选项都要在 [chineseOutput] 里登记（新加一个选项就得说清哪些方案接）。
@@ -145,9 +150,9 @@ class SettingsEffectGateTest {
             "zxcv_edit_shortcuts" to "旧开关，第一次读时换成字母滑动预设（写进 letter_swipes_*，那两个键在监听里）再删掉；设置页已经没有它",
         )
 
-        /** 随应用带的中文打字方案（assets/rime_chinese）。雾凇派生的 26 键全拼、双拼在 tasks-chinese.gradle.kts 里生成，那里用 check 守着。 */
+        /** 随应用带的中文打字方案（assets/rime_chinese 和上游 assets/rime）。雾凇派生的 26 键全拼、双拼在 tasks-chinese.gradle.kts 里生成，那里用 check 守着。 */
         val chineseKeyboards = setOf("t9_pinyin", "pinyin_14jian", "double_pinyin_flypy_14jian", "cyime_zhuyin",
-            "cyime_cangjie", "cyime_quick", "stroke")
+            "cyime_cangjie", "cyime_quick", "stroke", "wubi86", "wubi98", "wubi86_trad", "wubi86_pinyin", "wubi86_trad_pinyin")
         val notKeyboards = mapOf(
             "stroke_phrase" to "笔画方案查词组用的词典，不直接打字",
             "cyime_aux_flypy" to "辅助码形码表，不直接打字",
@@ -157,8 +162,9 @@ class SettingsEffectGateTest {
             "cyime_english" to "英文",
             "cyime_k14_english" to "英文",
             "cyime_t9_english" to "英文",
-            "wubi86_pinyin" to "五笔方案一直没接中文输出开关；这份从 assets/rime 的上游方案搬来，只为加打满 4 码自动上屏（#590）",
-            "wubi86_trad_pinyin" to "同上",
+            "pinyin_simp" to "旧版简体拼音：装了雾凇就换成 26 键全拼（CyimeInputDefaults.canonicalIds），只剩五笔反查和九键旧词典用它",
+            "handwriting" to "手写板的候选来自手写识别，这个方案只给手写查五笔码（CyimeInputDefaults.dependencies）",
+            "numbers" to "数字键盘，不出汉字",
         )
 
         /** 中文输出页的开关 → 方案里读它的选项名或过滤器。 */
@@ -206,6 +212,26 @@ class SettingsEffectGateTest {
             ("全拼长句备选" to "cyime_cangjie") to "同上",
             ("全拼长句备选" to "cyime_quick") to "同上",
             ("全拼长句备选" to "stroke") to "同上",
+            ("希腊字母" to "wubi86") to "按拼音编码认，五笔打的是字根（五笔拼音的拼音那半边接了）",
+            ("希腊字母" to "wubi98") to "按拼音编码认，五笔打的是字根（五笔拼音的拼音那半边接了）",
+            ("希腊字母" to "wubi86_trad") to "按拼音编码认，五笔打的是字根（五笔拼音的拼音那半边接了）",
+            ("生僻字" to "wubi86") to "生僻字是按读音补在同音字后面；五笔码表按字形收了 2 万多字（含扩展区），按码出字",
+            ("生僻字" to "wubi98") to "生僻字是按读音补在同音字后面；五笔码表按字形收了 2 万多字（含扩展区），按码出字",
+            ("生僻字" to "wubi86_trad") to "生僻字是按读音补在同音字后面；五笔码表按字形收了 2 万多字（含扩展区），按码出字",
+            ("生僻字" to "wubi86_pinyin") to "生僻字是按读音补在同音字后面；五笔码表按字形收了 2 万多字（含扩展区），按码出字",
+            ("生僻字" to "wubi86_trad_pinyin") to "生僻字是按读音补在同音字后面；五笔码表按字形收了 2 万多字（含扩展区），按码出字",
+            ("中英混输" to "wubi86") to "五笔的字母是字根，英文词会和四码字抢同一串字母",
+            ("中英混输" to "wubi98") to "五笔的字母是字根，英文词会和四码字抢同一串字母",
+            ("中英混输" to "wubi86_trad") to "五笔的字母是字根，英文词会和四码字抢同一串字母",
+            ("中英混输" to "wubi86_pinyin") to "五笔的字母是字根，英文词会和四码字抢同一串字母",
+            ("中英混输" to "wubi86_trad_pinyin") to "五笔的字母是字根，英文词会和四码字抢同一串字母",
+            ("全拼长句备选" to "wubi86") to "开关写明「全拼」：整句模型备选只接 26 键全拼",
+            ("全拼长句备选" to "wubi98") to "开关写明「全拼」：整句模型备选只接 26 键全拼",
+            ("全拼长句备选" to "wubi86_trad") to "开关写明「全拼」：整句模型备选只接 26 键全拼",
+            ("全拼长句备选" to "wubi86_pinyin") to "开关写明「全拼」：整句模型备选只接 26 键全拼",
+            ("全拼长句备选" to "wubi86_trad_pinyin") to "开关写明「全拼」：整句模型备选只接 26 键全拼",
+            ("繁体输出" to "wubi86_trad") to "方案本身就是五笔繁体（zh_trad 默认开，出香港繁体）；要简体选五笔 86",
+            ("繁体输出" to "wubi86_trad_pinyin") to "方案本身就是五笔繁体（zh_trad 默认开，出香港繁体）；要简体选五笔 86",
         )
     }
 }

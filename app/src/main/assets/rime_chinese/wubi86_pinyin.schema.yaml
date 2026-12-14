@@ -4,7 +4,7 @@
 schema:
   schema_id: wubi86_pinyin
   name: "五笔拼音"
-  version: "0.9"
+  version: "0.9-cyime1"
   author:
     - 发明人 王永民先生
   description: |
@@ -43,6 +43,20 @@ engine:
     - reverse_lookup_translator
     - table_translator
     - lua_translator@*uuid
+  filters:
+    # 设置 › 中文输入 › 中文输出 的几项（时间日期、表情、符号名、化学式、繁体输出）五笔也要生效（12-14：设置写什么就做到什么，
+    # 同笔画、仓颉、九键）。表按简体词查，放在转繁体之前。
+    # 日文汉字、韩文汉字、粤语字（设置 › 中文输入，默认关）：五笔码表里也有（沢 伝 佢 …约 700 个），关着时不出，同仓颉、笔画，见 lua/cyime_char_lists.lua。
+    - lua_filter@*cyime_char_lists
+    - cyime_datetime
+    - simplifier@emoji
+    - simplifier@cyime_symbols
+    - simplifier@cyime_chemistry
+    # 打希腊字母名出希腊字母（默认关）：拼音那半边打 xita 第 3 个候选是 θ Θ，同 26 键、14 键，见 lua/cyime_greek_letters.lua。
+    - lua_filter@*cyime_greek_letters
+    - simplifier@traditionalize
+    - simplifier@traditionalize_user
+    - uniquifier
 
 speller:
   alphabet: "abcdefghijklmnopqrstuvwxyz"
@@ -89,3 +103,32 @@ recognizer:
 
 menu:
   page_size: 5
+
+# 中文输出（设置 › 中文输入 › 中文输出）：表与 26 键、九键、笔画共用 opencc 下的表；输入法按键前按设置写选项（ImeSessionController）。
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+
+cyime_symbols:
+  option_name: cyime_symbol_names
+  opencc_config: cyime_symbols.json
+  inherit_comment: false
+
+cyime_chemistry:
+  option_name: cyime_chemical_formulas
+  opencc_config: cyime_chemistry.json
+  inherit_comment: false
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw.json
+  tips: none
+  excluded_types: [user_table]
+
+traditionalize_user:
+  option_name: traditionalization
+  opencc_config: cyime_s2tw_user.json
+  tips: none
+  excluded_types: [simplified]
+
