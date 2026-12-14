@@ -93,6 +93,7 @@ fun PluginConfigFormScreen(
         PluginConfigStoreImpl(context.applicationContext as android.app.Application, pluginId)
     }
     var selectionRevision by remember(plugin) { mutableStateOf(0) }
+    var connectionRevision by remember(pluginId) { mutableStateOf(0) }
     val definition = remember(schema, plugin) {
         schema.ifEmpty { runCatching { plugin.getSettingsSchema() }.getOrDefault(emptyList()) }
     }
@@ -225,8 +226,13 @@ fun PluginConfigFormScreen(
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            groupedFields.forEach { (section, sectionFields) ->
-                sectionContent(section, sectionFields)
+            if (pluginId in com.kingzcheung.xime.plugin.SharedAiConnection.PLUGINS) {
+                KeptAiConnectionSection(configStore) { connectionRevision++ }
+            }
+            androidx.compose.runtime.key(connectionRevision) {
+                groupedFields.forEach { (section, sectionFields) ->
+                    sectionContent(section, sectionFields)
+                }
             }
             saveButton()
         }
@@ -291,9 +297,14 @@ fun PluginConfigFormScreen(
                 } else if (entryHint != null) item { SettingsNote(entryHint) }
                 // 字幕插件：字幕的设置在宿主里（11-05 从 语音转文本 › 字幕 整组搬来），插件开着才显示。
                 if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID && pluginEnabled) item { CaptionSettingsSection() }
+                // 翻译、AI 改写、AI 回复：合成一份接口设置时留下的旧的几份，可以换上（12-14）
+                if (pluginId in com.kingzcheung.xime.plugin.SharedAiConnection.PLUGINS) item {
+                    KeptAiConnectionSection(configStore) { connectionRevision++ }
+                }
                 groupedFields.forEach { (section, sectionFields) ->
                     item {
-                        sectionContent(section, sectionFields)
+                        // 换上留着的接口设置后，输入框重读存着的值
+                        androidx.compose.runtime.key(connectionRevision) { sectionContent(section, sectionFields) }
                     }
                 }
 

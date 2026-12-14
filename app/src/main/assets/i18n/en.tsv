@@ -5360,3 +5360,15 @@ CyIME 隐私策略	CyIME Privacy Policy
 当前使用移动数据：整句小模型现在就下载（{0}）。	On mobile data: the small sentence model downloads now ({0}).
 当前使用移动数据：整句小模型现在就下载（{0}），其余 {1} 连接 Wi-Fi 后自动下载。	On mobile data: the small sentence model downloads now ({0}); the remaining {1} downloads on Wi-Fi.
 整句模型用移动数据没下成{0}：连上 Wi-Fi 后自动接着下。没装好前长句不准。	Sentence model did not finish on mobile data{0}: it continues automatically on Wi-Fi. Long sentences are less accurate until then.
+升级前的接口设置	API settings from before the update
+翻译、AI 改写、AI 回复现在共用一份接口设置。下面这几份和现在用的不一样，原样留着、不会用到；换上哪份，换下来的那份也留在这里。	Translate, AI Rewrite and AI Reply now share one set of API settings. The sets below differ from the one in use and are kept as they were, unused. Switch to any of them and the one it replaces stays here too.
+升级前「AI 改写」里填的	Entered in AI Rewrite before the update
+升级前「翻译」里填的	Entered in Translate before the update
+升级前「AI 回复」里填的	Entered in AI Reply before the update
+恢复备份前用的	In use before restoring a backup
+之前填的	Entered earlier
+换上这一份	Use this one
+已换上，原来用的留在这里	Switched. The previous one is kept here
+删掉这份接口设置？	Delete these API settings?
+删掉后找不回来。现在用的那份不受影响。	This can't be undone. The settings in use are not affected.
+（这会儿读不出）	(can't be read right now)

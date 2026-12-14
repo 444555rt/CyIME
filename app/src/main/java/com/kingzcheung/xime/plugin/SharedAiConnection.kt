@@ -11,6 +11,9 @@ package com.kingzcheung.xime.plugin
  * 旧的几份怎么合（[migrate]）：插件自己的文件里还有这些键时（第一次升级、恢复了旧备份）就搬过来，
  * 几份不一样时用 [PLUGINS] 里排前面、而且填了密钥的那个插件的；一组键一起搬，不会拿 A 的密钥配 B 的地址。
  * 搬完插件文件里就不再有这些键，以后只存一份。
+ *
+ * 用户的密钥升级后不能找不回来：和最后用的那份不一样的旧的几份（别的插件填的、恢复旧备份时被换下来的那份）
+ * 原样留在共用文件里（[KEPT]，不再用到），三个插件的设置页列出来，可以换上（[use]，换下来的那份同样留着）或删掉（[discard]）。
  */
 internal object SharedAiConnection {
 
@@ -39,13 +42,54 @@ internal object SharedAiConnection {
         fun raw(key: String): String?
         fun put(key: String, raw: String)
         fun remove(key: String)
+        fun keys(): Set<String>
+    }
+
+    /** 留着的旧的一份：`kept.<来源>.<键>`，来源是插件 id（它自己填的）或 [EARLIER]，同一来源第二份起加 `#2`、`#3`。 */
+    const val KEPT = "kept."
+
+    /** 来源：恢复旧备份时被换下来的、之前共用的那份。 */
+    const val EARLIER = "shared"
+
+    fun keptKey(slot: String, key: String) = "$KEPT$slot.$key"
+
+    /** 留着的几份（来源，按存的先后）。 */
+    fun slots(shared: RawStore): List<String> = shared.keys().filter { it.startsWith(KEPT) }.mapNotNull { k ->
+        KEYS.firstOrNull { k.endsWith(".$it") }?.let { k.removePrefix(KEPT).removeSuffix(".$it") }
+    }.distinct()
+
+    /** 来源（去掉 `#2`）：插件 id 或 [EARLIER]。 */
+    fun origin(slot: String): String = slot.substringBefore('#')
+
+    /** 换上留着的这一份；现在用的那份换进它的位置，还能换回来。 */
+    fun use(shared: RawStore, slot: String) {
+        for (group in GROUPS) {
+            val kept = group.associateWith { shared.raw(keptKey(slot, it)) }
+            if (kept.values.all { it == null }) continue
+            val now = group.associateWith { shared.raw(it) }
+            for (key in group) {
+                kept[key]?.let { shared.put(key, it) } ?: shared.remove(key)
+                now[key]?.let { shared.put(keptKey(slot, key), it) } ?: shared.remove(keptKey(slot, key))
+            }
+        }
+    }
+
+    /** 删掉留着的这一份（用户在设置页确认过）。 */
+    fun discard(shared: RawStore, slot: String) {
+        KEYS.forEach { shared.remove(keptKey(slot, it)) }
     }
 
     /**
      * 把插件文件里的接口设置搬进 [shared]。[filled]：存着的这个值算不算填了（读不出但值还在的算，
-     * 别的手机的钥匙加密、这台读不出的不算）。返回 true = 动过。
+     * 别的手机的钥匙加密、这台读不出的不算）。[same]：两个存着的值是不是同一个（密文每次加密都不同，要解开比）。
+     * 和最后用的那份不一样、又填了东西的旧的几份原样留在 [KEPT] 下。返回 true = 动过。
      */
-    fun migrate(files: Map<String, RawStore>, shared: RawStore, filled: (String) -> Boolean): Boolean {
+    fun migrate(
+        files: Map<String, RawStore>,
+        shared: RawStore,
+        filled: (String) -> Boolean,
+        same: (String, String) -> Boolean = { a, b -> a == b },
+    ): Boolean {
         var changed = false
         for (group in GROUPS) {
             val holders = PLUGINS.filter { id -> files[id]?.let { f -> group.any { f.raw(it) != null } } == true }
@@ -55,19 +99,50 @@ internal object SharedAiConnection {
             val sharedFilled = shared.raw(primary)?.let(filled) == true
             // 插件文件里只剩没填密钥的旧值（比如恢复的旧备份只带了地址），共用那份已经填好了：别拿空的盖掉
             val source = winner ?: holders.first().takeUnless { sharedFilled }
+            val before = group.associateWith { shared.raw(it) }
+            val used = source?.let { id -> group.associateWith { files.getValue(id).raw(it) } } ?: before
+            fun differs(values: Map<String, String?>) = group.any { key ->
+                val a = values[key]
+                val b = used[key]
+                if (a == null || b == null) a != b else !same(a, b)
+            }
+            fun worthKeeping(values: Map<String, String?>) = values.values.any { it != null && filled(it) } && differs(values)
             if (source != null) {
-                val from = files.getValue(source)
+                if (worthKeeping(before)) keep(shared, EARLIER, group, before, same)
                 for (key in group) {
-                    val value = from.raw(key)
+                    val value = used[key]
                     if (value != null) shared.put(key, value) else shared.remove(key)
                 }
             }
             for (id in holders) {
                 val file = files.getValue(id)
+                val mine = group.associateWith { file.raw(it) }
+                if (id != source && worthKeeping(mine)) keep(shared, id, group, mine, same)
                 group.forEach { file.remove(it) }
             }
             changed = true
         }
         return changed
+    }
+
+    /** 留进 [origin] 下第一个空位；同一份已经留过就不再留。 */
+    private fun keep(shared: RawStore, origin: String, group: List<String>, values: Map<String, String?>,
+                     same: (String, String) -> Boolean) {
+        var n = 1
+        while (true) {
+            val slot = if (n == 1) origin else "$origin#$n"
+            val there = group.associateWith { shared.raw(keptKey(slot, it)) }
+            if (there.values.all { it == null }) {
+                values.forEach { (key, raw) -> if (raw != null) shared.put(keptKey(slot, key), raw) }
+                return
+            }
+            val identical = group.all { key ->
+                val a = there[key]
+                val b = values[key]
+                if (a == null || b == null) a == b else same(a, b)
+            }
+            if (identical) return
+            n++
+        }
     }
 }
