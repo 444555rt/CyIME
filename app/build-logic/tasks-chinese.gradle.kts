@@ -1257,8 +1257,24 @@ val prepareChineseDictionaries by tasks.registering {
             "translator:\n  dictionary: rime_ice\n  prism: $pauseId\n  enable_user_dict: false\n  enable_correction: true\n" +
             "speller:\n  alphabet: zyxwvutsrqponmlkjihgfedcba\n  delimiter: \" '\"\n  algebra:\n" + flypyAlgebra +
             listOf("\$1", "\$2", "\$1\$1\$2", "\$1\$2\$2", "\$2\$1").joinToString("") { "    - fuzz/^([a-z])([a-z])\$/$it/\n" })
+        // uU 部件拆字 (#593, 2026-12-14): radical_lookup had no prism of its own, so it read radical_pinyin's index, which
+        // the radical schema spells in full pinyin: in 双拼 uU took only full pinyin (暃 uUrifei, not uUrifw). A helper
+        // prism spells the component readings with the radical schema's own 小鹤 rules (its codes are ri'fei strings, so
+        // the main speller's one-syllable rules do not fit). DoublePinyinScheme.radicalSchema writes the same index for the
+        // generated schemes. Cloud host engine: uUrifw 暃, uUvsxb 忠, uUnvzi 好 (before: nothing for all three).
+        val radicalId = "cyime_radical_double_pinyin_flypy"
+        check(File(root, "radical_pinyin.schema.yaml").readText().contains("\nalgebra_double_pinyin_flypy:\n")) {
+            "Upstream radical_pinyin flypy algebra changed" }
+        File(root, "$radicalId.schema.yaml").writeText(
+            "schema:\n  schema_id: $radicalId\n  name: 双拼部件拆字索引\n  version: '1'\n" +
+            "translator:\n  dictionary: radical_pinyin\n  prism: $radicalId\n  enable_user_dict: false\n" +
+            "speller:\n  alphabet: zyxwvutsrqponmlkjihgfedcba\n  delimiter: \" '\"\n" +
+            "  algebra:\n    __include: radical_pinyin.schema:/algebra_double_pinyin_flypy\n")
+        val radicalLookup = "radical_lookup:\n  tag: radical_lookup\n  dictionary: radical_pinyin\n"
+        check(doublePinyin.readText().split(radicalLookup).size == 2) { "Upstream double_pinyin_flypy radical_lookup changed" }
+        doublePinyin.writeText(doublePinyin.readText().replace(radicalLookup, radicalLookup + "  prism: $radicalId\n"))
         check(doublePinyin.readText().split("  dependencies:\n").size == 2) { "Upstream double_pinyin_flypy dependencies changed" }
-        doublePinyin.writeText(doublePinyin.readText().replace("  dependencies:\n", "  dependencies:\n    - $pauseId\n    - $flypyCnEnDict\n") +
+        doublePinyin.writeText(doublePinyin.readText().replace("  dependencies:\n", "  dependencies:\n    - $pauseId\n    - $radicalId\n    - $flypyCnEnDict\n") +
             "\ncyime:\n  candidate_policy: true\n" +
             "\ncyime_omission_schema: $pauseId\n\ncyime_pause_correction:\n  margin: 3.0\n  max_keys: 24\n")
         // 14-key full pinyin after a pause (2026-11-20, 九键14键纠错方案 A): 14 keys had no correction at all. The input

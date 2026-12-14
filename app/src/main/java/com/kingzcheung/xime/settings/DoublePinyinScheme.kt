@@ -177,7 +177,29 @@ data class DoublePinyinScheme(
         text = text.replace(FLYPY_CN_EN_DICT, cnEnDictName(id))
         // 停一下后的纠错索引按本方案的键位另有一份（[pauseSchema]），依赖和 cyime_omission_schema 都指过去。
         text = text.replace(pauseId(FLYPY.id), pauseId(id))
+        // uU 部件拆字的索引同样按本方案的键位另有一份（[radicalSchema]）。
+        text = text.replace(radicalId(FLYPY.id), radicalId(id))
+        // ing 在分号上的方案：uU 后面也认分号（拆字 晶 = 日日日 之外，京 = 亠口小 里的 jing 要打 j;）。
+        if (usesSemicolon) text = text.replace("radical_lookup: \"^uU[a-z]+\$\"", "radical_lookup: \"^uU[a-z;]+\$\"")
         return "$GENERATED_MARK$id\n$text"
+    }
+
+    /**
+     * uU 部件拆字的索引（#593，12-14）：部件读音按本方案的双拼编（暃 = 日 + 非，小鹤 uUrifw）。以前拆字只有部件拆字方案
+     * 自己的全拼索引，双拼方案里 uU 后只认全拼。词典仍是 radical_pinyin；部件读音是 ri'fei 这样用 ' 连起来的一整串，
+     * 所以把本方案按单个音节写的拼写规则改成在每个 ' 隔开的音节上做（[radicalAlgebra]）。内置小鹤双拼打包时生成同样
+     * 一份，用部件拆字方案自带的小鹤规则（tasks-chinese.gradle.kts）。
+     */
+    fun radicalSchema(): String {
+        require(this == FLYPY || valid())
+        val radical = radicalId(id)
+        val alphabet = "zyxwvutsrqponmlkjihgfedcba" + if (usesSemicolon) ";" else ""
+        return "$GENERATED_MARK$radical\nschema:\n  schema_id: $radical\n  name: 双拼部件拆字索引\n  version: '1'\n" +
+            "translator:\n  dictionary: radical_pinyin\n  prism: $radical\n  enable_user_dict: false\n" +
+            "speller:\n  alphabet: \"$alphabet\"\n  delimiter: \" '\"\n  algebra:\n" +
+            radicalAlgebra(algebra()).joinToString("") {
+                "    - \"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"\n"
+            }
     }
 
     /**
@@ -544,6 +566,31 @@ data class DoublePinyinScheme(
         /** 停一下后的纠错索引（[pauseSchema]）：每个 26 键双拼方案一个，名字是这个前缀加方案 id。不是输入方式。 */
         const val PAUSE_PREFIX = "cyime_pause_"
         fun pauseId(id: String) = PAUSE_PREFIX + id
+        /** uU 部件拆字的索引（[radicalSchema]）：每个 26 键双拼方案一个，名字是这个前缀加方案 id。不是输入方式。 */
+        const val RADICAL_PREFIX = "cyime_radical_"
+        fun radicalId(id: String) = RADICAL_PREFIX + id
+
+        /**
+         * 按单个音节写的拼写规则（^…$）改成作用在 ' 连起来的整串上：开头的 ^ 换成「开头或 '」，结尾的 $ 换成「结尾或 '」，
+         * 后面的 $1、$2 顺延一位；erase 去掉（整串不会是一个音节），最后去掉 '。derive 一次会把整串里每处都换掉
+         * （qu'qu 只多出 qvqv，没有 quqv），所以按第几个音节各写一条，每条只换那一个音节。只认 [algebra] 写出来的
+         * 这几种形状，别的形状直接报错，不悄悄生成对不上的规则。
+         */
+        internal fun radicalAlgebra(rules: List<String>): List<String> = rules.filterNot { it.startsWith("erase/") }.flatMap { rule ->
+            val parts = rule.split('/')
+            check(parts.size == 4 && parts[3].isEmpty()) { "拼写规则形状不认识：$rule" }
+            val (op, pattern, replacement) = parts
+            if (op == "xlit") return@flatMap listOf(rule)
+            check(op == "xform" || op == "derive") { "拼写规则形状不认识：$rule" }
+            check(pattern.startsWith("^") && pattern.count { it == '^' } == 1 && pattern.count { it == '$' } <= 1 &&
+                (pattern.endsWith("$") || '$' !in pattern)) { "拼写规则形状不认识：$rule" }
+            val body = pattern.drop(1).let { if (it.endsWith("$")) it.dropLast(1) + "(?=$|')" else it }
+            val shifted = "\$1" + Regex("\\$(\\d)").replace(replacement) { "$" + (it.groupValues[1].toInt() + 1) }
+            if (op == "xform") listOf("xform/(^|')$body/$shifted/")
+            else (0 until RADICAL_MAX_SYLLABLES).map { "derive/^((?:[^']*'){$it})$body/$shifted/" }
+        } + "xform/'//"
+        /** 部件拆字词典里一个字最多拆成几个部件（radical_pinyin 2026.06 最多 14 个）。 */
+        private const val RADICAL_MAX_SYLLABLES = 16
         /** 两键编码的另外五种读法：只留第一键、只留第二键、第一键多按一下、第二键多按一下、两键打反。 */
         private val PAUSE_RULES = listOf("\$1", "\$2", "\$1\$1\$2", "\$1\$2\$2", "\$2\$1").map { "fuzz/^([a-z])([a-z])\$/$it/" }
         const val T9_SUFFIX = "_t9"
