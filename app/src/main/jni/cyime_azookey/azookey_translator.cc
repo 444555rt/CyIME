@@ -6,6 +6,7 @@
 // Without it (not downloaded yet, or 32-bit x86, which the Swift SDK does not target) the translator
 // gives nothing and the schema's echo shows the romaji.
 #include <dlfcn.h>
+#include <algorithm>
 #include <unistd.h>
 #include <cstdlib>
 #include <atomic>
@@ -155,6 +156,20 @@ bool ReadInt(const string& s, size_t& i, long& out) {
   return true;
 }
 
+// A conversion that ends in the romaji letters still being typed, after kana or kanji (良y for yoy): the last syllable
+// is half typed. Words with Latin letters of their own (OK, Tシャツ) are not.
+bool HalfTyped(const string& text, const string& code) {
+  size_t tail = text.size();
+  while (tail > 0 && isalpha(static_cast<unsigned char>(text[tail - 1])) &&
+         static_cast<unsigned char>(text[tail - 1]) < 0x80) --tail;
+  const size_t letters = text.size() - tail;
+  if (letters == 0 || tail == 0 || letters > code.size()) return false;
+  for (size_t i = 0; i < letters; ++i)
+    if (tolower(static_cast<unsigned char>(text[tail + i])) !=
+        tolower(static_cast<unsigned char>(code[code.size() - letters + i]))) return false;
+  return true;
+}
+
 std::vector<Row> ParseRows(const string& s) {
   std::vector<Row> rows;
   size_t i = 0;
@@ -251,6 +266,17 @@ class AzooKeyTranslator : public Translator {
     if (katakana) {
       const string kana = ToKatakana(rows.front().reading);
       translation->Append(New<SimpleCandidate>("azookey", segment.start, segment.end, kana, "", kana));
+    }
+    // 2026-12-14 (emulator, yoy): while the last syllable is half typed, azooKey's conversions keep its letter
+    // (ヨy 良y よy 世y 夜y) and its predictions of whole words (余裕 予約) come only after the third of them. A
+    // conversion that ends in the letters still being typed is not a word: such rows follow the last word for the
+    // whole input, in their order; rows for part of the input stay after both, and nothing moves when there is no
+    // such word. Words with Latin letters of their own (OK, Tシャツ) keep their place.
+    {
+      const auto whole_word = [&](const Row& row) { return row.consumed >= code.size() && !HalfTyped(row.text, code); };
+      const auto last = std::find_if(rows.rbegin(), rows.rend(), whole_word);
+      if (last != rows.rend())
+        std::stable_partition(rows.begin(), last.base(), [&](const Row& row) { return !HalfTyped(row.text, code); });
     }
     for (const Row& row : rows) {
       size_t consumed = std::min(row.consumed, code.size());
