@@ -371,6 +371,23 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `bottom calibration stays on the device it was measured on`() {
+        val stripped = org.json.JSONObject(BackupManager.stripDeviceState("""{
+            "keyboard_bottom_padding_dp":{"t":"i","v":4},
+            "keyboard_bottom_padding_dp@landscape":{"t":"i","v":11},
+            "keyboard_bottom_edge_lowering_dp@portrait":{"t":"i","v":3},
+            "keyboard_bottom_lowering_dp":{"t":"i","v":2},
+            "keyboard_bottom_lowering_limit_dp":{"t":"i","v":0},
+            "keyboard_bottom_diagnostic":{"t":"s","v":"x"},
+            "keyboard_bottom_position":{"t":"s","v":"FLUSH"},
+            "edge_to_edge_keyboard":{"t":"b","v":false},
+            "keyboard_bottom_row":{"t":"b","v":true},
+            "keyboard_height_dp_landscape":{"t":"i","v":376}
+        }"""))
+        assertEquals(setOf("keyboard_bottom_row", "keyboard_height_dp_landscape"), stripped.keys().asSequence().toSet())
+    }
+
+    @Test
     fun `local backup always carries imported dictionaries but not built-in ones`() {
         val files = tempDir.newFolder("files")
         val cells = File(files, BackupManager.CELLS_DIR).apply { mkdirs() }

@@ -63,7 +63,7 @@ object BackupManager {
         return root.toString()
     }
 
-    /** 描述本机部署/安装状态或指向未备份插件的键：导出不写，导入不覆盖（另含 `device_` 前缀的本机硬件判定）。 */
+    /** 描述本机部署/安装状态或指向未备份插件的键：导出不写，导入不覆盖（另含 `device_` 前缀的本机硬件判定和 [BOTTOM_CALIBRATION_KEYS]）。 */
     internal val DEVICE_STATE_KEYS = setOf(
         "deployment_done", "builtin_schemas_merged", "deployment_hash", "rime_assets_version",
         "setup_completed", "installed_market_ids", "stt_online_plugin_id",
@@ -213,10 +213,29 @@ object BackupManager {
         return result.sortedBy { it.first }
     }
 
+    /**
+     * 底部位置、留白、调低和键盘量到的底部诊断是按这台机器的导航方式和屏幕定的：
+     * 带到别的机器上就是错的（12-13 群友：手机导出的设置导进 OPPO 平板，没调过却带着手机的「留白 11 dp」，
+     * 横屏键盘底下时有时无一条白线）。导出不写，导入不覆盖，换机器后按新机器自动判断。
+     * 横竖屏分开记的值带 `@portrait`/`@landscape` 后缀，一起算。
+     */
+    private val BOTTOM_CALIBRATION_KEYS = setOf(
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_PADDING_DP,
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_LOWERING_DP,
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_EDGE_LOWERING_DP,
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_LOWERING_LIMIT_DP,
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_DIAGNOSTIC,
+        SettingsPreferences.KEY_KEYBOARD_BOTTOM_POSITION,
+        SettingsPreferences.KEY_EDGE_TO_EDGE_KEYBOARD,
+    )
+
+    internal fun isBottomCalibrationKey(key: String): Boolean =
+        key.substringBefore('@') in BOTTOM_CALIBRATION_KEYS
+
     internal fun stripDeviceState(json: String): String {
         val root = org.json.JSONObject(json)
         root.keys().asSequence().toList()
-            .filter { it in DEVICE_STATE_KEYS || it.startsWith("device_") }
+            .filter { it in DEVICE_STATE_KEYS || it.startsWith("device_") || isBottomCalibrationKey(it) }
             .forEach { root.remove(it) }
         return root.toString()
     }
