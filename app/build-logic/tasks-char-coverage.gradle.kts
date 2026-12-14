@@ -56,7 +56,7 @@ val checkCharacterCoverage by tasks.registering {
     inputs.files(syllableLists)
     // 补字字体：主词库里扩展 B 区以后的字（𰻝 biang 这类），系统字体常没有字形，候选成了方框。
     // tools/fonts/build_han_ext_font.py 从遍黑体取这些字做成小字体，候选栏缺字形时用它画（ExtHanGlyphs.kt）。
-    val hanExtFont = file("src/main/assets/fonts/cyime_han_ext.ttf")
+    val hanExtFont = file("src/main/assets/cyime_han_ext.ttf")
     inputs.files(hanExtFont)
     outputs.file(charCoverageReport)
     doLast {

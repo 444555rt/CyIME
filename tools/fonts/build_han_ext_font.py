@@ -8,7 +8,7 @@
 用法（uv）：
   uv run --with fonttools --with ufo2ft --with ufoLib2 --with opencc \
     tools/fonts/build_han_ext_font.py --ufo PlangothicP1-Regular.ufoz --ufo PlangothicP2-Regular.ufoz \
-    --dict-root app/build/generated/chinese-assets/rime_ice --out app/src/main/assets/fonts/cyime_han_ext.ttf
+    --dict-root app/build/generated/chinese-assets/rime_ice --out app/src/main/assets/cyime_han_ext.ttf
 
 ufoz 在 https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic-Project 的 sources/ 下（SIL OFL 1.1）。
 OFL 规定改过的字体不能用保留名「Plangothic」「遍黑」，所以这里改名 CyIME Han Ext，许可证照带。

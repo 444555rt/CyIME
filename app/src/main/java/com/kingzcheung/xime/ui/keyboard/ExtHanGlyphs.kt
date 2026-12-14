@@ -14,12 +14,13 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * - 只换真缺字形的那几个字：先看候选字体（用户选的或系统默认，含系统回退链）有没有，有就照旧，一个像素不变。
  * - 绝大多数候选没有补充平面的字，[mayNeed] 直接返回 false，不查字体、不建 AnnotatedString。
- * - 字体 assets/fonts/cyime_han_ext.ttf 由 tools/fonts/build_han_ext_font.py 从遍黑体（SIL OFL 1.1）取主词库里
+ * - 字体 assets/cyime_han_ext.ttf 由 tools/fonts/build_han_ext_font.py 从遍黑体（SIL OFL 1.1）取主词库里
  *   扩展 B 区以后的字和它们的简繁对应字做成；主词库里这类字缺一个，Gradle 缺字门禁就构建失败。
  * - 上屏以后在对方应用里怎么显示归那个应用的字体，输入法管不到。
  */
 internal object ExtHanGlyphs {
-    const val FONT_ASSET = "fonts/cyime_han_ext.ttf"
+    // 放在 assets 根目录：单测里 assets 在 classpath 上，多一个 fonts/ 目录会顶掉 Robolectric 自带的系统字体。
+    const val FONT_ASSET = "cyime_han_ext.ttf"
 
     @Volatile private var assets: AssetManager? = null
     @Volatile private var family: FontFamily? = null
