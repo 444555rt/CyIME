@@ -2094,7 +2094,8 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     if (floatingPreeditBlurBehind(glass)) {
         // 气泡内容最少 44dp 高、上下各留 6dp，真正的底色块在中间，圆角 4dp（见下面 PreeditLabel）。
         val inset = with(density) { 6.dp.roundToPx() }
-        PreeditBubbleBlur(bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) },
+        // 气泡位置只在模糊那里读（见 [PreeditBubbleBlurAt]）：这里读的话，气泡每键变宽都会让这一层连同弹窗再重组、再画一帧。
+        PreeditBubbleBlurAt({ bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) } },
             glass.blurRadiusDp, with(density) { 4.dp.toPx() }, hidden)
     }
     val origin = LocalPreeditOrigin.current
@@ -2239,8 +2240,8 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         val topLeftPx = if (isRtl) endPx else startPx
         val topRightPx = if (isRtl) startPx else endPx
         // 底边紧贴候选栏，下两角必须为 0f 直角，与候选栏顶边无缝拼接不留未模糊圆角缺口。
-        PreeditBubbleBlur(
-            tabBounds.value, glass.blurRadiusDp, baseCornerPx, hidden,
+        PreeditBubbleBlurAt(
+            { tabBounds.value }, glass.blurRadiusDp, baseCornerPx, hidden,
             cornerRadiiPx = floatArrayOf(topLeftPx, topLeftPx, topRightPx, topRightPx, 0f, 0f, 0f, 0f),
         )
     }
@@ -2520,6 +2521,23 @@ internal fun PreeditBubbleBlur(
     hidden: Boolean = false,
     cornerRadiiPx: FloatArray? = null,
 ) {
+    val current = androidx.compose.runtime.rememberUpdatedState(region)
+    PreeditBubbleBlurAt({ current.value }, blurRadiusDp, cornerRadiusPx, hidden, cornerRadiiPx)
+}
+
+/**
+ * 同 [PreeditBubbleBlur]，位置给成一个读状态的函数，只在这里读：位置变了直接挪模糊窗，不让调用的那一层重组。
+ * 12-14 平板 1.16.12 实测：气泡位置（labelRect/tabBounds）在弹窗排版时写，原来在气泡外层组合里读，
+ * 每按一键外层（键盘窗口里的候选栏那一块）和气泡弹窗都要再重组、再画一帧。
+ */
+@Composable
+internal fun PreeditBubbleBlurAt(
+    region: () -> IntRect?,
+    blurRadiusDp: Float,
+    cornerRadiusPx: Float,
+    hidden: Boolean = false,
+    cornerRadiiPx: FloatArray? = null,
+) {
     val view = LocalView.current
     val rootView = view.rootView
     val context = LocalContext.current
@@ -2542,16 +2560,24 @@ internal fun PreeditBubbleBlur(
         blur.setVisible(true)
         onDispose { blur.dispose() }
     }
-    SideEffect {
+    fun place(area: IntRect?) {
         val loc = IntArray(2)
         val attached = view.isAttachedToWindow
         if (attached) view.getLocationInWindow(loc)
-        val windowBounds = region?.let(::popupWindowBounds)
+        val windowBounds = area?.let(::popupWindowBounds)
         val windowRect = windowBounds?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }
         val measuredAt = if (attached && windowRect != null) IntOffset(loc[0], loc[1]) else null
+        blur.setRegion(windowRect, measuredAt)
+    }
+    SideEffect {
         blur.setOpacity(preeditBubbleBlurAlpha(hidden))
         blur.configure(true, radiusPx, cornerRadiusPx, cornerRadiiPx)
-        blur.setRegion(windowRect, measuredAt)
+        // 第一次和透明度、半径变了时照原样按当前位置摆一次；之后位置变了由下面的收集接着挪。
+        place(region())
+    }
+    val currentRegion = androidx.compose.runtime.rememberUpdatedState(region)
+    LaunchedEffect(blur) {
+        androidx.compose.runtime.snapshotFlow { currentRegion.value() }.collect { place(it) }
     }
 }
 
