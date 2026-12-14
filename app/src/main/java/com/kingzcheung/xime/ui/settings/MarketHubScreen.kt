@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
@@ -108,6 +109,13 @@ import com.kingzcheung.xime.viewmodel.SchemaMarketViewModel
 /**
  * 扩展：方案、模型、插件的统一入口，三页左右滑动。
  * 右上角按当前页进入对应的本地管理。
+ *
+ * 每页放什么按「它是什么」分，同一类只放一页（他 12-14：西班牙语词表在模型、日语在插件，找不到）：
+ * - 方案：同一种语言的另一种打法（五笔、仓颉、导入的 Rime 方案）。
+ * - 模型：要下载的数据。某种语言打字要的数据（补全词表、词库、转换引擎、手写模板）一律在「语言」一栏，
+ *   登记在 [com.kingzcheung.xime.settings.LanguagePacks]。
+ * - 插件：额外的功能（AI 改写、翻译、字幕…），有自己的按钮或界面。语言不是插件：开关语言只在「语言与方案」。
+ * LanguagePackPlacementTest 把关，放错页测试就不过。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -483,6 +491,8 @@ private fun ModelsMarketTab(
     val categories = listOf(
         null to "全部",
         ModelCategory.CANDIDATE to "候选增强",
+        // 各语言打字要下载的东西（西班牙语等补全词表、日语词库和转换引擎）都在这一栏（他 12-14：同一类只放一个地方）。
+        ModelCategory.LANGUAGE to "语言",
         ModelCategory.HANDWRITING to "手写",
         ModelCategory.ASR to "语音",
         ModelCategory.SPEAKER to "声纹",
@@ -1651,6 +1661,7 @@ private fun modelCategoryColors(category: ModelCategory): Pair<Color, Color> {
             scheme.secondaryContainer to scheme.onSecondaryContainer
         ModelCategory.ASR, ModelCategory.SPEAKER ->
             scheme.tertiaryContainer to scheme.onTertiaryContainer
+        ModelCategory.LANGUAGE -> scheme.primaryContainer to scheme.onPrimaryContainer
         ModelCategory.OTHER ->
             scheme.surfaceContainerHighest to scheme.onSurfaceVariant
     }
@@ -1660,6 +1671,7 @@ private fun modelCategoryIcon(category: ModelCategory): ImageVector = when (cate
     ModelCategory.CANDIDATE -> Icons.Default.AutoAwesome
     ModelCategory.ASR, ModelCategory.SPEAKER -> Icons.Default.GraphicEq
     ModelCategory.HANDWRITING -> Icons.Default.Draw
+    ModelCategory.LANGUAGE -> Icons.Default.Language
     ModelCategory.OTHER -> Icons.Default.AutoAwesome
 }
 
@@ -1699,6 +1711,7 @@ internal fun modelCategoryLabel(category: ModelCategory): String = when (categor
     ModelCategory.ASR -> "语音"
     ModelCategory.HANDWRITING -> "手写"
     ModelCategory.SPEAKER -> "声纹"
+    ModelCategory.LANGUAGE -> "语言"
     ModelCategory.OTHER -> "其他"
 }
 
