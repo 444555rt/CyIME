@@ -264,11 +264,6 @@ val prepareChineseDictionaries by tasks.registering {
         reweight("base", baseWeights)
         // Single characters (8105.dict.yaml) also had written-text weights: 把 3.8M over 吧 2.4M although chat uses
         // 吧 seven times as often, so 下个月吧 came out as 下个月把. Same blend as base (chat_base_weights.py --dict 8105).
-        // The blend only counts a character where chat writes it alone, so characters that mostly live in words sank
-        // (yu 雨 over 于, zuo 坐 over 作, chuo 龊 first). 2026-12-08: where wordfreq (at least 2x), rime-ice's own 25亿字
-        // table and chat counted over all words (国 in 中国 too) all rank a character more common, it moves back above
-        // (tools/ime_lab/char_order.py, 243 weights in 172 syllables). Written counts alone also moved 案 over 俺 and
-        // 科 over 课 and broke chat sentences, so chat must agree; sentence-final particles keep their place.
         reweight("8105", charWeights)
         // tencent.dict.yaml (about a million phrases) also gives every entry the placeholder 100, so 被嫌弃 and 被掀起
         // tied and the sentence took either. Same corpus estimate as ext, spread less (ext_weights.py tencent).
