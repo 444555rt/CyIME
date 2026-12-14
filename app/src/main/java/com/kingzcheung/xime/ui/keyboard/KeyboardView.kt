@@ -3170,7 +3170,7 @@ fun KeyboardView(
         }
         // 轻量版整句模型没装好：不打字时键盘顶上一行进度（12-14 他）。同上，单独一个函数。
         KeyboardSentenceModelNoticeLayer(candidateState, state.inputSessionId,
-            !previewLetterLayout && !state.isVoiceMode && state.voiceNotice == null && state.forgetUndoMessage == null,
+            !previewLetterLayout && !inSettingsPreview && !state.isVoiceMode && state.voiceNotice == null && state.forgetUndoMessage == null,
             keyTextColor, keyboardBgColor, keyboardContext)
 
         // 点了还在部署的方案：这块键盘就是那个方案在加载，和「正在加载词库」同一个样子，好了自动换上。

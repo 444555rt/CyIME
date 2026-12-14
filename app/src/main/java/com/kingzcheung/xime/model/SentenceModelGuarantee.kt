@@ -54,6 +54,8 @@ object SentenceModelGuarantee {
     val status: StateFlow<Status> = _status
 
     private val running = AtomicBoolean(false)
+    /** 应用起来时已经查过一次；键盘只叫醒它，不自己开头（[wakeUp]）。 */
+    @Volatile private var started = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -119,6 +121,7 @@ object SentenceModelGuarantee {
     /** 查一次：没有整句模型就开始下（已经在下、在等重试时只是提前叫醒）。可以随便多叫，不会重复下。 */
     fun ensure(context: Context) {
         if (!required()) return
+        started = true
         val app = context.applicationContext
         wake.trySend(Unit)
         if (!running.compareAndSet(false, true)) return
@@ -129,6 +132,9 @@ object SentenceModelGuarantee {
             finally { running.set(false) }
         }
     }
+
+    /** 打开键盘时叫一次：在等重试的马上再试。应用进程起来时（[DefaultModelInstaller.start]）已经查过，没查过就不管。 */
+    fun wakeUp(context: Context) { if (started) ensure(context) }
 
     private suspend fun loop(app: Context) {
         var failures = 0
