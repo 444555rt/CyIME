@@ -347,7 +347,7 @@ object ModelDownloader {
                             val parts = rawName.split("/", limit = 2)
                             val entryName = if (parts.size > 1) parts[1] else rawName
 
-                            if (entryName.isNotEmpty() && !entry.isDirectory) {
+                            if (entryName.isNotEmpty() && !entry.isDirectory && !entryName.startsWith("test_wavs/")) {
                                 if (!entry.isFile) throw IOException("不支持的模型归档条目")
                                 val outputFile = modelDownloadFile(targetDir, entryName)
                                 outputFile.parentFile?.mkdirs()

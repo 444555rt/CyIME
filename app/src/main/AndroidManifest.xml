@@ -24,6 +24,8 @@
     <!-- 首次准备词库时的前台服务（PreparationService）：切到系统设置启用、熄屏时系统不冻结、不先杀掉正在编译的进程。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 录音转文字：长会议锁屏后继续录音（前台服务麦克风类型，Android 14 起必须声明） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- 应用内更新：把从 GitHub 下载的新版安装包交给系统安装程序（每次由用户确认）。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     
@@ -300,6 +302,26 @@
         </activity-alias>
 
         <activity android:name="com.kingzcheung.xime.CustomLayoutActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- 录音转文字（「录音转文字」插件装着并启用才有入口，TranscribePlugin） -->
+        <activity android:name="com.kingzcheung.xime.transcribe.TranscribeActivity"
+            android:exported="false" android:launchMode="singleTask"
+            android:label="录音转文字" android:icon="@mipmap/caption_launcher"
+            android:taskAffinity="com.kingzcheung.xime.transcribe"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode" />
+        <activity-alias android:name="com.kingzcheung.xime.transcribe.TranscribeLauncher"
+            android:targetActivity="com.kingzcheung.xime.transcribe.TranscribeActivity"
+            android:enabled="false" android:exported="true" android:label="录音转文字" android:icon="@mipmap/caption_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity-alias>
         <!-- 整屏实时字幕：常亮、横竖屏切换不重建（老人页面不能因为转屏丢字幕） -->
         <activity android:name="com.kingzcheung.xime.ui.caption.CaptionActivity"
             android:exported="false" android:launchMode="singleTask"
@@ -465,6 +487,12 @@
         <service
             android:name="com.kingzcheung.xime.service.AsrInferenceService"
             android:exported="false"
+            android:process=":asr" />
+
+        <service
+            android:name="com.kingzcheung.xime.transcribe.TranscribeEngineService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|dataSync"
             android:process=":asr" />
         
     </application>

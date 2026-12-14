@@ -24,6 +24,8 @@ internal object SettingsSearchExempt {
         "桌面图标" to "图标设置子页里的选择卡片，搜「桌面图标」走「图标设置」那一条",
         "表情" to "物理键盘「工具栏按钮」下的子开关，搜「工具栏按钮」定位到这一组",
         "语音" to "物理键盘「工具栏按钮」下的子开关，搜「工具栏按钮」定位到这一组",
+        "打开录音转文字" to "录音转文字插件页里的按钮，搜「录音转文字」到语音设置的入口",
+        "桌面显示“录音转文字”图标" to "录音转文字插件页里的开关，没装插件时不显示",
         "调试日志" to "仅调试构建显示的开发开关，正式包不出现",
         *(if (com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG)
             arrayOf("贡献手写样本" to "开发包里贡献题并进「手写训练」，公版包在 SettingsSearchIndex 里")

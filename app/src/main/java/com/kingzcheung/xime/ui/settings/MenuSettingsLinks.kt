@@ -20,6 +20,7 @@ internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.HANDWRITING_LOOKUP to "手写",
     ToolbarButton.VOICE to "语音转文本",
     ToolbarButton.CAPTION to "字幕",
+    ToolbarButton.TRANSCRIBE to "语音转文本",
     ToolbarButton.SOUND to "按键效果",
     ToolbarButton.GLASS to "玻璃效果",
     ToolbarButton.DAY_NIGHT to "显示模式",

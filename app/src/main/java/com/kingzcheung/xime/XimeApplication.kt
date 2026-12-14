@@ -156,6 +156,7 @@ class XimeApplication : Application(), ImageLoaderFactory {
             com.kingzcheung.xime.ui.caption.CaptionPlugin.migrateOnce(this@XimeApplication)
             // 日语不再是插件（12-14，和别的语言一样在「语言与方案」开关）：装着的日语插件收掉一次，日语开关和词库不动。
             com.kingzcheung.xime.settings.JapanesePlugin.retireOnce(this@XimeApplication)
+            com.kingzcheung.xime.transcribe.TranscribePlugin.sync(this@XimeApplication)
         }
         // 轻量版不带生僻字手写模板（1.16）：下过手写模型的老用户升级后马上补下。
         applicationScope.launch {

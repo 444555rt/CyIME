@@ -5372,3 +5372,107 @@ CyIME 隐私策略	CyIME Privacy Policy
 删掉这份接口设置？	Delete these API settings?
 删掉后找不回来。现在用的那份不受影响。	This can't be undone. The settings in use are not affected.
 （这会儿读不出）	(can't be read right now)
+录音转文字	Audio transcription
+录音转文字记录	Transcription history
+无效文件路径	Invalid file path
+所选文件中未找到可识别的音轨	No audio track found in this file
+录音转文字插件尚未启用，请先在插件页或语音设置中开启	Audio transcription is off. Turn it on in Speech to text settings first
+导入音频	Imported audio
+导入音视频	Import audio or video
+音视频转写 {0}	Imported file {0}
+现场录音 {0}	Recording {0}
+音视频转写	Imported file
+正在录音，录完再导入文件	Recording now. Import the file after it finishes
+现场录音	Recording
+已经在录音了	Already recording
+麦克风初始化失败，请检查录音权限	Couldn't start the microphone. Check the microphone permission
+转写失败	Transcription failed
+录音和转写进行中时显示，完成后自动消失	Shown while recording or transcribing; goes away when done
+正在录音 {0}	Recording {0}
+已转写 {0} 段，锁屏也会继续录	{0} segments so far. Keeps recording with the screen locked
+正在读取音频	Reading audio
+正在读取音频…	Reading audio…
+正在生成初稿	Writing the draft
+{0}/{1} 段 · {2}	{0}/{1} segments · {2}
+正在深度精修	Refining
+精修暂停	Refining paused
+键盘语音输入优先，用完自动继续	Voice typing comes first; continues when you finish
+读取音频时被打断，请重新导入这个文件	Interrupted while reading the audio. Import the file again
+等待精修	Waiting to refine
+请先在「语音转文本」中下载 SenseVoice 或 Qwen3-ASR 0.6B 模型	Download SenseVoice or Qwen3-ASR 0.6B in Speech to text first
+未在音轨中检测到有效人声	No speech found in the audio
+请先下载本地语音模型（Paraformer / SenseVoice / Qwen3-ASR）	Download an offline speech model first (Paraformer, SenseVoice or Qwen3-ASR)
+录音文件未创建，请检查麦克风权限	Couldn't create the recording. Check the microphone permission
+需要麦克风权限才能开始现场录音	Recording needs the microphone permission
+导出成功	Exported
+导出失败	Export failed
+请先下载至少一个本地语音模型	Download at least one offline speech model first
+请先下载 SenseVoice 或 Qwen3-ASR 0.6B 模型	Download SenseVoice or Qwen3-ASR 0.6B first
+先出初稿，再用 Qwen3-ASR 0.6B 精修	Draft first, then refined with Qwen3-ASR 0.6B
+SenseVoice 初稿（下载 Qwen3-ASR 0.6B 后错字更少）	SenseVoice draft (fewer mistakes with Qwen3-ASR 0.6B)
+复制全文	Copy all
+编辑段落 [{0}]	Edit segment [{0}]
+手动修改后的段落会锁定为「已编辑」，后台 Qwen3-ASR 精修不会覆盖你的修改。	Segments you edit are kept as they are; refining never overwrites them.
+删除转写记录？	Delete this transcription?
+将从本机删除「{0}」的转写文字与缓存音频。	Deletes the text and audio of “{0}” from this device.
+开始录音	Record
+边录边转写，停顿自动修正	Text appears as you record
+音频、视频文件转成文字	Turn an audio or video file into text
+SenseVoice · 可加装 Qwen3	SenseVoice · Qwen3 optional
+最近转写	Recent
+全程本机离线处理 · 不上传录音	Processed on this device · Nothing is uploaded
+还没有转写记录	No transcriptions yet
+点击上方「开始录音」记录课堂/会议，或「导入音视频」转写本地 MP3、M4A、WAV、MP4 文件。	Tap Record for a class or meeting, or import an MP3, M4A, WAV or MP4 file.
+初稿模型还没下载	Draft model not downloaded
+SenseVoice · 中英日粤韩 · 228 MB	SenseVoice · Chinese, English, Japanese, Cantonese, Korean · 228 MB
+精修模型（推荐）	Refining model (recommended)
+Qwen3-ASR 0.6B · 再听一遍改错字 · 838 MB	Qwen3-ASR 0.6B · Listens again and fixes mistakes · 838 MB
+时长 {0} · 共 {1} 段	{0} long · {1} segments
+时长 {0} · 共 {1} 段 · Qwen3-ASR 精修 {2} 段	{0} long · {1} segments · {2} refined
+初稿 {0}/{1}	Draft {0}/{1}
+精修 {0}/{1}	Refining {0}/{1}
+边录边转写 · 时长 {0}	Recording · {0}
+正在出初稿	Writing the draft
+正在精修，文字已经可以看、可以复制	Refining. The text is ready to read and copy
+正在用键盘语音输入，精修先停一下	Voice typing in use; refining is paused
+转写中断	Transcription interrupted
+完成录音	Finish
+播放录音	Play recording
+导出 TXT	Export TXT
+导出 SRT 字幕	Export SRT
+Qwen3 下载 {0}%	Qwen3 downloading {0}%
+下载 Qwen3-ASR 精修	Get Qwen3-ASR
+编辑此段	Edit this segment
+（无语音文本）	(no speech)
+初稿（SenseVoice）：{0}	Draft (SenseVoice): {0}
+已复制全文到剪贴板	Copied
+实时预览	Live
+初稿	Draft
+深度精修	Refined
+已编辑	Edited
+正在解析音轨	Reading audio
+键盘听写优先，精修暂停中	Paused for voice typing
+打开录音转文字	Open audio transcription
+录音或导入音频、视频，整段转成文字	Record, or import audio or video, and get the text
+桌面显示“录音转文字”图标	Show “Audio transcription” on the home screen
+在桌面添加录音转文字快捷方式	Adds a home screen shortcut
+录音和音视频	Recordings and media
+会议、课堂边录边转，也能导入音频、视频文件，全部在本机完成	Transcribe meetings and classes as you record, or import a file. All on this device
+会议、课堂边录边转，也能导入音频、视频文件。点一下启用，不用联网	Transcribe meetings and classes as you record, or import a file. Tap to turn on, no internet needed
+字幕二次校正	Second pass for captions
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays.
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。正在下载模型 {0}%。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays. Downloading the model: {0}%.
+每句先出字，几秒后用 Qwen3-ASR 再听一遍改错字（中文、英文）。更耗电，手机跟不上时只显示原来的字。打开后会下载模型（838 MB）。	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes (Chinese, English). Uses more battery; if the phone can't keep up the first text stays. Turning it on downloads the model (838 MB).
+录音转文字和字幕二次校正	Transcription and caption second pass
+把录音和字幕再听一遍、改掉错字。不影响平时语音输入	Listens to recordings and captions again and fixes mistakes. Doesn't affect voice typing
+未下载 · 838 MB	Not downloaded · 838 MB
+下载 Qwen3-ASR 0.6B	Download Qwen3-ASR 0.6B
+录音转文字和字幕二次校正 · 838 MB	Transcription and caption second pass · 838 MB
+装好后在键盘菜单和「设置 › 语音转文本」里，用手机上的语音模型，不用联网。	Once installed it's in the keyboard menu and Settings › Speech to text. Uses the speech models on this device, no internet needed.
+正在下载 Qwen3-ASR（{0}%），下完自动开始校正	Downloading Qwen3-ASR ({0}%); starts when done
+要先下载 Qwen3-ASR（约 840 MB）	Needs Qwen3-ASR first (about 840 MB)
+每句先出字，几秒后用 Qwen3-ASR 大模型再听一遍，改一次错字。手机跟不上时只显示原来的字；更耗电、发热	Text appears right away; a few seconds later Qwen3-ASR listens again and fixes mistakes once. If the phone can't keep up the first text stays. Uses more battery and runs warmer
+二次校正	Second pass
+Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and captions
+把录音转文字和字幕再听一遍、改掉错字，中英文和专有名词更准。比较慢，平时语音输入不用它。	Listens to recordings and captions again and fixes mistakes, better with mixed Chinese-English and names. Too slow for voice typing, which doesn't use it.
+本机保存的长录音与音视频转写文本及缓存音轨	Text and audio of your transcriptions on this device

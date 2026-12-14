@@ -66,6 +66,7 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     INSTALL_SOURCE(Build.VERSION_CODES.R, "读安装来源（F-Droid 装的不在应用里更新）"),
     CURRENT_INPUT_METHOD(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "默认输入法设置读不到时问系统当前输入法"),
     FOREGROUND_SERVICE_TYPE(Build.VERSION_CODES.Q, "前台服务声明类型（首次准备词库的 dataSync 服务）"),
+    FOREGROUND_SERVICE_MICROPHONE(Build.VERSION_CODES.R, "前台服务声明麦克风类型（录音转文字锁屏继续录音）"),
     PROCESS_EXIT_REASONS(Build.VERSION_CODES.R, "读上次进程为什么结束（被划掉、被清理、崩溃），写进日志"),
 
     // —— 调试测量（只在调试工具里用） ——
@@ -223,6 +224,8 @@ object AndroidPlatform {
     val currentInputMethod: Boolean = has(PlatformFeature.CURRENT_INPUT_METHOD)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val foregroundServiceType: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_TYPE)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
+    val foregroundServiceMicrophone: Boolean = has(PlatformFeature.FOREGROUND_SERVICE_MICROPHONE)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
     val processExitReasons: Boolean = has(PlatformFeature.PROCESS_EXIT_REASONS)
 

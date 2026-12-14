@@ -536,6 +536,7 @@ object SettingsPreferences {
         }
         editor.apply()
         if (caption) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
+        if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID) com.kingzcheung.xime.transcribe.TranscribePlugin.onUninstalled(context)
     }
 
     /** 插件按钮现在在哪：设置里「用法」那一行照这个写。 */
@@ -1226,10 +1227,19 @@ object SettingsPreferences {
         return com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.isEnabled(context, pluginId, installed?.enabled ?: true)
     }
 
+    fun isTranscribeActive(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_TRANSCRIBE_ACTIVE, false)
+
+    fun setTranscribeActive(context: Context, active: Boolean) =
+        getPrefs(context).edit().putBoolean(KEY_TRANSCRIBE_ACTIVE, active).apply()
+
+    private const val KEY_TRANSCRIBE_ACTIVE = "transcribe_plugin_active"
+
     fun setPluginEnabled(context: Context, pluginId: String, enabled: Boolean) {
         com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.setEnabled(context, pluginId, enabled)
         // 字幕插件：开关一拨，键盘菜单、下拉快捷开关、桌面图标、设置里的字幕跟着出现或收起。
         if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
+        if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID) com.kingzcheung.xime.transcribe.TranscribePlugin.sync(context)
         // 通讯录插件：关掉立刻丢掉内存里的通讯录，打开（已授权）就后台读入。
         if (com.kingzcheung.xime.contacts.ContactSuggestions.isContactsPlugin(pluginId)) {
             val app = context.applicationContext

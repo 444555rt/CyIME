@@ -301,6 +301,7 @@ fun PluginConfigFormScreen(
                 if (pluginId in com.kingzcheung.xime.plugin.SharedAiConnection.PLUGINS) item {
                     KeptAiConnectionSection(configStore) { connectionRevision++ }
                 }
+                if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID && pluginEnabled) item { TranscribePluginSection() }
                 groupedFields.forEach { (section, sectionFields) ->
                     item {
                         // 换上留着的接口设置后，输入框重读存着的值
@@ -654,4 +655,4 @@ internal const val TRANSLATE_PLUGIN_ID = "com.kingzcheung.xime.plugin.translate"
 
 /** 插件自己没有设置项、设置由宿主画在插件页里的插件（字幕的开关）。 */
 internal fun hasHostSettings(pluginId: String): Boolean =
-    pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID
+    pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID || pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID

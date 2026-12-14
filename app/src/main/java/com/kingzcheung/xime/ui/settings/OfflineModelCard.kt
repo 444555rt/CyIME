@@ -47,12 +47,14 @@ internal fun OfflineModelCard() {
     var editing by remember { mutableStateOf<InputLanguage?>(null) }
     var ready by remember { mutableStateOf(emptySet<String>()) }
     var xasrReady by remember { mutableStateOf(false) }
+    var qwen3Ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ModelManager.loadFromRemote(context) } }
     LaunchedEffect(models, downloads) {
         ready = withContext(Dispatchers.IO) {
             SpeechModelSelection.primaryIds.filter { runCatching { manager.selection(it).ready }.getOrDefault(false) }.toSet()
         }
         xasrReady = withContext(Dispatchers.IO) { runCatching { manager.isXasrReady() }.getOrDefault(false) }
+        qwen3Ready = withContext(Dispatchers.IO) { runCatching { manager.isQwen3Ready() }.getOrDefault(false) }
         // An unchosen SenseVoice default becomes Paraformer + SenseVoice once Paraformer is downloaded.
         InputLanguage.speech.forEach { selected[it] = withContext(Dispatchers.IO) { manager.getSelectedModelId(it) } }
     }
@@ -85,6 +87,9 @@ internal fun OfflineModelCard() {
                 }
             }
         }
+        SettingsSection(title = "录音转文字和字幕二次校正") {
+            Qwen3ModelRow(qwen3Ready, downloads[SpeechModelCatalog.QWEN3_ASR_06B]) { download(SpeechModelCatalog.QWEN3_ASR_06B) }
+        }
         Text("下次说话时生效。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -92,6 +97,36 @@ internal fun OfflineModelCard() {
         SpeechModelPicker(language, SpeechModelSelection.primary(selected.getValue(language)), ready, downloads,
             onSelect = { manager.setFirstPassModel(it, language); refresh(language); editing = null },
             onDownload = ::download, onClose = { editing = null })
+    }
+}
+
+/** Qwen3-ASR 0.6B：只给录音转文字和字幕二次校正用，不进上面说话时的选择（太慢，跟不上说话）。 */
+@Composable
+private fun Qwen3ModelRow(ready: Boolean, state: ModelDownloadState?, onDownload: () -> Unit) {
+    val progress = (state as? ModelDownloadState.Downloading)?.progress?.coerceIn(0f, 1f)
+    val error = state as? ModelDownloadState.Error
+    Row(Modifier.fillMaxWidth().settingsSearchAnchor("Qwen3-ASR 0.6B").testTag("speech-qwen3-row")
+        .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("Qwen3-ASR 0.6B", style = MaterialTheme.typography.bodyLarge)
+            Text("把录音和字幕再听一遍、改掉错字。不影响平时语音输入",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(when {
+                ready -> "已下载"
+                progress != null -> "下载中 ${(progress * 100).toInt()}%"
+                error != null -> error.message
+                else -> "未下载 · 838 MB"
+            }, style = MaterialTheme.typography.bodySmall,
+                color = if (error != null && !ready) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!ready) {
+            if (progress != null) Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            } else TextButton(onClick = onDownload, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("speech-download:${SpeechModelCatalog.QWEN3_ASR_06B}")
+                .semantics { contentDescription = "下载 Qwen3-ASR 0.6B" },
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (error != null) "重试" else "下载") }
+        }
     }
 }
 
@@ -257,6 +292,7 @@ internal fun speechModelFacts(id: String): String = when (id) {
     SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "日语 · 说话中先出预览 · 153 MB"
     SpeechModelCatalog.ZIPFORMER_JA -> "日语 · 说话中先出预览 · 586 MB"
     SpeechModelCatalog.XASR -> "中英 · 说完整句定稿 · 136 MB"
+    SpeechModelCatalog.QWEN3_ASR_06B -> "录音转文字和字幕二次校正 · 838 MB"
     else -> ""
 }
 

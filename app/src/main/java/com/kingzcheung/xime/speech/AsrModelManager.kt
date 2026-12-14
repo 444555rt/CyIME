@@ -42,10 +42,21 @@ class AsrModelManager(private val context: Context) {
                 id = info.id,
                 name = SpeechModelSelection.displayName(info.id) ?: info.name,
                 description = info.description,
-                language = when (info.id) { SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "ja"; SpeechModelCatalog.SENSEVOICE -> "auto"; SpeechModelCatalog.PARAFORMER -> "zh-en"; else -> "zh" },
+                language = when (info.id) {
+                    SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "ja"
+                    SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.QWEN3_ASR_06B -> "auto"
+                    SpeechModelCatalog.PARAFORMER -> "zh-en"
+                    else -> "zh"
+                },
                 size = version?.size ?: info.size,
                 downloadUrl = info.archiveUrl ?: "",
-                modelType = when (info.id) { SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "offline-transducer"; SpeechModelCatalog.PARAFORMER -> "paraformer"; SpeechModelCatalog.SENSEVOICE -> "sensevoice"; else -> "transducer" },
+                modelType = when (info.id) {
+                    SpeechModelCatalog.ZIPFORMER_JA, SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "offline-transducer"
+                    SpeechModelCatalog.PARAFORMER -> "paraformer"
+                    SpeechModelCatalog.SENSEVOICE -> "sensevoice"
+                    SpeechModelCatalog.QWEN3_ASR_06B -> "qwen3-asr"
+                    else -> "transducer"
+                },
                 files = fileNames,
                 encoderFile = if (japanese) "encoder-epoch-99-avg-1$japaneseSuffix" else "encoder.int8.onnx",
                 decoderFile = if (japanese) "decoder-epoch-99-avg-1$japaneseSuffix" else if (info.id == SpeechModelCatalog.PARAFORMER) "decoder.int8.onnx" else "decoder.onnx",
@@ -136,6 +147,27 @@ class AsrModelManager(private val context: Context) {
         val info = getAsrModels().firstOrNull { it.id == SpeechModelCatalog.XASR } ?: return false
         val dir = ModelStorage.getModelDir(context, SpeechModelCatalog.XASR)
         return info.files.isNotEmpty() && info.files.all { File(dir, it).let { f -> f.isFile && f.length() > 0 } }
+    }
+
+    /** Qwen3-ASR 0.6B INT8 长录音深度精修模型是否已完整就绪。 */
+    fun isQwen3Ready(): Boolean {
+        val info = getAsrModels().firstOrNull { it.id == SpeechModelCatalog.QWEN3_ASR_06B } ?: return false
+        val dir = ModelStorage.getModelDir(context, SpeechModelCatalog.QWEN3_ASR_06B)
+        return info.files.isNotEmpty() && info.files.all { File(dir, it).let { f -> f.isFile && f.length() > 0 } }
+    }
+
+    fun qwen3Dir(): File? = if (isQwen3Ready()) ModelStorage.getModelDir(context, SpeechModelCatalog.QWEN3_ASR_06B) else null
+
+    fun senseVoiceDir(): File? {
+        ModelStorage.migrateLegacyForModel(context, SpeechModelCatalog.SENSEVOICE)
+        val dir = ModelStorage.getModelDir(context, SpeechModelCatalog.SENSEVOICE)
+        return dir.takeIf { listOf("model.int8.onnx", "tokens.txt").all { name -> File(it, name).let { f -> f.isFile && f.length() > 0 } } }
+    }
+
+    fun paraformerDir(): File? {
+        ModelStorage.migrateLegacyForModel(context, SpeechModelCatalog.PARAFORMER)
+        val dir = ModelStorage.getModelDir(context, SpeechModelCatalog.PARAFORMER)
+        return dir.takeIf { listOf("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt").all { name -> File(it, name).let { f -> f.isFile && f.length() > 0 } } }
     }
 
     /** Called on the speech worker: model file checks/migration never enter the key path. */

@@ -612,6 +612,7 @@ object SetupGuidePlanner {
         SpeechModelCatalog.SENSEVOICE -> "SenseVoice"
         SpeechModelCatalog.PARAFORMER -> "Paraformer"
         SpeechModelCatalog.XASR -> "X-ASR"
+        SpeechModelCatalog.QWEN3_ASR_06B -> "Qwen3-ASR 0.6B"
         SpeechModelCatalog.ZIPFORMER -> "Zipformer · 中文"
         SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "Zipformer · 日语轻量"
         SpeechModelCatalog.ZIPFORMER_JA -> "Zipformer · 日语原版"
@@ -628,7 +629,7 @@ object SetupGuidePlanner {
 
     /** 模型属于哪一类，完成页说「语音、手写模型正在下载」用。 */
     fun kind(id: String): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.XASR, SpeechModelCatalog.ZIPFORMER,
+        SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.XASR, SpeechModelCatalog.QWEN3_ASR_06B, SpeechModelCatalog.ZIPFORMER,
         SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA -> "语音"
         BuiltinModelCatalog.SPEAKER_MODEL -> "字幕"
         CandidateModelCatalog.NGRAM, CandidateModelCatalog.NGRAM_SMALL, CandidateModelCatalog.NGRAM_LITE, CandidateModelCatalog.GRAMMAR -> "整句"

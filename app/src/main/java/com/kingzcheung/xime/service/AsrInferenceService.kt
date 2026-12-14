@@ -138,6 +138,7 @@ class AsrInferenceService : Service() {
         synchronized(lock) {
             cancelIdleRelease()
             if (!sessions.isIdle) return
+            com.kingzcheung.xime.speech.TranscribeArbiter.setKeyboardBusy(false)
             val engineMs = if (keepAlive) 0L else engineIdleMs
             // 第一级只有早于全部释放时才有意义。
             if (refinerIdleMs > 0 && (engineMs == 0L || refinerIdleMs < engineMs))
@@ -158,6 +159,7 @@ class AsrInferenceService : Service() {
             return startSession(modelId, language, callback)
         }
         private fun startSession(modelId: String, language: InputLanguage?, callback: IInferenceAsrCallback): Boolean {
+            com.kingzcheung.xime.speech.TranscribeArbiter.setKeyboardBusy(true)
             arbiter.dictationStarting()?.let { yielded ->
                 captionGeneration.incrementAndGet()
                 sessions.cancel(yielded.asBinder())
@@ -270,6 +272,7 @@ class AsrInferenceService : Service() {
                 generation.compareAndSet(token, token + 1)
                 cancelIdleRelease()
             }
+            if (sessions.isIdle) com.kingzcheung.xime.speech.TranscribeArbiter.setKeyboardBusy(false)
             resumeHeldCaption()
         }
         override fun setSaveTuningAudio(enabled: Boolean) {

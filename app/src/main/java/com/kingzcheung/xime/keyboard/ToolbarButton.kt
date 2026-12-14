@@ -30,6 +30,7 @@ import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material.icons.twotone.ReportProblem
 import androidx.compose.material.icons.twotone.BugReport
 import androidx.compose.material.icons.twotone.Bookmarks
+import androidx.compose.material.icons.twotone.GraphicEq
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class ToolbarButton(
@@ -51,6 +52,8 @@ enum class ToolbarButton(
     SETTINGS("settings", "设置", Icons.TwoTone.Settings),
     // 整屏实时字幕（给听力不好的人看周围人说话），打开独立页面。装了「字幕」插件才出现（CaptionPlugin）。
     CAPTION("caption", "字幕", Icons.TwoTone.Subtitles),
+    // 录音转文字：边录边转、导入音视频，离线识别。装了「录音转文字」插件才出现（TranscribePlugin）。
+    TRANSCRIBE("transcribe", "录音转文字", Icons.TwoTone.GraphicEq),
     SOUND("sound", "声音振动", Icons.TwoTone.VolumeUp),
     FLOATING("floating", "悬浮", Icons.TwoTone.PictureInPictureAlt),
     ONE_HANDED("one_handed", "单手模式", Icons.TwoTone.Smartphone),

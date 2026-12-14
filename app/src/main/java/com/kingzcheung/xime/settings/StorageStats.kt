@@ -37,6 +37,7 @@ object StorageStats {
     const val ID_PERSONAL_HANDWRITING = "personal_handwriting"
     const val ID_HANDWRITING_SAMPLES = "handwriting_samples"
     const val ID_SAVED_CAPTIONS = "saved_captions"
+    const val ID_TRANSCRIPTIONS = "transcriptions"
     const val ID_DEV_EXPORTS = "dev_exports"
     const val ID_OTHER = "other"
 
@@ -47,6 +48,7 @@ object StorageStats {
         ID_PERSONAL_HANDWRITING,
         ID_HANDWRITING_SAMPLES,
         ID_SAVED_CAPTIONS,
+        ID_TRANSCRIPTIONS,
         ID_DEV_EXPORTS,
     )
 
@@ -87,6 +89,7 @@ object StorageStats {
     /** 旧版本的语音模型目录；新版首次使用时迁到 models/，没迁走的残留也算模型。 */
     fun legacyAsrModelsDir(context: Context): File = File(context.filesDir, "asr_models")
     fun speakerDir(context: Context): File = File(context.filesDir, "speaker")
+    fun transcriptionsDir(context: Context): File = File(context.filesDir, "transcriptions")
 
     /** 方案市场下载包目录（与 rime/ 同级；builtin 子目录为内置方案包，不可清除）。 */
     fun marketDir(context: Context): File = File(context.filesDir, "market")
@@ -156,6 +159,7 @@ object StorageStats {
         val personalHandwritingSize = personalHandwritingDirs(context).sumOf { counter.count(it) }
         val handwritingSamplesSize = handwritingSampleDirs(context).sumOf { counter.count(it) }
         val savedCaptionsSize = counter.count(savedCaptionsDir(context))
+        val transcriptionsSize = counter.count(transcriptionsDir(context))
         val devExportsSize = devExportTargets(context.getExternalFilesDir(null)).sumOf { counter.count(it) }
         val otherSize = counter.count(context.dataDir)
 
@@ -202,6 +206,13 @@ object StorageStats {
                     title = "已保存的字幕",
                     description = "实时字幕导出的本地文本记录",
                     sizeBytes = savedCaptionsSize,
+                    clearable = true,
+                ),
+                Category(
+                    id = ID_TRANSCRIPTIONS,
+                    title = "录音转文字记录",
+                    description = "本机保存的长录音与音视频转写文本及缓存音轨",
+                    sizeBytes = transcriptionsSize,
                     clearable = true,
                 ),
                 Category(
@@ -311,6 +322,7 @@ object StorageStats {
             ID_PERSONAL_HANDWRITING -> clearFileTargets(personalHandwritingDirs(context))
             ID_HANDWRITING_SAMPLES -> clearFileTargets(handwritingSampleDirs(context))
             ID_SAVED_CAPTIONS -> savedCaptionsDir(context)?.let(::deleteContents) ?: true
+            ID_TRANSCRIPTIONS -> com.kingzcheung.xime.transcribe.TranscribeStore.clearAll(context)
             ID_DEV_EXPORTS -> clearDevExports(context.getExternalFilesDir(null))
             else -> false
         }
