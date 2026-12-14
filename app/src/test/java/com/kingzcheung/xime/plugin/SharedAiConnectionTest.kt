@@ -105,6 +105,43 @@ class SharedAiConnectionTest {
     }
 
     @Test
+    fun `只打开过设置页、存着默认地址和模型的那份不留`() {
+        val files = mapOf(
+            rewrite to Mem("apiKey" to "sk-r", "baseUrl" to "https://r/v1", "model" to "mr"),
+            // 只打开过设置页：没填密钥，地址和模型是自己填上的默认值
+            translate to Mem("apiKey" to "", "baseUrl" to "https://api.openai.com/v1", "model" to "gpt-4o-mini"),
+            reply to Mem("baseUrl" to "https://api.openai.com/v1", "model" to "gpt-4o-mini"),
+        )
+        val shared = Mem()
+        SharedAiConnection.migrate(files, shared, filled)
+        assertEquals(mapOf("apiKey" to "sk-r", "baseUrl" to "https://r/v1", "model" to "mr"), shared.inUse)
+        assertTrue(SharedAiConnection.slots(shared).isEmpty())
+        assertTrue(files.values.all { it.map.isEmpty() })
+    }
+
+    @Test
+    fun `默认地址和模型和插件里自己填上的是同一个`() {
+        val lua = java.io.File("../plugin-core/src/main/resources/com/kingzcheung/xime/plugin/core/builtin/cyime_ai.lua").readText()
+        fun luaConst(name: String) = Regex("""M\.$name\s*=\s*"([^"]*)"""").find(lua)?.groupValues?.get(1)
+        assertEquals(luaConst("DEFAULT_BASE_URL"), SharedAiConnection.DEFAULTS["baseUrl"])
+        assertEquals(luaConst("DEFAULT_MODEL"), SharedAiConnection.DEFAULTS["model"])
+    }
+
+    @Test
+    fun `没填密钥但地址或模型不是默认的（不用密钥的本地接口）照样留`() {
+        val files = mapOf(
+            rewrite to Mem("apiKey" to "sk-r"),
+            translate to Mem("apiKey" to "", "baseUrl" to "http://192.168.1.5:11434/v1", "model" to "gpt-4o-mini"),
+            reply to Mem("baseUrl" to "https://api.openai.com/v1", "model" to "qwen2.5"),
+        )
+        val shared = Mem()
+        SharedAiConnection.migrate(files, shared, filled)
+        assertEquals(listOf(translate, reply), SharedAiConnection.slots(shared))
+        assertEquals("http://192.168.1.5:11434/v1", shared.kept(translate)["baseUrl"])
+        assertEquals("qwen2.5", shared.kept(reply)["model"])
+    }
+
+    @Test
     fun `密文不同、解开一样的算同一份`() {
         val files = mapOf(rewrite to Mem("apiKey" to "enc1:sk"), translate to Mem("apiKey" to "enc2:sk"), reply to Mem())
         val shared = Mem()

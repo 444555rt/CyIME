@@ -35,6 +35,12 @@ internal object SharedAiConnection {
 
     val KEYS: Set<String> = GROUPS.flatten().toSet()
 
+    /**
+     * 插件设置页一打开就自己填上的默认值（cyime_ai.lua 的 DEFAULT_BASE_URL、DEFAULT_MODEL，以前三个插件各写一份也是这两个）。
+     * 只打开过设置页、没填密钥的那份只有这些，不算用户填的，合并时不留。
+     */
+    val DEFAULTS = mapOf("baseUrl" to "https://api.openai.com/v1", "model" to "gpt-4o-mini")
+
     fun isShared(pluginId: String, key: String): Boolean = pluginId in PLUGINS && key in KEYS
 
     /** 一个设置文件里存着的原样字符串（加密的就是密文；搬的时候不解密，原样搬）。 */
@@ -81,7 +87,8 @@ internal object SharedAiConnection {
 
     /**
      * 把插件文件里的接口设置搬进 [shared]。[filled]：存着的这个值算不算填了（读不出但值还在的算，
-     * 别的手机的钥匙加密、这台读不出的不算）。[same]：两个存着的值是不是同一个（密文每次加密都不同，要解开比）。
+     * 别的手机的钥匙加密、这台读不出的不算）。[same]：两个存着的值是不是同一个（密文每次加密都不同，要解开比；
+     * 也拿来和 [DEFAULTS] 里的明文比，明文按原样读）。
      * 和最后用的那份不一样、又填了东西的旧的几份原样留在 [KEPT] 下。返回 true = 动过。
      */
     fun migrate(
@@ -106,7 +113,11 @@ internal object SharedAiConnection {
                 val b = used[key]
                 if (a == null || b == null) a != b else !same(a, b)
             }
-            fun worthKeeping(values: Map<String, String?>) = values.values.any { it != null && filled(it) } && differs(values)
+            // 值得留：填了密钥，或者填了不是默认值的地址、模型、请求头（不用密钥的本地接口）。只打开过设置页的那份不留。
+            fun typedByUser(values: Map<String, String?>) = values.any { (key, raw) ->
+                raw != null && filled(raw) && (key == primary || DEFAULTS[key]?.let { same(raw, it) } != true)
+            }
+            fun worthKeeping(values: Map<String, String?>) = typedByUser(values) && differs(values)
             if (source != null) {
                 if (worthKeeping(before)) keep(shared, EARLIER, group, before, same)
                 for (key in group) {
