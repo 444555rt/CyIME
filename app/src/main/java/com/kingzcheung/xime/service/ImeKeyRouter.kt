@@ -56,6 +56,12 @@ internal fun CandidateState.canSpeculateLetterKey(): Boolean =
     (inputText.isNotEmpty() || preeditText.isEmpty() && candidates.isEmpty()) &&
         inputText.firstOrNull() != 'U' && pendingEnglishText.isEmpty() && !hasPrevPage && candidateFocus == null
 
+/**
+ * 九键按下先算只在九键拼音键盘上（12-14）：九键的键盘状态是单独的 [KeyboardLayoutState.T9Pinyin]，不是 Chinese。
+ * 原来照字母键判 Chinese，九键每次都在这里返回，按下先算从 12-08 写进来起一次没算过（平板 1.16.12 采样：没有一帧原生先算）。
+ */
+internal fun t9DigitSpeculationKeyboard(state: KeyboardLayoutState): Boolean = state is KeyboardLayoutState.T9Pinyin
+
 internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     /** 长按删除候选后的「撤销」（12-07）。 */
     private val forgetUndo = CandidateForgetUndo(service)
@@ -1671,7 +1677,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      */
     private fun speculateT9DigitDown(key: String) {
         if (key.length != 1 || key[0] !in '2'..'9') return
-        if (service.keyboardViewModel.keyboardState.value !is KeyboardLayoutState.Chinese) return
+        if (!t9DigitSpeculationKeyboard(service.keyboardViewModel.keyboardState.value)) return
         if (service.keyboardCallbacks?.onPreeditKeyInput != null) return
         if (!service.candidateState.value.canSpeculateLetterKey() || service.hasInlinePinyinCaretInside()) return
         val admission = service.inputReadiness.ticket() ?: return

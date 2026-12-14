@@ -388,17 +388,19 @@ class RimeEngine {
     }
 
     /**
-     * 九键数字键按下时调用（按键队列线程）：方案对得上、没在九键以外的状态里、候选在第一页、没选过音节时，
+     * 九键数字键按下时调用（按键队列线程）：方案对得上、候选在第一页、没选过音节时，
      * 把这个数字先送进引擎（处理键 + flush），结果留给抬手时的 [processQueuedT9KeyAndGetResult]。
      * 开始新组合的数字同抬手时一样先换上文（[leftContext] 抬手时再读一遍核对）。返回有没有先算。
+     * 打到一半的数字串（九键缓冲区非空）照样先算（12-14）：原来照字母键要求 nativeT9GetRemainingDigits 为空，
+     * 而它返回的就是整个九键缓冲区，所以只有每个词的第一个数字能先算。选过音节、消费过数字、拂动固定过字母、
+     * 有待撤的右选这些不能先算的情况由原生 T9Processor::SaveSpeculation 自己挡。
      */
     @androidx.annotation.WorkerThread
     internal fun speculateT9Digit(keycode: Int, schemaId: String, leftContext: String?): Boolean {
         if (!isInitialized || keycode !in '2'.code..'9'.code) return false
         return locked {
             if (!nativeHasSession() || nativeIsMaintaining() || nativeIsAsciiMode() ||
-                nativeGetCurrentSchema() != schemaId || reselectCaret >= 0 || nativeHasPrevPage() ||
-                !nativeT9GetRemainingDigits().isNullOrEmpty()) return@locked false
+                nativeGetCurrentSchema() != schemaId || reselectCaret >= 0 || nativeHasPrevPage()) return@locked false
             if (!nativeCanSpeculatePinyinKey(keycode)) return@locked false
             if (nativeGetInput().isNullOrEmpty()) {
                 t9LeftContext = leftContext
