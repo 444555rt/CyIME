@@ -21,14 +21,20 @@ import org.junit.Test
 class LayoutDisplayPagesTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    /** 这两页是 LazyColumn，屏幕外的项还没生成，先让列表滚到它，再滚到它自己那一行。 */
+    private fun scrollTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+        return rule.onNode(matcher).performScrollTo()
+    }
+
     @Test fun layoutIndexHoldsLayoutsSymbolsSplitAndNumberKeyboard() {
         rule.setContent { MaterialTheme { LayoutDisplaySettingsContent(onBack = {}) } }
         rule.onNodeWithText("键盘布局").assertExists()
         rule.onNodeWithText("九键与 14 键").assertExists()
-        rule.onNodeWithText("布局管理").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("自定义按键").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("分体键盘").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("数字框自动数字键盘").performScrollTo().assertIsDisplayed()
+        scrollTo(hasText("布局管理")).assertIsDisplayed()
+        scrollTo(hasText("自定义按键")).assertIsDisplayed()
+        scrollTo(hasText("分体键盘")).assertIsDisplayed()
+        scrollTo(hasText("数字框自动数字键盘")).assertIsDisplayed()
         save("index")
     }
 
@@ -56,11 +62,12 @@ class LayoutDisplayPagesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context).copy(cornerSymbolInput = true).save(context)
         rule.setContent { MaterialTheme { LayoutDisplaySettingsContent(onBack = {}, initialPage = "gestures") } }
-        rule.onNodeWithTag("corner-symbol-input").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("corner-input:LONG_PRESS").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("symbol-long-press-slider").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("reverse-symbol-swipe").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("gestures-key-editor-jump").performScrollTo().assertIsDisplayed()
+        scrollTo(hasTestTag("fourteen-letter-distance")).assertIsDisplayed()
+        scrollTo(hasTestTag("corner-symbol-input")).assertIsDisplayed()
+        scrollTo(hasTestTag("corner-input:LONG_PRESS")).assertIsDisplayed()
+        scrollTo(hasTestTag("symbol-long-press-slider")).assertIsDisplayed()
+        scrollTo(hasTestTag("reverse-symbol-swipe")).assertIsDisplayed()
+        scrollTo(hasTestTag("gestures-key-editor-jump")).assertIsDisplayed()
         save("page-gestures-corner")
     }
 
@@ -69,7 +76,6 @@ class LayoutDisplayPagesTest {
         rule.setContent { MaterialTheme { LayoutInputSettingsContent(LayoutInputCategory.Nine, onBack = {}) } }
         rule.onNodeWithText("拂动选字母").assertExists()
         rule.onNodeWithText("左右滑动选字母").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("fourteen-letter-distance").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("flick-direction-disc").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("kana-direction-hints").performScrollTo().assertIsDisplayed()
         save("page-nine-fourteen")
