@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -182,5 +183,33 @@ class OneHandedKeyboardTest {
         assertEquals(0f, byDefault.left, 0.5f)
         assertTrue(byDefault.width < 824f)
         assertTrue(isOneHandedResizeRect(byDefault, 824f, d, fold = null))
+    }
+
+    /**
+     * 12-14 平板「关掉单手模式后占满整个屏幕宽度」：开单手前的样子横竖屏分开、每块屏各存一份，取出后就删掉；
+     * 1.16.12 以前只按横竖屏存的旧记录在这块屏没有自己的记录时照旧用。
+     */
+    @Test fun oneHandedReturnIsStoredPerOrientationAndScreen() {
+        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-sw800dp")
+        assertNull(SettingsPreferences.getOneHandedReturn(app, landscape = false))
+        SettingsPreferences.saveOneHandedReturn(app, false, OneHandedReturn(600, 0, split = false, floating = true))
+        SettingsPreferences.saveOneHandedReturn(app, true, OneHandedReturn(820, 0, split = true))
+        assertEquals(OneHandedReturn(600, 0, floating = true), SettingsPreferences.getOneHandedReturn(app, false))
+        assertEquals(OneHandedReturn(820, 0, split = true), SettingsPreferences.getOneHandedReturn(app, true))
+
+        // 折叠屏合上换到外屏：内屏记的那份不带过去。
+        RuntimeEnvironment.setQualifiers("w380dp-h800dp-sw380dp")
+        assertNull(SettingsPreferences.getOneHandedReturn(app, false))
+        RuntimeEnvironment.setQualifiers("w800dp-h1280dp-sw800dp")
+
+        assertEquals(OneHandedReturn(600, 0, floating = true), SettingsPreferences.takeOneHandedReturn(app, false))
+        assertNull("取出后删掉", SettingsPreferences.getOneHandedReturn(app, false))
+        assertEquals(OneHandedReturn(820, 0, split = true), SettingsPreferences.getOneHandedReturn(app, true))
+
+        SettingsPreferences.getPrefsPublic(app).edit().putBoolean("pre_one_handed_saved", true)
+            .putInt("pre_one_handed_width_dp", 640).putInt("pre_one_handed_offset_x", 0).commit()
+        assertEquals(OneHandedReturn(640, 0), SettingsPreferences.getOneHandedReturn(app, false))
+        SettingsPreferences.clearOneHandedReturn(app, false)
+        assertNull(SettingsPreferences.getOneHandedReturn(app, false))
     }
 }

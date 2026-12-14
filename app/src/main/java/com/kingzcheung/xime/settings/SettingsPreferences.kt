@@ -2064,33 +2064,54 @@ object SettingsPreferences {
         ).apply()
     }
 
-    fun savePreOneHandedGeometry(context: Context, landscape: Boolean, widthDp: Int, offsetX: Int) {
-        val suffix = if (landscape) "_landscape" else ""
+    /**
+     * 开单手前键盘的样子（见 OneHandedReturn）：横竖屏分开、每块屏（最短边）各一份，和固定键盘宽度一样分法，
+     * 折叠屏外屏记的不带到内屏（12-14）。1.16.12 以前只按横竖屏存的那份（没有分体、悬浮）在这块屏没有自己的记录时照旧用。
+     */
+    internal fun saveOneHandedReturn(context: Context, landscape: Boolean, value: com.kingzcheung.xime.ui.keyboard.OneHandedReturn) {
+        val key = oneHandedReturnKey(context, landscape)
         getPrefs(context).edit()
-            .putBoolean("pre_one_handed_saved$suffix", true)
-            .putInt("pre_one_handed_width_dp$suffix", widthDp)
-            .putInt("pre_one_handed_offset_x$suffix", offsetX)
+            .putBoolean("${key}_saved", true)
+            .putInt("${key}_width_dp", value.widthDp)
+            .putInt("${key}_offset_x", value.offsetXDp)
+            .putBoolean("${key}_split", value.split)
+            .putBoolean("${key}_floating", value.floating)
             .apply()
     }
 
-    fun consumePreOneHandedGeometry(context: Context, landscape: Boolean): Pair<Int, Int>? {
-        val suffix = if (landscape) "_landscape" else ""
+    internal fun getOneHandedReturn(context: Context, landscape: Boolean): com.kingzcheung.xime.ui.keyboard.OneHandedReturn? {
         val prefs = getPrefs(context)
+        val key = oneHandedReturnKey(context, landscape)
+        if (prefs.getBoolean("${key}_saved", false)) {
+            return com.kingzcheung.xime.ui.keyboard.OneHandedReturn(
+                prefs.getInt("${key}_width_dp", 0), prefs.getInt("${key}_offset_x", 0),
+                split = prefs.getBoolean("${key}_split", false), floating = prefs.getBoolean("${key}_floating", false),
+            )
+        }
+        val suffix = if (landscape) "_landscape" else ""
         if (!prefs.getBoolean("pre_one_handed_saved$suffix", false)) return null
-        val width = prefs.getInt("pre_one_handed_width_dp$suffix", 0)
-        val offset = prefs.getInt("pre_one_handed_offset_x$suffix", 0)
-        clearPreOneHandedGeometry(context, landscape)
-        return width to offset
+        return com.kingzcheung.xime.ui.keyboard.OneHandedReturn(
+            prefs.getInt("pre_one_handed_width_dp$suffix", 0), prefs.getInt("pre_one_handed_offset_x$suffix", 0))
     }
 
-    fun clearPreOneHandedGeometry(context: Context, landscape: Boolean) {
+    /** 关单手时取出并删掉（下次开单手重新记）。 */
+    internal fun takeOneHandedReturn(context: Context, landscape: Boolean): com.kingzcheung.xime.ui.keyboard.OneHandedReturn? =
+        getOneHandedReturn(context, landscape).also { clearOneHandedReturn(context, landscape) }
+
+    fun clearOneHandedReturn(context: Context, landscape: Boolean) {
+        val key = oneHandedReturnKey(context, landscape)
         val suffix = if (landscape) "_landscape" else ""
         getPrefs(context).edit()
+            .remove("${key}_saved").remove("${key}_width_dp").remove("${key}_offset_x")
+            .remove("${key}_split").remove("${key}_floating")
             .remove("pre_one_handed_saved$suffix")
             .remove("pre_one_handed_width_dp$suffix")
             .remove("pre_one_handed_offset_x$suffix")
             .apply()
     }
+
+    private fun oneHandedReturnKey(context: Context, landscape: Boolean): String =
+        "one_handed_return" + (if (landscape) "_landscape" else "") + "_sw" + fixedGeometryScreen(context)
 
     /**
      * 上次调好的单手宽度（dp，横竖屏分开记；0 = 没调过）。点菜单「单手模式」打开时回到这个宽度，

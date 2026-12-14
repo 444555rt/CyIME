@@ -3744,8 +3744,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                              current, hostW, resources.displayMetrics.density,
                                              SettingsPreferences.getLastOneHandedWidthDp(this@XimeInputMethodService, screenIsLandscape),
                                              SettingsPreferences.getOneHandedSide(this@XimeInputMethodService),
+                                             returnTo = resizeEntryOneHandedReturn(screenIsLandscape,
+                                                 (hostW / resources.displayMetrics.density).roundToInt().coerceAtLeast(1)).first,
                                          )
                                      } else null,
+                                     oneHandedReturnSplit = {
+                                         resizeEntryOneHandedReturn(screenIsLandscape, inputWindowWidthDp.coerceAtLeast(1)).first.split
+                                     },
                                      onPositionDrag = { dx, dy -> callbacks.onFloatingKeyboardDrag?.invoke(dx, dy) },
                                      onPositionDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
                                      onSnapFeedback = { feedbackManager.hapticFeedback(hapticView) },
@@ -3812,6 +3817,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                            SettingsPreferences.setFloatingOffsetX(this@XimeInputMethodService, preview.floatingOffsetX, screenIsLandscape)
                                            SettingsPreferences.setFloatingOffsetY(this@XimeInputMethodService, preview.floatingOffsetY, screenIsLandscape)
                                        }
+                                       // 写偏好前先算好「关单手回到哪」：要的是进调节那一刻存着的宽度和偏移（12-14）。
+                                       val (oneHandedReturn, entryWasOneHanded) =
+                                           resizeEntryOneHandedReturn(screenIsLandscape, inputWindowWidthDp.coerceAtLeast(1))
+                                       var confirmedOneHanded = false
                                        if (!floatingMode) {
                                            if (bottomEdited) {
                                                SettingsPreferences.setKeyboardBottomAdjustmentDp(this@XimeInputMethodService, newPadding - defaultBottomPadding)
@@ -3820,9 +3829,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                                preview.fixedWidthDp, preview.fixedOffsetX, screenIsLandscape)
                                            val hostW = inputWindowWidthDp.coerceAtLeast(1)
                                            val confirmedW = com.kingzcheung.xime.ui.keyboard.resolvedFixedKeyboardWidth(hostW, preview.fixedWidthDp)
-                                           if (preview.fixedWidthDp <= 0 || confirmedW >= hostW - 1) {
-                                               SettingsPreferences.clearPreOneHandedGeometry(this@XimeInputMethodService, screenIsLandscape)
-                                           } else {
+                                           if (preview.fixedWidthDp > 0 && confirmedW < hostW - 1) {
                                                val travel = ((hostW - confirmedW) / 2f).coerceAtLeast(0f)
                                                val shift = preview.fixedOffsetX.toFloat().coerceIn(-travel, travel)
                                                val cardLeft = travel + shift
@@ -3831,11 +3838,19 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                                    fold = com.kingzcheung.xime.ui.keyboard.KeyboardFoldState.fold,
                                                ).dockedSide
                                                if (side != null) {
+                                                    confirmedOneHanded = true
                                                     SettingsPreferences.setOneHandedSide(this@XimeInputMethodService, side)
                                                     // 调节键盘确认成单手停靠：记下这个宽度，菜单「单手模式」下次打开回到它（12-12）。
                                                     SettingsPreferences.setLastOneHandedWidthDp(this@XimeInputMethodService, screenIsLandscape, confirmedW)
                                                 }
                                            }
+                                       }
+                                       // 确认成单手：从别的样子进来的就记下那个样子，之后从侧栏、菜单、面板关单手都回到它；
+                                       // 确认成不是单手：这就是现在的样子，旧记录作废。
+                                       if (!confirmedOneHanded) {
+                                           SettingsPreferences.clearOneHandedReturn(this@XimeInputMethodService, screenIsLandscape)
+                                       } else if (!entryWasOneHanded) {
+                                           SettingsPreferences.saveOneHandedReturn(this@XimeInputMethodService, screenIsLandscape, oneHandedReturn)
                                        }
                                        val savedPadding = SettingsPreferences.getKeyboardBottomPaddingDp(this@XimeInputMethodService)
                                        commitResizeOpacity(floatingMode, screenIsLandscape, opacity)
@@ -4313,18 +4328,25 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         refreshKeyboardGeometry()
     }
 
+    /**
+     * 关单手（侧栏 ⤢、菜单「单手模式」再点）：回到开单手前的样子，宽度、偏移、分体、悬浮都回去；
+     * 没记过才回默认（铺满）。12-14 他：「关掉单手模式后比例会占满整个屏幕宽度，在平板上极度丑陋，回复原来或者默认即可」。
+     */
     internal fun expandOneHandedToFullWidth() {
         val state = uiState.value
         val config = resources.configuration
         val landscape = config.screenWidthDp > config.screenHeightDp
-        // 恢复全宽前记下这次的单手宽度，下次从菜单打开单手模式时回到它（用户 12-12）。
+        // 关单手前记下这次的单手宽度，下次从菜单打开单手模式时回到它（用户 12-12）。
         oneHandedCardWidthDp(state)?.let { SettingsPreferences.setLastOneHandedWidthDp(this, landscape, it) }
-        val restored = SettingsPreferences.consumePreOneHandedGeometry(this, landscape)
-        val newWidth = restored?.first ?: 0
-        val newOffset = restored?.second ?: 0
+        val target = SettingsPreferences.takeOneHandedReturn(this, landscape) ?: com.kingzcheung.xime.ui.keyboard.OneHandedReturn.DEFAULT
+        val (newWidth, newOffset) = com.kingzcheung.xime.ui.keyboard.oneHandedReturnFixedGeometry(
+            oneHandedHostWidthDp(), target, com.kingzcheung.xime.ui.keyboard.KeyboardFoldState.fold,
+        )
         SettingsPreferences.setFixedHorizontalGeometry(this, newWidth, newOffset, landscape)
         uiState.value = state.copy(fixedWidthDp = newWidth, fixedOffsetX = newOffset)
-        refreshKeyboardGeometry()
+        if (target.split) SettingsPreferences.setSplitKeyboardEnabled(this, true)
+        if (target.floating && !state.isFloatingMode) restoreKeyboardDisplayMode(true, persist = true)
+        else refreshKeyboardGeometry()
     }
 
     private fun oneHandedHostWidthDp(): Int = if (::keyboardContainer.isInitialized && keyboardContainer.width > 0) {
@@ -4336,14 +4358,27 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 固定键盘现在是单手停靠（贴一侧、另一侧空出来）时返回卡片宽度，否则 null。 */
     private fun oneHandedCardWidthDp(state: InputUIState): Int? {
         if (state.isFloatingMode || state.handwritingExpanded || splitKeyboardActive(state)) return null
-        val hostW = oneHandedHostWidthDp()
-        val w = com.kingzcheung.xime.ui.keyboard.resolvedFixedKeyboardWidth(hostW, state.fixedWidthDp)
-        val travel = ((hostW - w) / 2f).coerceAtLeast(0f)
-        val cardLeft = travel + state.fixedOffsetX.toFloat().coerceIn(-travel, travel)
-        val mode = com.kingzcheung.xime.ui.keyboard.resolveOneHandedSideState(
-            hostW.toFloat(), cardLeft, cardLeft + w, fold = com.kingzcheung.xime.ui.keyboard.KeyboardFoldState.fold,
-        ).mode
-        return w.takeIf { mode != com.kingzcheung.xime.ui.keyboard.OneHandedEmptySideMode.NONE }
+        return com.kingzcheung.xime.ui.keyboard.oneHandedDockedWidth(oneHandedHostWidthDp(), state.fixedWidthDp, state.fixedOffsetX)
+    }
+
+    /**
+     * 调节面板里关单手回到哪：进调节那一刻（存着的固定宽度/偏移，进调节时是否分体、悬浮）不是单手就回到那时，
+     * 本来已是单手就回到开单手前记的那份，都没有回默认。面板「单手」按钮和确认都用它，和菜单、侧栏同一份记录。
+     */
+    private fun resizeEntryOneHandedReturn(landscape: Boolean, hostWidthDp: Int): Pair<com.kingzcheung.xime.ui.keyboard.OneHandedReturn, Boolean> {
+        val s = uiState.value
+        val entry = com.kingzcheung.xime.ui.keyboard.OneHandedReturn(
+            SettingsPreferences.getFixedWidthDp(this, landscape), SettingsPreferences.getFixedOffsetX(this, landscape),
+            split = s.resizeInitialSplit, floating = s.resizeInitialFloating,
+        )
+        val entrySplitShown = s.resizeInitialSplit && com.kingzcheung.xime.ui.keyboard.splitsFullWidth(
+            s.currentSchemaId, s.isAsciiMode, s.resizeInitialFloating) &&
+            com.kingzcheung.xime.ui.keyboard.SplitKeyboardGeometry.fitsScreen(resources.configuration)
+        val entryWasOneHanded = !s.resizeInitialFloating && !entrySplitShown &&
+            com.kingzcheung.xime.ui.keyboard.oneHandedDockedWidth(hostWidthDp, entry.widthDp, entry.offsetXDp) != null
+        return com.kingzcheung.xime.ui.keyboard.resolveOneHandedReturn(
+            entry, entryWasOneHanded, SettingsPreferences.getOneHandedReturn(this, landscape),
+        ) to entryWasOneHanded
     }
 
     /**
@@ -4358,7 +4393,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             expandOneHandedToFullWidth()
             return
         }
-        if (!state.isFloatingMode && splitKeyboardActive(state)) SettingsPreferences.setSplitKeyboardEnabled(this, false)
+        // 开单手前的样子在改分体、悬浮之前记下，关单手时原样回去（12-14）。
+        val splitWasShown = !state.isFloatingMode && splitKeyboardActive(state)
+        val before = com.kingzcheung.xime.ui.keyboard.OneHandedReturn(
+            SettingsPreferences.getFixedWidthDp(this, landscape), SettingsPreferences.getFixedOffsetX(this, landscape),
+            split = splitWasShown, floating = state.isFloatingMode,
+        )
+        if (splitWasShown) SettingsPreferences.setSplitKeyboardEnabled(this, false)
         if (state.isFloatingMode) restoreKeyboardDisplayMode(false, keyboardBottomSpaceDp(state), persist = true)
         val current = uiState.value
         val availableWidth = oneHandedHostWidthDp()
@@ -4370,7 +4411,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             android.widget.Toast.makeText(this, "当前窗口宽度不足，已保持全宽键盘", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        SettingsPreferences.savePreOneHandedGeometry(this, landscape, current.fixedWidthDp, current.fixedOffsetX)
+        SettingsPreferences.saveOneHandedReturn(this, landscape, before)
         SettingsPreferences.setOneHandedSide(this, target.dockedSide)
         SettingsPreferences.setFixedHorizontalGeometry(this, target.widthDp, target.offsetXDp, landscape)
         uiState.value = current.copy(isFloatingMode = false, fixedWidthDp = target.widthDp, fixedOffsetX = target.offsetXDp)

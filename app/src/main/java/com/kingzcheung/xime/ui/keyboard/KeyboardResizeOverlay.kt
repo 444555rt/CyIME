@@ -161,6 +161,8 @@ internal fun KeyboardResizeOverlay(
      * null 表示放不下。为空时不显示这个按钮。见 [oneHandedResizeToggleRect]。
      */
     oneHandedToggle: ((current: ResizeRect, hostWidthPx: Float) -> ResizeRect?)? = null,
+    /** 关单手要回到的样子是不是分体（开单手前是分体）：是就在回到原宽度后重新分开，和菜单、侧栏关单手一样（12-14）。 */
+    oneHandedReturnSplit: (() -> Boolean)? = null,
 ) {
     val density = LocalDensity.current
     val hostView = LocalView.current
@@ -258,6 +260,13 @@ internal fun KeyboardResizeOverlay(
             onSplitKeyboardChange?.invoke(false)
             currentPreviewRectSink(target)
             rectBeforeSplit = null
+        }
+        fun openSplit(current: ResizeRect) {
+            splitMode = true
+            onSplitKeyboardChange?.invoke(true)
+            val bounds = currentPreviewState.bounds ?: currentViewRect
+            rectBeforeSplit = current
+            currentOnPreviewRectChange(current.copy(left = bounds.left, right = bounds.right))
         }
         fun finishJoin(motion: SplitJoin) {
             closeSplit(motion.to)
@@ -1005,7 +1014,13 @@ internal fun KeyboardResizeOverlay(
                             joinMotion.active = null
                             if (splitMode) closeSplit(joinedRect(currentPreviewRect ?: frame))
                             val current = currentPreviewRect ?: frame
-                            oneHandedToggle?.invoke(current, currentViewRect.width)?.let { currentOnPreviewRectChange(it) }
+                            val leaving = isOneHandedResizeRect(current, currentViewRect.width, density.density)
+                            oneHandedToggle?.invoke(current, currentViewRect.width)?.let { next ->
+                                currentOnPreviewRectChange(next)
+                                // 关单手回到开单手前的样子：那时是分体就重新分开（宽度先回原样，分体关掉时还回这个宽度）。
+                                if (leaving && splitKeyboardSupported && onSplitKeyboardChange != null &&
+                                    oneHandedReturnSplit?.invoke() == true) openSplit(next)
+                            }
                         }
                     },
                     onExitOpacityEdit = { editingOpacity = false },
@@ -1057,11 +1072,7 @@ internal fun KeyboardResizeOverlay(
                         joinMotion.active = null
                         val current = currentPreviewRect ?: frame
                         if (!splitMode && splitKeyboardSupported) {
-                            splitMode = true
-                            onSplitKeyboardChange?.invoke(true)
-                            val bounds = previewState.bounds ?: viewRect
-                            rectBeforeSplit = current
-                            currentOnPreviewRectChange(current.copy(left = bounds.left, right = bounds.right))
+                            openSplit(current)
                         } else if (pending != null) {
                             pending.contact { finishJoin(pending) }
                         } else {

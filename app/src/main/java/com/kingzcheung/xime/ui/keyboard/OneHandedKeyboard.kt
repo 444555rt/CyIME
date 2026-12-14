@@ -234,7 +234,8 @@ internal fun isOneHandedResizeRect(
 }
 
 /**
- * 键盘调节面板的「单手」按钮（他 12-13「单手按钮加上吧」）：预览已是单手就回到整宽；否则和菜单「单手模式」
+ * 键盘调节面板的「单手」按钮（他 12-13「单手按钮加上吧」）：预览已是单手就回到开单手前的样子 [returnTo]
+ * （没记过才是整宽，见 [OneHandedReturn]）；否则和菜单「单手模式」
  * 一样，按上次调好的单手宽度（[rememberedWidthDp]，0 = 没调过）贴 [side] 停靠，放不下时用默认单手宽度。
  * 只改左右，高度和底边不动；点「确认」后由调节确认记下停靠侧和单手宽度。连默认单手宽度都放不下时返回 null。
  */
@@ -245,10 +246,17 @@ internal fun oneHandedResizeToggleRect(
     rememberedWidthDp: Int,
     side: OneHandedSide,
     fold: KeyboardFold? = KeyboardFoldState.fold,
+    returnTo: OneHandedReturn = OneHandedReturn.DEFAULT,
 ): ResizeRect? {
     if (hostWidthPx <= 0f || density <= 0f) return null
-    if (isOneHandedResizeRect(current, hostWidthPx, density, fold)) return current.copy(left = 0f, right = hostWidthPx)
     val hostDp = (hostWidthPx / density).roundToInt().coerceAtLeast(1)
+    if (isOneHandedResizeRect(current, hostWidthPx, density, fold)) {
+        // 关单手：回到开单手前的样子（没记过才回铺满），不再一律拉满整宽（12-14 平板）。
+        val (w, x) = oneHandedReturnFixedGeometry(hostDp, returnTo, fold)
+        val width = (resolvedFixedKeyboardWidth(hostDp, w) * density).coerceAtMost(hostWidthPx)
+        val left = (hostWidthPx / 2f + x * density - width / 2f).coerceIn(0f, hostWidthPx - width)
+        return current.copy(left = left, right = left + width)
+    }
     val target = rememberedOneHandedTarget(hostDp, rememberedWidthDp, side, fold)
         ?: computeOneHandedTarget(hostDp, side, fold = fold) ?: return null
     val width = (target.widthDp * density).coerceAtMost(hostWidthPx)
