@@ -17,6 +17,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.ceil
 
 internal val LocalT9GlideKeys = staticCompositionLocalOf<MutableMap<Char, Rect>?> { null }
+/** 九键邻键表（「九键打字时纠错」开着时才有），见 [com.kingzcheung.xime.keyboard.NineKeyNeighbors]。 */
+internal val LocalT9KeyNeighbors = staticCompositionLocalOf<com.kingzcheung.xime.keyboard.NineKeyNeighbors?> { null }
 
 /**
  * Decides when a touch becomes a glide (it reached another digit key).

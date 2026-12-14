@@ -95,12 +95,10 @@ object LanguageFeatures {
     /**
      * 所有例外都在这里。「还没做」的同时进待办，做完就删掉这条；样例里再没有语言用得上的例外，测试会失败。
      */
+    // 中文 12-14 起所有布局都按实测键位挑邻键（26 键、双拼、注音、自建合并键、14 键、九键）。引擎里 1.3 个键宽以内的邻键
+    // 扣分一样（ln0.01）：按距离分档在 tune-1127 上量过（12-13，k=0～12，含高斯 σ0.45≈k2.5），都不比一样扣分好，
+    // 因为按偏后多数拼成另一个读得通的词，「打对的第一」管着它；所以这一格算做到了，不列例外。
     val exceptions: List<LanguageException> = listOf(
-        LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "中文（全拼、双拼、14 键、九键）", LayoutExceptionKind.NOT_YET,
-            "引擎按实测键距挑邻键，但每个邻键扣分一样（ln0.01）；按距离扣分 12-13 用粗模型试过更差（71.4→71.1），" +
-                "要用英文这套高斯落点模型重测，好了再换（重测要重建主机引擎评测环境）；14 键 12-14 起按实测键位，九键的邻键还是写死的 3×3 表") { t ->
-            t.route == CandidateRoute.ENGINE && t.language == InputLanguage.CHINESE
-        },
         LanguageException(LanguageFeature.TYPO_BY_KEY_DISTANCE, "日语", LayoutExceptionKind.NOT_YET,
             "要改 azooKey 库（Swift），PC 和云端都没有 Swift 6.2 安卓工具链；azooKey 自带的罗马字纠错是写死的 10 组，不按键距，不用") { t -> t.route == CandidateRoute.ENGINE && t.language == InputLanguage.JAPANESE },
         LanguageException(LanguageFeature.CONTEXT_RANK, "日语", LayoutExceptionKind.NOT_YET,

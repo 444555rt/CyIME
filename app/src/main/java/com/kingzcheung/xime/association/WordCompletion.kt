@@ -130,8 +130,37 @@ internal class WordLexicon(private val words: List<String>) {
             'á', 'à', 'â', 'ä', 'ã', 'å' -> "a"; 'é', 'è', 'ê', 'ë' -> "e"; 'í', 'ì', 'î', 'ï' -> "i"
             'ó', 'ò', 'ô', 'ö', 'õ' -> "o"; 'ú', 'ù', 'û', 'ü' -> "u"; 'ñ' -> "n"; 'ç' -> "c"; 'ÿ' -> "y"
             'ß' -> "ss"; 'œ' -> "oe"; 'æ' -> "ae"; 'ё' -> "е"
-            else -> VIETNAMESE_BASE[char]?.toString() ?: char.toString()
+            in '\uAC00'..'\uD7A3' -> hangulKeys(char)
+            else -> COMPOUND_JAMO[char] ?: VIETNAMESE_BASE[char]?.toString() ?: char.toString()
         }
+
+        /**
+         * 韩语（12-14）：一个音节拆成两벌식键盘上打它的键（한 → ㅎㅏㄴ、과 → ㄱㅗㅏ、없 → ㅇㅓㅂㅅ），补全和纠错都按键比：
+         * 打到一半时最后一个音节常带着下一个音节的声母（안녕핫 → ㅇㅏㄴㄴㅕㅇㅎㅏㅅ），照样补出 안녕하세요；
+         * 按偏也是一个键一个键算距离，和别的语言同一套（[TypoCorrection]）。
+         */
+        private fun hangulKeys(syllable: Char): String {
+            val index = syllable.code - 0xAC00
+            val initial = HANGUL_INITIALS[index / (21 * 28)]
+            val medial = HANGUL_MEDIALS[index / 28 % 21]
+            val final = HANGUL_FINALS[index % 28]
+            return buildString {
+                append(initial)
+                append(COMPOUND_JAMO[medial] ?: medial.toString())
+                if (final != '\u0000') append(COMPOUND_JAMO[final] ?: final.toString())
+            }
+        }
+        private const val HANGUL_INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+        private const val HANGUL_MEDIALS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+        private const val HANGUL_FINALS = "\u0000ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+        /** 两个键打出的韩文字母（겹모음、겹받침）拆回那两个键。 */
+        private val COMPOUND_JAMO: Map<Char, String> = mapOf(
+            'ㅘ' to "ㅗㅏ", 'ㅙ' to "ㅗㅐ", 'ㅚ' to "ㅗㅣ", 'ㅝ' to "ㅜㅓ", 'ㅞ' to "ㅜㅔ", 'ㅟ' to "ㅜㅣ", 'ㅢ' to "ㅡㅣ",
+            'ㄳ' to "ㄱㅅ", 'ㄵ' to "ㄴㅈ", 'ㄶ' to "ㄴㅎ", 'ㄺ' to "ㄹㄱ", 'ㄻ' to "ㄹㅁ", 'ㄼ' to "ㄹㅂ", 'ㄽ' to "ㄹㅅ",
+            'ㄾ' to "ㄹㅌ", 'ㄿ' to "ㄹㅍ", 'ㅀ' to "ㄹㅎ", 'ㅄ' to "ㅂㅅ")
+
+        /** 韩文音节和两个键打的韩文字母：拆成键比，不算「打了重音」。 */
+        private fun isHangul(char: Char): Boolean = char in '\uAC00'..'\uD7A3' || char in COMPOUND_JAMO
 
         /** 越南语带声调、变音的字母（小写，上面已有的 á à â ã 这些除外）→ 底下的拉丁字母。 */
         private val VIETNAMESE_BASE: Map<Char, Char> = buildMap {
@@ -169,7 +198,8 @@ internal class WordLexicon(private val words: List<String>) {
             for (char in typed) {
                 val folded = foldChar(char)
                 val inWord = starts[offset]
-                if (folded != char.toString() && inWord != char && (inWord == null || withoutVietnameseTone(inWord) != char)) return false
+                if (folded != char.toString() && !isHangul(char) && inWord != char &&
+                    (inWord == null || withoutVietnameseTone(inWord) != char)) return false
                 offset += folded.length
             }
             return true

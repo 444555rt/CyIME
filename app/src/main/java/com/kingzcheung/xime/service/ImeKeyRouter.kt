@@ -3116,26 +3116,78 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (hangul.isActive) withEditor { hangul.reset() }
             return false
         }
-        withEditor {
+        val next = withEditor<CandidateState?> {
             service.predictionManager.invalidatePendingPredictions()
-            service.candidateState.value = service.candidateState.value.copy(
-                associationCandidates = emptyList(), pendingEnglishText = "")
+            val current = service.candidateState.value
             val previous = hangul.composing
             val done = hangul.input(typed)
-            if (previous.isNotEmpty() && service.replaceBeforeCursor(previous, done + hangul.composing)) return@withEditor
-            hangul.reset()
-            hangul.input(typed)
-            if (!service.commitTextAndPredict(hangul.composing, isPaste = false, allowPrediction = false).accepted) hangul.reset()
+            // 正在打的词（12-14 起韩语也有补全、纠错、学选词、表情，和别的直接上屏语言同一条路）：光标前这个词的音节。
+            val word = if (previous.isNotEmpty() && service.replaceBeforeCursor(previous, done + hangul.composing)) {
+                val before = current.pendingEnglishText
+                (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + done + hangul.composing
+            } else {
+                hangul.reset()
+                hangul.input(typed)
+                if (!service.commitTextAndPredict(hangul.composing, isPaste = false, allowPrediction = false).accepted) {
+                    hangul.reset()
+                    service.candidateState.value = current.copy(associationCandidates = emptyList(), pendingEnglishText = "")
+                    return@withEditor null
+                }
+                hangul.composing
+            }
+            hangulWordState(current, word).also { service.candidateState.value = it }
         }
+        if (next != null) requestEnglishCompletions(next)
         return true
     }
 
-    /** 韩语退格：正在拼音节时去掉最后一个字母（각 → 가）；没在拼或光标已离开时交给普通退格。 */
-    private suspend fun deleteHangulLetter(): Boolean = hangul.isActive && withEditor {
-        val previous = hangul.composing
-        if (previous.isEmpty()) return@withEditor false
-        hangul.backspace()
-        service.replaceBeforeCursor(previous, hangul.composing).also { if (!it) hangul.reset() }
+    /**
+     * 韩语正在打的词 [word] 放进候选栏状态，补全照别的直接上屏语言走（[requestEnglishCompletions]；词表按键比，
+     * 见 WordLexicon 的 hangulKeys）。新补全回来前留着按键还对得上的旧补全，不清空重填。
+     */
+    private fun hangulWordState(current: CandidateState, word: String): CandidateState {
+        val keys = com.kingzcheung.xime.association.WordLexicon.fold(word)
+        val supported = service.supportsEnglishCandidateReplace()
+        englishCompletionSequence.incrementAndGet()
+        if (!word.startsWith(current.pendingEnglishText) || current.pendingEnglishText.isEmpty()) englishCompletionCache.clear()
+        return current.copy(
+            inputText = "", preeditText = "", isComposing = false,
+            candidates = emptyList(), candidateComments = emptyList(), candidateActions = emptyList(),
+            pendingEnglishText = word, glidedWord = "",
+            associationCandidates = if (supported && current.pendingEnglishText.isNotEmpty() &&
+                !EmailSuffixes.isSuggestionList(current.associationCandidates))
+                current.associationCandidates.filter { com.kingzcheung.xime.association.WordLexicon.fold(it).startsWith(keys) }
+            else emptyList(),
+            englishReplaceSupported = supported,
+            englishCompletionOff = !SettingsPreferences.isDirectWordCompletionEnabled(service),
+            englishCapitalIFirst = false, englishFirstCompletionPending = false,
+            hasNextPage = false, hasPrevPage = false, isShowingRecentClipboard = false,
+        )
+    }
+
+    /** 韩语退格：正在拼音节时去掉最后一个字母（각 → 가）；没在拼或光标已离开时交给普通退格。补全跟着这个词变。 */
+    private suspend fun deleteHangulLetter(): Boolean {
+        if (!hangul.isActive) return false
+        val next = withEditor<Pair<Boolean, CandidateState?>> {
+            val previous = hangul.composing
+            if (previous.isEmpty()) return@withEditor false to null
+            hangul.backspace()
+            if (!service.replaceBeforeCursor(previous, hangul.composing)) {
+                hangul.reset()
+                return@withEditor false to null
+            }
+            val current = service.candidateState.value
+            val before = current.pendingEnglishText
+            val word = (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + hangul.composing
+            if (word.isEmpty()) {
+                englishCompletionSequence.incrementAndGet()
+                service.candidateState.value = current.copy(associationCandidates = emptyList(), pendingEnglishText = "")
+                return@withEditor true to null
+            }
+            true to hangulWordState(current, word).also { service.candidateState.value = it }
+        }
+        next.second?.let { requestEnglishCompletions(it) }
+        return next.first
     }
 
     /**

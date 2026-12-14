@@ -239,6 +239,20 @@ private fun T9KeyboardSwipeOverlay(
     val glide = input.t9GlideActive
     val glideKeys = remember(glide, controller, uiState.inputProfile) { if (glide) mutableMapOf<Char, Rect>() else null }
     val trail = remember(glideKeys, controller) { GlideTrail() }
+    // 九键也按键的实际位置交邻键表（12-14：所有布局纠错都按实际距离）。只在九键拼音、「九键打字时纠错」开着时交，
+    // 关着交空的，引擎照旧不纠；量不齐八个键时引擎用方案里的 3×3 表。
+    val t9NeighborCorrection = input.t9TypingCorrection &&
+        uiState.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
+        uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN
+    val t9KeyNeighbors = remember(t9NeighborCorrection, controller, uiState.currentSchemaId) {
+        if (!t9NeighborCorrection) null else com.kingzcheung.xime.keyboard.NineKeyNeighbors { encoded ->
+            callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, encoded)
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(t9KeyNeighbors) {
+        callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId, "")
+        onDispose { }
+    }
     val glideScope = rememberCoroutineScope()
     val glideContext = LocalContext.current.applicationContext
     // 全拼、双拼九键按词表比对整条线（别的用户 11-03：路过的键都算进去，正确率低）；其他九键方案只取起点、拐弯和终点。
@@ -327,6 +341,7 @@ private fun T9KeyboardSwipeOverlay(
 
     CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalT9GlideKeys provides glideKeys,
+        LocalT9KeyNeighbors provides t9KeyNeighbors,
         LocalKeyGapLight provides gapLight) {
     Box(
         modifier = modifier
@@ -1188,6 +1203,7 @@ internal fun T9DigitKey(
     // 九键拂动：左上右下依次为各字母，点按仍是九键输入，数字（原上滑动作）改为长按。
     val flick = inputPreferences.t9FlickLettersActive && currentOnLongPressSelect != null
     val glideKeys = LocalT9GlideKeys.current
+    val keyNeighbors = LocalT9KeyNeighbors.current
     val dragSpace = LocalKeyDragSpace.current
 
     SwipeableKeyButton(
@@ -1197,8 +1213,10 @@ internal fun T9DigitKey(
         backgroundColor = backgroundColor,
         textColor = textColor,
         fontSize = fontSize,
-        modifier = if (glideKeys == null) modifier else modifier.onGloballyPositioned {
-            glideKeys[digit.single()] = dragSpace.bounds(it)
+        modifier = if (glideKeys == null && keyNeighbors == null) modifier else modifier.onGloballyPositioned {
+            val bounds = dragSpace.bounds(it)
+            glideKeys?.set(digit.single(), bounds)
+            keyNeighbors?.place(digit.single(), com.kingzcheung.xime.keyboard.LetterKeyRect(bounds.left, bounds.top, bounds.width, bounds.height))
         },
         onPress = { currentOnPress?.invoke() },
         // 九键开启滑行或选了「滑动＋字母气泡」时弹「大写 数字 小写」一排（中间数字默认选中，松手触发）；

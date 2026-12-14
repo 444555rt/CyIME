@@ -97,7 +97,10 @@ class LanguageFeatureMatrixTest {
         val known = words.mapTo(HashSet()) { WordLexicon.fold(it) }
         val prefixes = HashSet<String>()
         for (w in known) for (i in 1..w.length) prefixes += w.substring(0, i)
-        return words.asSequence().take(3000).filter { it.length in 5..9 && it.all(Char::isLetter) && it == it.lowercase() }
+        // 韩语按键出题：一个音节是两三个键（사랑해 → ㅅㅏㄹㅏㅇㅎㅐ），对调的是两个键，和别的语言对调两个字母一样。
+        val hangul = words.firstOrNull()?.any { it in '\uAC00'..'\uD7A3' } == true
+        return words.asSequence().take(3000).map { if (hangul) WordLexicon.fold(it) else it }
+            .filter { it.length in 5..9 && it.all(Char::isLetter) && it == it.lowercase() }
             .mapNotNull { word ->
                 val i = word.length / 2
                 if (word[i - 1] == word[i]) return@mapNotNull null

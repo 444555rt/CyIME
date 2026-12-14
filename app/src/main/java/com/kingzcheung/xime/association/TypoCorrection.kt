@@ -37,8 +37,11 @@ internal object TypoCorrection {
     /** 手机 QWERTY 键位（第二排右移半键、第三排右移一键半）；还没量到真键盘时用。 */
     private val rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
     private val rowOffset = floatArrayOf(0f, 0.5f, 1.5f)
+    /** 韩文两벌식的字母键和 QWERTY 同一格（ㅂ 在 q、ㅁ 在 a、ㅋ 在 z），还没量到韩文键盘时按这个算距离。 */
+    private val dubeolsikRows = listOf("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ")
     private val positions: Map<Char, Pair<Float, Float>> = buildMap {
-        rows.forEachIndexed { row, letters -> letters.forEachIndexed { col, c -> put(c, (col + rowOffset[row]) to row.toFloat()) } }
+        for (grid in listOf(rows, dubeolsikRows))
+            grid.forEachIndexed { row, letters -> letters.forEachIndexed { col, c -> put(c, (col + rowOffset[row]) to row.toFloat()) } }
     }
     private const val NEAR = 1.6f
     /** 手机键盘一行比一个键宽高：行距约 1.35 个键宽（Gboard、CyIME 竖屏截图实量 1.3–1.45）。 */

@@ -29,6 +29,23 @@ fun fourteenKeyCode(group: String): Char? {
 }
 
 /** 14 键的 14 个键码（QETUOADGJZCB 和 l、m）。 */
+/** 九键拼音的八个字母键（数字 2–9）。 */
+val NINE_KEY_CODES: Set<Char> = ('2'..'9').toSet()
+
+/**
+ * 九键（12-14 起）：数字键 2–9 在屏幕上的实际位置量出邻键表，和 26 键、14 键同一个公式（[encodeKeyNeighbors]）。
+ * 方案里写死的 3×3 表（t9_pinyin translator/cyime_merged_key_neighbors）只在键盘没交键位时用。八个键都量到才交，
+ * 位置变了重交；键盘只在「九键打字时纠错」开着时登记，关着时交空的，所以引擎照旧由这个开关决定纠不纠。
+ */
+class NineKeyNeighbors(private val publish: (String) -> Unit) {
+    private val keys = mutableMapOf<Char, LetterKeyRect>()
+    fun place(digit: Char, rect: LetterKeyRect) {
+        if (digit !in NINE_KEY_CODES) return
+        if (keys.put(digit, rect) != rect && keys.size == NINE_KEY_CODES.size)
+            publish(encodeKeyNeighbors(keys.toMap(), NINE_KEY_CODES, ";"))
+    }
+}
+
 val FOURTEEN_KEY_CODES: Set<Char> =
     com.kingzcheung.xime.rime.MergedLetterInput.groups.mapTo(sortedSetOf()) { it[0].uppercaseChar() } + setOf('l', 'm')
 

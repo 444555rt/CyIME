@@ -89,3 +89,41 @@ class FourteenKeyNeighborsTest {
         assertEquals("", FOURTEEN_KEY_NEIGHBORS.encode(measure() - 'm'))
     }
 }
+
+class NineKeyNeighborsTest {
+    private fun grid(gapAfterColumn: Int? = null): Map<Char, LetterKeyRect> = ('2'..'9').associateWith { d ->
+        val i = d - '1' // 1..8; key 1 (punctuation) sits at index 0
+        val c = i % 3; val r = i / 3
+        LetterKeyRect(c * 100f + (if (gapAfterColumn != null && c > gapAfterColumn) 300f else 0f), r * 80f, 100f, 80f)
+    }
+
+    private fun publishOf(keys: Map<Char, LetterKeyRect>): List<String> {
+        val out = mutableListOf<String>()
+        val n = NineKeyNeighbors { out += it }
+        keys.forEach { (d, r) -> n.place(d, r) }
+        return out
+    }
+
+    /** A plain 3×3 grid gives the schema's fixed table (t9_pinyin translator/cyime_merged_key_neighbors). */
+    @Test fun plainGridIsTheFixedTable() {
+        val fixed = "2:35;3:26;4:57;5:2468;6:359;7:48;8:579;9:68".split(';').associate { it[0] to it.substringAfter(':').toSet() }
+        val sent = publishOf(grid())
+        assertEquals(1, sent.size)
+        val measured = sent.single().split(';').associate { it[0] to it.substringAfter(':').toSet() }
+        assertEquals(fixed, measured)
+    }
+
+    @Test fun nothingUntilAllEightKeysAreMeasured() {
+        val out = mutableListOf<String>()
+        val n = NineKeyNeighbors { out += it }
+        grid().entries.take(7).forEach { (d, r) -> n.place(d, r) }
+        n.place('1', LetterKeyRect(0f, 0f, 100f, 80f))
+        assertTrue(out.isEmpty())
+    }
+
+    @Test fun aSplitGapSeparatesColumns() {
+        val near = publishOf(grid(gapAfterColumn = 1)).single().split(';').associate { it[0] to it.substringAfter(':') }
+        assertTrue(near.toString(), '6' !in near.getValue('5') && '5' !in near.getValue('6'))
+        assertTrue(near.toString(), '4' in near.getValue('5'))
+    }
+}
