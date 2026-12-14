@@ -49,6 +49,26 @@ class SentenceModelGuaranteeTest {
         assertTrue(delays.all { it >= 10_000L })
     }
 
+    @Test fun perFileDownloadShowsRealProgress() {
+        val mb = 1024L * 1024
+        // 12-15 模拟器：已下 3.4 MB，设置首页一直写 0%（这条路只报比例，字节数恒为 0、-1）。
+        val status = SentenceModelGuarantee.downloading(ModelDownloadState.Downloading(0.25f, 0, -1), 24 * mb, metered = true)
+        assertEquals(SentenceModelGuarantee.Status.Downloading(6 * mb, 24 * mb, true), status)
+        assertTrue("25%" in SentenceModelGuarantee.noticeText(status)!!)
+        assertEquals(SentenceModelGuarantee.Status.Downloading(5, 10, false),
+            SentenceModelGuarantee.downloading(ModelDownloadState.Downloading(0.5f, 5, 10), 24 * mb, metered = false))
+    }
+
+    @Test fun aDeadConnectionIsNoticedSoonAndDoesNotUseUpTheMobileDataTries() {
+        assertTrue(ModelDownloader.client.readTimeoutMillis in 1..30_000)
+        for (error in listOf(java.net.SocketTimeoutException("timeout"), java.net.SocketException("Connection reset"),
+            java.net.UnknownHostException("github.com"), java.net.ProtocolException("unexpected end of stream")))
+            assertFalse(error.toString(), SentenceModelGuarantee.countsAgainstMetered(
+                modelFailureText(ResumableInterruption(error, 1024))))
+        assertTrue(SentenceModelGuarantee.countsAgainstMetered(modelFailureText(java.io.IOException("校验失败"))))
+        assertTrue(SentenceModelGuarantee.countsAgainstMetered(null))
+    }
+
     @Test fun noticeSaysSizeNetworkAndThatItIsAutomatic() {
         assertNull(SentenceModelGuarantee.noticeText(SentenceModelGuarantee.Status.Ready))
         val mb = 1024L * 1024

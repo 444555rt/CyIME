@@ -59,8 +59,16 @@ object SentenceModelGuarantee {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** 用移动数据连着失败几次后改等 Wi-Fi；断网续传不算整份重下，主要防核对不过一遍遍整份重下。 */
+    /** 用移动数据失败几次后改等 Wi-Fi：防核对不过一遍遍整份重下。断网不算（[countsAgainstMetered]）。 */
     internal const val METERED_TRIES = 3
+
+    /** 断网、连不上不烧流量（已下的部分留着续传），不能算进 [METERED_TRIES]：只用移动数据的人会再也下不到。 */
+    internal fun countsAgainstMetered(failure: String?): Boolean = failure != NETWORK_FAILURE_TEXT
+
+    /** 下载进度换成提示用的字节数：逐个文件下载时只报比例、不报字节（bytesDownloaded 恒为 0），按比例算。 */
+    internal fun downloading(state: ModelDownloadState.Downloading, total: Long, metered: Boolean): Status.Downloading =
+        if (state.totalBytes > 0) Status.Downloading(state.bytesDownloaded.coerceAtLeast(0L), state.totalBytes, metered)
+        else Status.Downloading((state.progress.coerceIn(0f, 1f).toDouble() * total).toLong(), total, metered)
 
     /** 打开键盘、联网时最快多久再试一次：键盘反复开合不能把失败的下载一直重开。 */
     internal const val MIN_GAP_MS = 30_000L
@@ -166,11 +174,12 @@ object SentenceModelGuarantee {
             FileLogger.i(TAG, "没有整句模型，自动下载 ${model.id}（${total} B，移动数据=$metered，第 ${failures + 1} 次）")
             _status.value = Status.Downloading(0L, total, metered)
             var complete = false
+            var failure: String? = null
             try {
                 ModelManager.downloadModel(app, model, { state ->
                     when (state) {
-                        is ModelDownloadState.Downloading -> _status.value = Status.Downloading(
-                            state.bytesDownloaded.coerceAtLeast(0L), if (state.totalBytes > 0) state.totalBytes else total, metered)
+                        is ModelDownloadState.Downloading -> _status.value = downloading(state, total, metered)
+                        is ModelDownloadState.Error -> failure = state.message
                         ModelDownloadState.Complete -> complete = true
                         else -> {}
                     }
@@ -181,7 +190,7 @@ object SentenceModelGuarantee {
             }
             if (complete && hasTier(app)) continue
             failures++
-            if (metered) meteredFailures++
+            if (metered && countsAgainstMetered(failure)) meteredFailures++
             FileLogger.w(TAG, "整句模型 ${model.id} 第 $failures 次没下好，${retryDelayMs(failures) / 1000} 秒后再试")
             _status.value = Status.Retrying(total, offline = false)
             waitForWake(retryDelayMs(failures))

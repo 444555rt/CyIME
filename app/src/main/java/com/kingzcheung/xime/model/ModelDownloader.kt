@@ -31,14 +31,17 @@ internal fun modelDownloadRequest(url: String): Request.Builder {
     return builder
 }
 
+/** 网断了、连不上、等不到数据：已下的部分还留着，下次接着续。 */
+internal const val NETWORK_FAILURE_TEXT = "连不上下载服务器，请检查网络后点重试"
+
 /** 把下载/安装失败换成用户看得懂、知道下一步做什么的一句话。 */
 internal fun modelFailureText(error: Throwable): String {
     val chain = generateSequence(error) { it.cause }.take(8).toList()
     val text = chain.mapNotNull { it.message }.joinToString(" ")
     return when {
-        chain.any { it is java.net.UnknownHostException || it is java.net.ConnectException ||
-            it is java.net.SocketTimeoutException || it is javax.net.ssl.SSLException } ->
-            "连不上下载服务器，请检查网络后点重试"
+        chain.any { it is java.net.UnknownHostException || it is java.net.SocketException ||
+            it is java.net.SocketTimeoutException || it is java.net.ProtocolException ||
+            it is java.io.EOFException || it is javax.net.ssl.SSLException } -> NETWORK_FAILURE_TEXT
         "ENOSPC" in text || "No space left" in text -> "存储空间不够，清理一些空间后点重试"
         // 这条的 cause 是旧文件的校验失败，要先于“不完整”判断。
         "保留已有不同版本" in text -> "输入法目录里有一份认不出版本的同名文件，为免覆盖没有安装；点重试可以替换它"
@@ -85,13 +88,17 @@ object ModelDownloader {
 
     private const val TAG = "ModelDownloader"
     private const val CONNECT_TIMEOUT = 30L
-    private const val READ_TIMEOUT = 300L
+    /**
+     * 这么久一个字节都没来就当断了，接着续传。原来是 300 秒：移动数据断开又连上，旧连接不会报错，
+     * 下载要干等 5 分钟才接着下（12-15 模拟器）。
+     */
+    private const val READ_TIMEOUT = 30L
     private const val MAX_RETRIES = 3
     /** 一个文件最多续传几次（每次都下到了新内容才算）。 */
     private const val MAX_RESUMES = 20
     private const val RESUME_DELAY_MS = 1500L
 
-    private val client = OkHttpClient.Builder()
+    internal val client = OkHttpClient.Builder()
         .connectTimeout(CONNECT_TIMEOUT, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT, TimeUnit.SECONDS)
         .followRedirects(true)
