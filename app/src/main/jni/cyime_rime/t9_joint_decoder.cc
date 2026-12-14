@@ -1300,6 +1300,16 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
           best = std::max(best, recent(entry));
       return best;
     };
+    // Which word the recent picks go to: the one used most in the long run (DictEntry::learned), as 26 keys order
+    // learned words since 2026-12-14. Recent picks still say how much to move (κe); two picks of 嘛 no longer give
+    // 嘛 the place of 吗 picked 344 times.
+    auto long_run = [&](const an<T9Line>& line) {
+      double best = 0;
+      for (const auto& entry : learned)
+        if (entry->text == line->text && entry->code == line->code && spelled_word(entry))
+          best = std::max(best, entry->learned);
+      return best;
+    };
     auto eligible = [&](const an<T9Line>& line) {
       return line->entry && ((!(line->previous && line->previous->entry) && spelled_word(line->entry)) ||
                              evidence(line) > 0);
@@ -1309,8 +1319,8 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
     for (size_t i = 0; i < final.size(); ++i) {
       if (!eligible(final[i].second)) continue;
       mass = log_add(mass, final[i].first);
-      user[i] = evidence(final[i].second);
-      sum += user[i];
+      sum += evidence(final[i].second);
+      user[i] = long_run(final[i].second);
     }
     if (sum > 0 && std::isfinite(mass)) {
       const T9Line* model_top = final.front().second.get();
