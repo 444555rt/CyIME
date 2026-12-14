@@ -118,6 +118,7 @@ object SetupGuide {
             usesCaption = com.kingzcheung.xime.BuildConfig.ELDER ||
                 runCatching { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.isEnabled(context) }.getOrDefault(false),
             installed = installed,
+            sentenceModelRequired = SentenceModelGuarantee.required(),
             inPackage = inPackage,
             sizes = models.associate { it.id to catalogBytes(it) },
             typing = typing,
@@ -215,6 +216,8 @@ object SetupGuide {
                 if (ModelManager.getModel(item.id)?.category == ModelCategory.CANDIDATE) CandidateModelAssets.setDisabled(app, item.id, true)
                 continue
             }
+            // 换档（如能省就省换小模型）：手机上这一档先留着，新的一档下好装上时自动替换、删掉它，中间不会一档都没有。
+            if (SentenceModelGuarantee.blocksDelete(app, item.id)) continue
             if (ModelManager.deleteModel(app, item.id)) freed += item.bytes
             else failed += item.title
         }

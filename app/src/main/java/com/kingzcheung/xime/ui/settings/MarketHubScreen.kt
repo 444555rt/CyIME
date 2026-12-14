@@ -1441,7 +1441,12 @@ private fun ModelDetailBody(
 
         // 详情页以前只能下载，删除只在右上「已安装」里（11-03 截图）：装好的模型这里也能删，同插件详情的「卸载」。
         if (item.isDownloaded && item.downloadState !is ModelDownloadState.Downloading) {
-            item {
+            // 轻量版的整句模型不给删（12-14 他）：说清楚只能换档，不放删除键。
+            if (com.kingzcheung.xime.model.SentenceModelGuarantee.keepsTier(model.id)) item {
+                Text("整句模型必须留一档：可以下载别的档，下好自动替换这一档，不能删除。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("model-detail-keep"))
+            } else item {
                 OutlinedButton(
                     modifier = Modifier.testTag("model-detail-delete"),
                     onClick = { confirmDelete = true },

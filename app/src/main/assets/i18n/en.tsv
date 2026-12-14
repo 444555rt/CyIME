@@ -5346,3 +5346,17 @@ CyIME 隐私策略	CyIME Privacy Policy
 两行	Two lines
 ✓ 一行	✓ One line
 ✓ 两行	✓ Two lines
+
+# 轻量版必定装上整句模型（12-14）
+整句模型还没装好	Sentence model not installed yet
+自动重试	Retrying automatically
+正在下载整句模型{0}（{1}）。下完长句才打得准，不用管它，下完自动生效。	Downloading the sentence model{0} ({1}). Long sentences become accurate once it finishes; nothing to do, it applies automatically.
+用移动数据下载，共 {0}	on mobile data, {0} in total
+共 {0}	{0} in total
+整句模型还没装好{0}：联网后自动下载。没装好前长句不准。	Sentence model not installed yet{0}: it downloads automatically once online. Long sentences are less accurate until then.
+整句模型还没下完{0}：会自动接着下。没装好前长句不准。	Sentence model not finished yet{0}: the download resumes automatically. Long sentences are less accurate until then.
+必须留一档，可下载别的档替换	One tier must stay; download another tier to replace it
+整句模型必须留一档：可以下载别的档，下好自动替换这一档，不能删除。	One sentence model tier must stay: download another tier and it replaces this one automatically. It cannot be deleted.
+当前使用移动数据：整句小模型现在就下载（{0}）。	On mobile data: the small sentence model downloads now ({0}).
+当前使用移动数据：整句小模型现在就下载（{0}），其余 {1} 连接 Wi-Fi 后自动下载。	On mobile data: the small sentence model downloads now ({0}); the remaining {1} downloads on Wi-Fi.
+整句模型用移动数据没下成{0}：连上 Wi-Fi 后自动接着下。没装好前长句不准。	Sentence model did not finish on mobile data{0}: it continues automatically on Wi-Fi. Long sentences are less accurate until then.

@@ -352,11 +352,15 @@ object StorageStats {
 
     private fun clearModels(context: Context): Boolean {
         var ok = true
+        // 轻量版正在用的那一档整句模型留着（12-14 他：必定有整句模型），不算清除失败。
+        val kept = ModelManager.getAllModels().filter { com.kingzcheung.xime.model.SentenceModelGuarantee.blocksDelete(context, it.id) }
         for (model in ModelManager.getAllModels()) {
+            if (model in kept) continue
             if (!ModelManager.deleteModel(context, model)) ok = false
         }
         // 未知来源的残余模型目录（如旧版本残留）一并移除
         modelsDir(context).listFiles()?.forEach { dir ->
+            if (kept.any { it.id == dir.name }) return@forEach
             if (!dir.deleteRecursively()) ok = false
         }
         if (!legacyAsrModelsDir(context).deleteRecursively()) ok = false

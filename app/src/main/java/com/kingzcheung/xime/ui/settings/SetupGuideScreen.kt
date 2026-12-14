@@ -511,7 +511,9 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
     // 选了九键就不再问一遍。全拼、双拼不管用不用九键都要词组模型（26 键整句也用它，11-15），这题只定新下哪一档。
     if (keyboard != KeyboardWay.T9) GuideQuestion("是否使用九键输入？", listOf(
         Triple(true, "用九键", "使用整句模型改善九键长句选词"),
-        Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers)) "使用 26 键、14 键或手写，拼音输入仍使用整句模型"
+        // 轻量版一律留一档整句模型（12-14 他），不说「不保留」。
+        Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers) || facts.sentenceModelRequired)
+            "使用 26 键、14 键或手写，拼音输入仍使用整句模型"
             else "使用 26 键、14 键或手写，不保留整句模型"),
     ), answers.t9, "setup-t9") { onAnswers(answers.copy(t9 = it)) }
     // 12-02 他：整句模型让人在小模型和完整模型里选，强烈推荐小模型。手机上、安装包里已经有一档就不问。
