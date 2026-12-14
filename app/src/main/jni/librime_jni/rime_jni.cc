@@ -182,7 +182,7 @@ public:
         LOGI("Rime setup completed");
         
         rime->initialize(&traits);
-        cyime::InitializeCandidatePolicy(user_data_dir_);
+        cyime::InitializeCandidatePolicy(user_data_dir_, shared_data_dir_);
         LOGI("Rime initialize completed");
         initialized_ = true;
         
@@ -2158,13 +2158,14 @@ public:
         }
         releaseSessionForMaintenance();
         // 方案列表按秒级修改时间判断要不要重编（11-15 首道双拼一直不在列表里）：删掉编出的列表，保证重编。
-        const std::string compiled_list = user_data_dir_ + "/build/default.yaml";
+        const std::string staging = rime::Service::instance().deployer().staging_dir.string();
+        const std::string compiled_list = staging + "/default.yaml";
         remove(compiled_list.c_str());
         bool ok = rime->deploy_config_file("default.yaml", "config_version");
         if (!ok) LOGE("deploySchemaListChange: default.yaml failed");
         for (size_t i = 0; i < sources.size() && ok; ++i) {
             // 改了补丁的方案也走这里（12-04）：librime 按秒级修改时间判断要不要重编方案，同一秒里改两次会漏，删掉编出的方案保证重编。
-            const std::string compiled = user_data_dir_ + "/build/" + added[i] + ".schema.yaml";
+            const std::string compiled = staging + "/" + added[i] + ".schema.yaml";
             remove(compiled.c_str());
             ok = rime->deploy_schema(sources[i].c_str());
             if (!ok) LOGE("deploySchemaListChange: %s failed", sources[i].c_str());
@@ -3601,13 +3602,13 @@ static void EnsureT9PackDictFile(const std::string& user_data_dir,
     LOGI("T9Patches: created pack dict file '%s'", path.c_str());
 }
 
-// 判断个人词库是否尚未编译（build/<pack_name>.table.bin 缺失）。
+// 判断个人词库是否尚未编译（编译目录里没有 <pack_name>.table.bin）。
 // 用于「补丁写入后词库未编译 → 需要部署」的幂等判定：
 // 编译完成后 table.bin 存在，后续不再触发部署。
-static bool T9PackTableBinMissing(const std::string& user_data_dir,
-                                  const std::string& pack_name) {
+static bool T9PackTableBinMissing(const std::string& pack_name) {
     if (pack_name.empty()) return false;
-    std::string path = user_data_dir + "/build/" + pack_name + ".table.bin";
+    const std::string path =
+        (rime::Service::instance().deployer().staging_dir / (pack_name + ".table.bin")).string();
     FILE* f = fopen(path.c_str(), "r");
     if (f) {
         fclose(f);
@@ -3808,7 +3809,7 @@ static jboolean DoEnsureT9SchemaPatches(
 
     // 无改动 → 仅判断词库是否仍需编译。
     if (patch_lines.empty() && !need_remove_derive && !has_user_translator_patch) {
-        const bool need_deploy = T9PackTableBinMissing(user_data_dir, actual_pack_name);
+        const bool need_deploy = T9PackTableBinMissing(actual_pack_name);
         return need_deploy ? JNI_TRUE : JNI_FALSE;
     }
 
@@ -3875,7 +3876,7 @@ static jboolean DoEnsureT9SchemaPatches(
 
     // 返回 true 表示词库/补丁尚未编译，调用方可据此触发部署。
     const bool need_deploy =
-        T9PackTableBinMissing(user_data_dir, actual_pack_name);
+        T9PackTableBinMissing(actual_pack_name);
     return need_deploy ? JNI_TRUE : JNI_FALSE;
 }
 

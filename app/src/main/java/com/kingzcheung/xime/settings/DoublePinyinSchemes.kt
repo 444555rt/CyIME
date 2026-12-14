@@ -331,7 +331,7 @@ object DoublePinyinSchemes {
      * 旧版（1.15.94、1.15.95）每个双拼方案生成过一份「双拼纠错索引」（cyime_edit_*），现在换成了停顿纠错索引
      * （cyime_pause_*），旧文件没人删，被当成没写语言的导入方案列进「语言与方案」。只删名字对得上的那几份和它们的编译产物。
      */
-    internal fun retireOldCorrectionIndexes(rimeDir: File) {
+    internal fun retireOldCorrectionIndexes(rimeDir: File, build: File) {
         val stale = rimeDir.listFiles { f -> f.name.startsWith(OLD_CORRECTION_PREFIX) && f.name.endsWith(".schema.yaml") }
             .orEmpty().filter { file ->
                 runCatching { file.readText() }.getOrDefault("")
@@ -340,7 +340,7 @@ object DoublePinyinSchemes {
         for (file in stale) {
             val id = file.name.removeSuffix(".schema.yaml")
             if (!file.delete()) { Log.w(TAG, "Cannot remove old ${file.name}"); continue }
-            File(rimeDir, "build").listFiles { f -> f.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
+            build.listFiles { f -> f.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
         }
     }
 
@@ -368,7 +368,7 @@ object DoublePinyinSchemes {
 
     /** 初始化时调用：小鹤双拼方案随版本更新后，其他内置、自定义方案和各九键、14 键、布局版本跟着更新。 */
     @Synchronized fun install(context: Context, rimeDir: File) {
-        retireOldCorrectionIndexes(rimeDir)
+        retireOldCorrectionIndexes(rimeDir, com.kingzcheung.xime.rime.RimePaths.candidateBuild(context))
         runCatching { forgetOldCorrectionIndexes(context, rimeDir) }
             .onFailure { Log.w(TAG, "Cannot drop old correction indexes from the schema list", it) }
         val layouts = mergedLayouts(context)

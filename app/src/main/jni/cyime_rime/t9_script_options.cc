@@ -132,7 +132,7 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     // 默默地 for momodi because 的 is also read di (目的).
     string readings;
     if (config->GetString("t9/reading_table", &readings) && !readings.empty()) {
-      t9_readings_ = T9LoadReadings(T9ResolveOnce("t9_readings", ".txt", readings));
+      t9_readings_ = T9LoadReadings(T9DeployedPath(readings + ".txt"));
     }
   }
   // t9/model_sentences: the joint decoder runs beside the sentence rescoring and needs its settings too. A translation
@@ -228,6 +228,10 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
     }
     if (!model_sentences) T9SetGrammarStatus(t9_gram_db_ != nullptr || t9_ngram_ != nullptr);
   }
+}
+
+string T9ScriptOptions::T9DeployedPath(const string& file) {
+  return (Service::instance().deployer().shared_data_dir / file).string();
 }
 
 string T9ScriptOptions::T9ResolveOnce(const char* type_name, const char* suffix, const string& name) {

@@ -6284,6 +6284,28 @@ index 09748afa..f5a659ca 100644
      return kNoop;
    }
    if (key_event.ctrl() || key_event.alt() || key_event.super() ||
+diff --git a/src/rime/gear/simplifier.cc b/src/rime/gear/simplifier.cc
+index a2161c6..04bf856 100644
+--- a/src/rime/gear/simplifier.cc
++++ b/src/rime/gear/simplifier.cc
+@@ -181,13 +181,12 @@ Simplifier* SimplifierComponent::Create(const Ticket& ticket) {
+     return nullptr;
+   }
+   if (opencc_config_path.is_relative()) {
+-    path user_config_path = Service::instance().deployer().user_data_dir;
++    // CyIME: only the deployed set in use (the shared data directory), never
++    // the files being edited in the user data directory: an index compiled from
++    // one version must not be read with the tables of another.
+     path shared_config_path = Service::instance().deployer().shared_data_dir;
+-    (user_config_path /= "opencc") /= opencc_config_path;
+     (shared_config_path /= "opencc") /= opencc_config_path;
+-    if (exists(user_config_path)) {
+-      opencc_config_path = user_config_path;
+-    } else if (exists(shared_config_path)) {
++    if (exists(shared_config_path)) {
+       opencc_config_path = shared_config_path;
+     }
+   }
 diff --git a/src/rime/gear/table_translator.cc b/src/rime/gear/table_translator.cc
 index 67bc2292..e917a348 100644
 --- a/src/rime/gear/table_translator.cc

@@ -6,6 +6,7 @@ import com.kingzcheung.xime.clipboard.ClipboardImages
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.feedback.Feedbacks
 import com.kingzcheung.xime.model.ModelManager
+import com.kingzcheung.xime.rime.RimePaths
 import com.kingzcheung.xime.settings.SchemaManifestManager.BUILTIN_PACKAGE_ID
 import com.kingzcheung.xime.util.FileLogger
 import java.io.File
@@ -75,7 +76,9 @@ object StorageStats {
 
     fun modelsDir(context: Context): File = File(context.filesDir, "models")
     fun rimeDir(context: Context): File = File(context.filesDir, "rime")
-    fun rimeBuildDir(context: Context): File = File(context.filesDir, "rime/build")
+    /** 占空间的编译结果：正在用的和正在编的；现在是同一个文件夹。 */
+    private fun rimeBuildDirs(context: Context): List<File> =
+        listOf(RimePaths.activeBuild(context), RimePaths.candidateBuild(context)).distinct()
     fun rimeLogsDir(context: Context): File = File(context.filesDir, "rime/logs")
     fun pluginsDir(context: Context): File = File(context.filesDir, "plugins")
     fun pluginIconsDir(context: Context): File = File(context.filesDir, "plugin_icons")
@@ -139,7 +142,7 @@ object StorageStats {
         val modelsSize = counter.count(modelsDir(context)) + counter.count(legacyAsrModelsDir(context))
         val ocrSize = counter.count(context.noBackupFilesDir)
         val speakerSize = counter.count(speakerDir(context))
-        val buildSize = counter.count(rimeBuildDir(context)) + counter.count(rimeLogsDir(context))
+        val buildSize = rimeBuildDirs(context).sumOf { counter.count(it) } + counter.count(rimeLogsDir(context))
         val builtinMarketSize = counter.count(File(marketDir(context), BUILTIN_PACKAGE_ID))
         val schemasSize = counter.count(rimeDir(context)) + builtinMarketSize
         val pluginsSize = counter.count(pluginsDir(context)) + counter.count(pluginIconsDir(context))
@@ -372,7 +375,7 @@ object StorageStats {
      * 部署 hash 命中时会直接跳过编译，build 缺失而 hash 残留会导致引擎无产物可用。
      */
     private fun clearSchemaCache(context: Context): Boolean {
-        val ok = deleteContents(rimeBuildDir(context)) && deleteContents(rimeLogsDir(context))
+        val ok = deleteContents(RimePaths.candidateBuild(context)) && deleteContents(rimeLogsDir(context))
         SettingsPreferences.setDeploymentHash(context, "")
         SettingsPreferences.setDeploymentDone(context, false)
         return ok

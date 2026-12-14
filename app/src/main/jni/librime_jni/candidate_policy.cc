@@ -1512,11 +1512,11 @@ bool RefineOmission(rime::Context* context) {
   return keep;
 }
 
-void InitializeCandidatePolicy(const std::string& user_dir) {
+void InitializeCandidatePolicy(const std::string& user_dir, const std::string& shared_dir) {
   hidden.clear();
   std::string line;
   hidden_path = user_dir + "/cyime-hidden-candidates.txt";
-  LoadEnglishWeights(user_dir + "/cyime_english_weights.txt");
+  LoadEnglishWeights(shared_dir + "/cyime_english_weights.txt");
   std::ifstream preferences(hidden_path);
   while (std::getline(preferences, line)) if (!line.empty()) hidden.insert(line);
   Registry::instance().Register("cyime_candidate_policy", new Component<CandidatePolicy>());

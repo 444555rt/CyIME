@@ -1,6 +1,6 @@
 // Japanese kana-kanji conversion by azooKey (libCyAzooKey.so, loaded at runtime).
 // Rime keeps the romaji, segments, menu and selection; this translator only converts.
-// Schema: translators: [..., cyime_azookey_translator]. Dictionary: <user_data_dir>/azookey/dictionary,
+// Schema: translators: [..., cyime_azookey_translator]. Dictionary: <shared_data_dir>/azookey/dictionary,
 // learning: <user_data_dir>/azookey/memory. The library is the APK's own copy (editions with models),
 // else the one the Japanese plugin downloaded (path in CYIME_AZOOKEY_LIBRARY, set by JapanesePack).
 // Without it (not downloaded yet, or 32-bit x86, which the Swift SDK does not target) the translator
@@ -100,8 +100,10 @@ AzooKeyApi& Api() {
       return api;
     }
   }
-  path base = Service::instance().deployer().user_data_dir / "azookey";
-  string dictionary = (base / "dictionary").string(), memory = (base / "memory").string();
+  // The dictionary belongs to the deployed set in use (RimePaths.active); the learning is the user's.
+  const Deployer& deployer = Service::instance().deployer();
+  string dictionary = (deployer.shared_data_dir / "azookey" / "dictionary").string();
+  string memory = (deployer.user_data_dir / "azookey" / "memory").string();
   api.ready = api.open(dictionary.c_str(), memory.c_str()) == 0;
   if (api.ready) {
 #ifdef __ANDROID__

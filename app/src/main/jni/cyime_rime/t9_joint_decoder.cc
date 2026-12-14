@@ -73,7 +73,7 @@ static std::shared_ptr<const DomainPairIndex> LoadDomainPairs() {
   static string loaded_path;
   static std::shared_ptr<const DomainPairIndex> loaded;
   static std::chrono::steady_clock::time_point retry_at;
-  const string path = T9ScriptOptions::T9ResolveOnce("cyime_word_pairs", ".tsv", "cyime_word_pairs");
+  const string path = T9ScriptOptions::T9DeployedPath("cyime_word_pairs.tsv");
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard<std::mutex> lock(mutex);
   if (path == loaded_path && (loaded || now < retry_at)) return loaded;

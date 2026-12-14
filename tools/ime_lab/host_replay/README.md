@@ -95,6 +95,12 @@ dictionary directory is still open, because restoring a backup replaces those fi
 rounds in one process; fails as well if nothing was open while a schema was selected. 2026-12-15:
 `t9_digit.userdb`, unused since 48610e391, was still open after closing; it is no longer opened at all.
 
+`DeployedSetProbe.java LIB USER SHARED SCHEMA...` (Windows build, `OUT=file`) writes the first candidates after
+every key of fixed inputs, to compare two engines with diff. With `DECOY=1` and an empty USER it first fills USER
+with nonsense copies of every script, table and source in SHARED; the output must not change, because while typing
+the engine reads only the set in use. 2026-12-15, nine schemas, 6940 lines: identical; the engine before that
+change gives 9235 differing lines. Delete `*.userdb` from USER between runs.
+
 `com.cyime.audit.WeightExperiment LIB USER CASES OUTPUT SETTINGS [SCHEMA]` accepts an already
 deployed, isolated nine-key scheme. The default is `t9_pinyin`. Use an empty JSON object for
 `SETTINGS` when no numerical schema overrides are expected. The [phrase recall cases](../fixtures/phrase_recall_20261101.json)

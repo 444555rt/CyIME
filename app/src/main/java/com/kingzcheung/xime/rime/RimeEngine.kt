@@ -1567,8 +1567,9 @@ class RimeEngine {
     @Volatile private var traditionalConfig: String? = null
     @Volatile private var simplifiedConfig: String? = null
 
-    private fun openccConfig(name: String): String? = listOf(userDataDir, sharedDataDir).filter { it.isNotEmpty() }
-        .map { File(it, "opencc/$name") }.firstOrNull { it.isFile }?.path
+    // 只用正在用的成品里的表，和引擎的 simplifier 一致。
+    private fun openccConfig(name: String): String? = sharedDataDir.takeIf { it.isNotEmpty() }
+        ?.let { File(it, "opencc/$name") }?.takeIf { it.isFile }?.path
 
     /**
      * 简体转台湾正体，给语音这类不经 Rime 候选的文字用：和方案 traditionalization 是同一份 opencc/cyime_s2tw.json，
@@ -1631,7 +1632,7 @@ class RimeEngine {
 
     /**
      * 当前方案打字时按页读取的文件：主词库、个人词库包、音节表和词组模型。
-     * 只列出存在的文件；先找用户目录的部署结果，没有再找共享目录。
+     * 只列出存在的文件；编译结果只在正在用的成品（共享目录）里找，模型先找用户目录。
      */
     fun prefetchCandidates(schemaId: String): List<String> {
         if (!isInitialized || schemaId.isEmpty()) return emptyList()
@@ -2753,7 +2754,7 @@ internal inline fun backspaceComposition(
     return reread(result)
 }
 
-/** 与 librime 的 DictionaryComponent 和 T9ResolveOnce 按同一顺序找资源，只预读数据目录内的文件。 */
+/** 编译结果只找正在用的成品，模型与 T9ResolveOnce 一样先找用户目录；只预读数据目录内的文件。 */
 internal class PrefetchResources(
     private val dictionary: String?,
     private val prism: String?,
@@ -2761,13 +2762,14 @@ internal class PrefetchResources(
     private val model: String?,
 ) {
     fun paths(userDir: String, sharedDir: String): List<String> {
-        val roots = listOf(userDir, sharedDir).filter { it.isNotEmpty() }.distinct().map { File(it).canonicalFile }
+        val shared = listOf(sharedDir).filter { it.isNotEmpty() }.map { File(it).canonicalFile }
+        val modelRoots = listOf(userDir, sharedDir).filter { it.isNotEmpty() }.distinct().map { File(it).canonicalFile }
         val files = linkedSetOf<String>()
         fun add(name: String?, suffix: String, deployed: Boolean) {
             if (name.isNullOrEmpty() || name.startsWith('/') || '\\' in name || ':' in name ||
                 '\u0000' in name || ".." in name.split('/')) return
-            for (root in roots) {
-                val dir = if (deployed) File(root, "build") else root
+            for (root in if (deployed) shared else modelRoots) {
+                val dir = if (deployed) RimePaths.build(root) else root
                 val file = File(dir, name + suffix)
                 if (!file.exists()) continue
                 if (file.isFile && file.canonicalFile.startsWith(dir)) files += file.path

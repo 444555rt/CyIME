@@ -164,6 +164,9 @@ struct T9ScriptOptions {
   bool t9_cache_with_correction_ = false;
   std::shared_ptr<CylmModel> t9_cylm_;
 
+  // A file of the deployed set in use (reading table, word pairs, sentence tails: RimePaths.active), never of the
+  // files being edited. Models are the user's downloads and go through T9ResolveOnce.
+  static string T9DeployedPath(const string& file);
   // Resource paths resolved once per type and name. Resolving stats files in the user and shared
   // data directories, and the translation reading this config is rebuilt on every key. Resolved again after
   // T9NgramModel::ForgetOpened (the model files changed in the settings).
