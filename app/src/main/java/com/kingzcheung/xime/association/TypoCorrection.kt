@@ -14,7 +14,7 @@ import kotlin.math.sqrt
  *    另有按反、漏按、多按、双字母多一个少一个、漏空格（thankyou → thank you）。键盘长什么样量什么样，不写死键位表。
  * 4. 词的代价只看语言：有上文模型用上文（英文双词表 -ln P(词|前一个词)），没有就按词频排名估。
  *
- * 打了 [MIN_LENGTH] 个字母以上、打的本身不是词就找。还能补全时（thr 能补成 three、through）改正词和补全词放在一起，
+ * 打了 [MIN_LENGTH] 个字母以上就找；打的本身是词时只给比它更可能的改正（ot → of，见 [scored]）。还能补全时（thr 能补成 three、through）改正词和补全词放在一起，
  * 按同一个分数排（[merge]）：thr 更可能是按偏打错的 the，就排在 three 前面（12-14 审计：原来只要还能补全就一个改正都不给，
  * thr、tou、fot、witn、ans 都拿不到 the、you、for、with、and；两个字母的 ot 也拿不到 of）。
  */
@@ -142,20 +142,24 @@ internal object TypoCorrection {
         if (completes) emptyList()
         else scored(typed, alphabet, limit, maxRank, previous, context, splits, keys, singleLetterWords, rank).map { it.first }
 
-    /** 同 [corrections]，带分数（nat，小的在前），给要和补全词一起排的地方（[merge]）。打的本身是词时为空。 */
+    /**
+     * 同 [corrections]，带分数（nat，小的在前），给要和补全词一起排的地方（[merge]）。
+     * 打的本身是词时，只给比「就是想打这个词」更可能的改正：改正的分数要小于打的这个词自己的代价（12-14 平板：ot 是词表里
+     * 第 5270 个词，以前因此一个改正都不给，of 出不来）。打的词照旧排第一（候选栏第一个是原词），改正只进候选栏。
+     */
     fun scored(typed: String, alphabet: String, limit: Int = LIMIT, maxRank: Int = Int.MAX_VALUE,
         previous: String? = null, context: Context? = null, splits: Boolean = false, keys: KeyDistance = QWERTY,
         singleLetterWords: Set<String> = ENGLISH_SINGLE_LETTER_WORDS, rank: (String) -> Pair<String, Int>?): List<Pair<String, Double>> {
         if (typed.length !in MIN_LENGTH..MAX_LENGTH || typed.any { !it.isLetter() } || limit <= 0) return emptyList()
-        if (rank(typed) != null) return emptyList()
         val before = contextKey(previous)
         fun wordCost(word: String, r: Int): Double = context?.cost(before, word.lowercase())?.toDouble() ?: rankCost(r)
+        val own = rank(typed)?.let { (word, r) -> wordCost(word, r) }
         val single = weightedEdits(typed, alphabet, keys).mapNotNull { (variant, edit) ->
             rank(variant)?.takeIf { it.second <= maxRank }?.let { (word, r) -> word to edit.cost + wordCost(word, r) }
         }
         val split = if (splits) splitScores(typed, maxRank, before, context, singleLetterWords, rank) else emptyList()
         return (single + split).groupBy { it.first.lowercase() }.map { (_, same) -> same.minBy { it.second } }
-            .sortedBy { it.second }.take(limit)
+            .filter { own == null || it.second < own }.sortedBy { it.second }.take(limit)
     }
 
     /**

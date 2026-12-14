@@ -294,9 +294,12 @@ class PredictionManager(
                         correct = englishOptions && com.kingzcheung.xime.association.AssociationService.typoCorrectionOn(context))
                 }
             }
+            // 候选栏第一个已经是打的原词（showsTypedEnglishWord），补全里同样的词不再放（12-14 平板：dog dog 🐕、ot 出两次）。
+            // 词表里本身有这个词时补全会把它也列出来（trie 的整词节点），所以在这里统一去掉，表情的位置照第三算。
+            val others = words.filter { it != text }
             // 候选里的表情（同中文，同一个开关，默认开）：打的词有表情时排第三，见 DirectWordEmoji。
-            val withEmoji = if (!englishOptions || !complete || !candidateEmojiOn()) words
-                else com.kingzcheung.xime.association.DirectWordEmoji.insert(words, text,
+            val withEmoji = if (!englishOptions || !complete || !candidateEmojiOn()) others
+                else com.kingzcheung.xime.association.DirectWordEmoji.insert(others, text,
                     withContext(Dispatchers.IO) { com.kingzcheung.xime.association.DirectWordEmoji.table(context, language.id) }, limit)
             // 英文出短语（11-29 起默认开）：编码正好是这串字母的「我的短语」排在补全词前面，见 EnglishPhrases。
             if (!EnglishPhrases.isEnabled(context)) withEmoji

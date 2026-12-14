@@ -17,12 +17,28 @@ object LiveLetterKeys {
         val clean = measured.filterValues {
             it.x.isFinite() && it.y.isFinite() && it.width.isFinite() && it.height.isFinite() && it.width > 0f && it.height > 0f
         }
-        val widths = clean.values.map { it.width }.sorted()
-        unit = if (widths.isEmpty()) 0f else widths[widths.size / 2]
+        unit = pitch(clean.values)
         keys = clean.toMap()
     }
 
-    /** 两个字母键中心的距离，单位是键宽（中位数）；横竖都按屏幕上的实际长度，行比键宽高就远。 */
+    /**
+     * 距离的单位：同一排左右挨着的两个键中心相隔多远（中位数），也就是一个键连同键间空隙占的宽度。手指落在空隙里也算按到
+     * 最近的键，所以按偏的远近要按这个量；以前按画出来的键宽（不含空隙）量，键间空隙大的平板上所有距离都偏大约三成，
+     * 正左右挨着的 r→e 也算成 1.3 个键，thr 的 the 排到了 through 后面（12-14 平板实测）。量不出（只有一排一个键）时退回键宽。
+     */
+    internal fun pitch(rects: Collection<LetterKeyRect>): Float {
+        val list = rects.toList()
+        val gaps = list.mapNotNull { a ->
+            val ay = a.y + a.height / 2
+            list.asSequence().filter { b -> b !== a && kotlin.math.abs((b.y + b.height / 2) - ay) < a.height / 2 }
+                .map { b -> (b.x + b.width / 2) - (a.x + a.width / 2) }.filter { it > 0.5f }.minOrNull()
+        }.sorted()
+        if (gaps.isNotEmpty()) return gaps[gaps.size / 2]
+        val widths = list.map { it.width }.sorted()
+        return if (widths.isEmpty()) 0f else widths[widths.size / 2]
+    }
+
+    /** 两个字母键中心的距离，单位是一个键距（[pitch]）；横竖都按屏幕上的实际长度，行比键距高就远。 */
     fun distance(a: Char, b: Char): Float? {
         val width = unit.takeIf { it > 0f } ?: return null
         val pa = keys[a.lowercaseChar()] ?: return null

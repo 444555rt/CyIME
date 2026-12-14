@@ -49,6 +49,12 @@ class TypoCorrectionTest {
         assertTrue(TypoCorrection.corrections("t", letters, completes = false, rank = ::rank).isEmpty())
         // 打的本身就是词：不纠正（它已经在第一个）。
         assertTrue(TypoCorrection.corrections("tea", letters, completes = false, rank = ::rank).isEmpty())
+        // 12-14 平板：打的本身是冷门词（ot 第 5270），比它更可能的改正照样给（of），打的词仍是第一个。
+        val withOt = mapOf("of" to 1, "ot" to 5270)
+        assertTrue(TypoCorrection.corrections("ot", letters, completes = false) { w -> withOt[w]?.let { w to it } }.contains("of"))
+        // 常用词打对了：没有比它更可能的改正，不给。
+        val withOf = mapOf("of" to 1, "or" to 40)
+        assertTrue(TypoCorrection.corrections("of", letters, completes = false) { w -> withOf[w]?.let { w to it } }.isEmpty())
         // 带数字、撇号的不是单词。
         assertTrue(TypoCorrection.corrections("te4h", letters, completes = false, rank = ::rank).isEmpty())
         // 冷门词不拿来纠正。

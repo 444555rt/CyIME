@@ -23,8 +23,11 @@ internal object EnglishNextWords {
             else DEFAULT && prefs.getBoolean(SettingsPreferences.KEY_SMART_PREDICTION_ENABLED, true)
     }
 
-    /** 打完的词 → 双词表里的写法（小写、去撇号）；不是英文字母的词为 null。 */
-    internal fun key(word: String): String? = word.lowercase().replace("'", "").replace("’", "")
+    /**
+     * 打完的词 → 双词表里的写法（小写、去撇号）；不是英文字母的词为 null。选的是拆开的两个词（thankyou → thank you）时
+     * 按最后那个词找下一词（12-14 平板：点 thank you 后按空格不出下一词）。
+     */
+    internal fun key(word: String): String? = word.trim().substringAfterLast(' ').lowercase().replace("'", "").replace("’", "")
         .takeIf { it.isNotEmpty() && it.all { char -> char in 'a'..'z' } }
 
     /** 须在后台线程调用（第一次要读双词表）。 */
