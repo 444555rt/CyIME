@@ -76,10 +76,15 @@ class LandscapeImeWorkflowTest {
             screenshot("landscape-t9")
             rule.onNodeWithTag("toolbar-leading").performClick()
             rule.waitForIdle()
-            if (rule.onAllNodesWithTag("menu-item:键盘调节").fetchSemanticsNodes().isEmpty()) {
-                rule.onNodeWithTag("menu-pages", useUnmergedTree = true).performTouchInput { swipeLeft() }
+            // 菜单格子按入口 id 标记（menu-item:float），不按显示的字；不在这一页就往后翻。
+            val resizeItem = "menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.FLOAT.id}"
+            repeat(3) {
+                if (rule.onAllNodesWithTag(resizeItem).fetchSemanticsNodes().isEmpty()) {
+                    rule.onNodeWithTag("menu-pages", useUnmergedTree = true).performTouchInput { swipeLeft() }
+                    rule.waitForIdle()
+                }
             }
-            rule.onNodeWithTag("menu-item:键盘调节").performClick()
+            rule.onNodeWithTag(resizeItem).performClick()
             rule.onNodeWithTag("keyboard-opacity-slider").assertIsDisplayed()
             val before = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
             rule.onNodeWithTag("floating-drag-bar").performTouchInput { down(center); moveBy(Offset(-65f, -30f) * density); up() }

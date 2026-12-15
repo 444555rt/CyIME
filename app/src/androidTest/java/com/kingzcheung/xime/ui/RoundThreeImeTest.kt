@@ -112,7 +112,11 @@ class RoundThreeImeTest {
             val dockReady = hasTestTag("floating-dock-preview") and hasStateDescription("ready")
             rule.waitUntil(3000) { rule.onAllNodes(dockReady).fetchSemanticsNodes().isNotEmpty() }
             val dockPreview = rule.onNode(dockReady).fetchSemanticsNode()
-            assertEquals("恢复框底边必须贴导航栏上沿", (physicalBottom - navInset).toFloat(),
+            // 键盘贴的是导航栏和任务栏里更高的那条（ImeWindowInsets：大屏的任务栏比 navigationBars 高，
+            // 12-15 模拟器平板 nav=64px、任务栏 96px）。只按 navigationBars 算会差 32px。
+            val dockLine = physicalBottom - maxOf(navInset,
+                editor.rootWindowInsets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom)
+            assertEquals("恢复框底边必须贴导航栏/任务栏上沿", dockLine.toFloat(),
                 dockPreview.positionOnScreen.y + dockPreview.size.height, 2f)
             screenshot("audit-bottom-dock-preview")
             rule.onNodeWithTag("floating-drag-bar").performTouchInput { cancel() }

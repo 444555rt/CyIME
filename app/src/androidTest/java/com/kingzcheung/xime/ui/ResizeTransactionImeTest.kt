@@ -189,7 +189,8 @@ class ResizeTransactionImeTest {
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("keyboard-opacity-slider", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
-        rule.onNodeWithText("完成").performClick()
+        // 10-21 起调透明度不再进「返回/完成」的编辑态，调完直接按调节面板的「确认」。
+        rule.onNodeWithContentDescription("确认").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertTrue(SettingsPreferences.isFloatingMode(context, landscape))
         assertEquals(0.4f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
@@ -232,7 +233,7 @@ class ResizeTransactionImeTest {
             down(Offset(width / 2f, 4f)); moveBy(Offset(0f, -35f), 80); up()
         }
         rule.onNodeWithTag("keyboard-opacity-slider", useUnmergedTree = true).performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
-        rule.onNodeWithText("返回").performClick()
+        // 10-21 起调透明度不再进「返回/完成」的编辑态，没有要退出的，接着点悬浮。
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).assertExists()
         shell("input keyevent KEYCODE_BACK")
