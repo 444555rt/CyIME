@@ -33,6 +33,7 @@ class LandscapeImeWorkflowTest {
         val previousIme = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         val engine = RimeEngine.getInstance()
         lateinit var editor: EditText
+        val previousAutofill = instrumentation.suspendAutofillService()
         try {
             instrumentation.freezeOrientation(landscape = true)
             val (user, shared) = RimeConfigHelper.initializeRimeDataAsync(context)
@@ -62,7 +63,7 @@ class LandscapeImeWorkflowTest {
             assertEquals(landscapeFloor, SettingsPreferences.getKeyboardHeightDp(context, true))
             shell("ime enable ${context.packageName}/com.kingzcheung.xime.service.XimeInputMethodService")
             shell("ime set ${context.packageName}/com.kingzcheung.xime.service.XimeInputMethodService")
-            rule.setContent { AndroidView(factory = { EditText(it).withoutAutofill().also { editor = it; it.hint = "横屏悬浮输入回归" } }, modifier = Modifier.fillMaxWidth().height(60.dp)) }
+            rule.setContent { AndroidView(factory = { EditText(it).also { editor = it; it.hint = "横屏悬浮输入回归" } }, modifier = Modifier.fillMaxWidth().height(60.dp)) }
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             rule.runOnUiThread { editor.requestFocus(); imm.restartInput(editor); imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT) }
             rule.waitUntil(30000) { rule.onAllNodesWithTag("floating-drag-bar").fetchSemanticsNodes().isNotEmpty() }
@@ -105,6 +106,7 @@ class LandscapeImeWorkflowTest {
         } catch (t: Throwable) { screenshot("landscape-failure"); throw t }
         finally {
             instrumentation.unfreezeOrientation()
+            instrumentation.restoreAutofillService(previousAutofill)
             engine.clearComposition()
             prefs.edit().clear().also { edit -> saved.forEach { (k,v) -> when(v) { is String -> edit.putString(k,v); is Int -> edit.putInt(k,v); is Float -> edit.putFloat(k,v); is Long -> edit.putLong(k,v); is Boolean -> edit.putBoolean(k,v); is Set<*> -> edit.putStringSet(k,v.filterIsInstance<String>().toSet()) } } }.commit()
             if (!previousIme.isNullOrBlank()) shell("ime set $previousIme")

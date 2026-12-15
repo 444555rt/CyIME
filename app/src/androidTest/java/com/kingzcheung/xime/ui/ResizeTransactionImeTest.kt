@@ -48,6 +48,7 @@ class ResizeTransactionImeTest {
     private var previouslyEnabled = false
     private var previousSubtype = -1
     private var savedSystemImeState = false
+    private var previousAutofill: String? = null
 
     private val savedKeys = listOf("toolbar_buttons", SettingsPreferences.KEY_SPLIT_KEYBOARD,
         "keyboard_height_dp", "keyboard_height_dp_landscape", "keyboard_bottom_padding_dp",
@@ -76,6 +77,7 @@ class ResizeTransactionImeTest {
         previousSubtype = Settings.Secure.getInt(context.contentResolver, Settings.Secure.SELECTED_INPUT_METHOD_SUBTYPE, -1)
         previouslyEnabled = inputMethodManager.enabledInputMethodList.any { it.id == imeId }
         savedSystemImeState = true
+        previousAutofill = instrumentation.suspendAutofillService()
         // A service-owned ComposeView outlives a test's ComposeTestRule. Reusing it in the
         // next test would keep the previous rule's disposed recomposer and invisible test root.
         stopKeyboardService()
@@ -87,7 +89,7 @@ class ResizeTransactionImeTest {
         shell("ime enable $imeId")
         shell("ime set $imeId")
         rule.setContent {
-            AndroidView(factory = { EditText(it).withoutAutofill().also { field ->
+            AndroidView(factory = { EditText(it).also { field ->
                 editor = field
                 field.hint = "字面输入回归"
                 field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -160,6 +162,7 @@ class ResizeTransactionImeTest {
             if (previouslyEnabled) shell("ime enable $imeId")
             previousIme?.takeIf { it.isNotBlank() }?.let { shell("ime set $it") }
             shell("settings put secure selected_input_method_subtype $previousSubtype")
+            instrumentation.restoreAutofillService(previousAutofill)
         }
     }
 

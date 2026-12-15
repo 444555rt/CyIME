@@ -44,6 +44,7 @@ class RoundThreeImeTest {
         var previousAscii = false
         var previousSavedAscii = false
         lateinit var editor: EditText
+        val previousAutofill = instrumentation.suspendAutofillService()
         try {
             // Written for a portrait phone (portrait settings, 九键末行 gap): turn a landscape tablet portrait.
             instrumentation.freezeOrientation(landscape = false)
@@ -64,7 +65,7 @@ class RoundThreeImeTest {
             shell("ime enable $ime")
             shell("ime set $ime")
             rule.setContent {
-                AndroidView(factory = { EditText(it).withoutAutofill().also { view -> editor = view; view.hint = "真实输入法回归输入框" } },
+                AndroidView(factory = { EditText(it).also { view -> editor = view; view.hint = "真实输入法回归输入框" } },
                     modifier = Modifier.fillMaxWidth().height(80.dp))
             }
             val density = context.resources.displayMetrics.density
@@ -104,11 +105,13 @@ class RoundThreeImeTest {
             assertTrue("浮动拖条必须在系统导航栏上方",
                 bottomBar.positionOnScreen.y + bottomBar.size.height <= physicalBottom - navInset + 1)
             screenshot("round3-floating-bottom")
+            // 11-10 起卡片到底后手指还得再往下顶（≥8dp）才准备变回固定，横着拖不会出恢复框；顶住等渐变走完（ready）再量。
             rule.onNodeWithTag("floating-drag-bar").performTouchInput {
-                down(center); moveBy(androidx.compose.ui.geometry.Offset(24f * density, 0f))
+                down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 24f * density))
             }
-            rule.waitUntil(3000) { rule.onAllNodesWithTag("floating-dock-preview").fetchSemanticsNodes().isNotEmpty() }
-            val dockPreview = rule.onNodeWithTag("floating-dock-preview").fetchSemanticsNode()
+            val dockReady = hasTestTag("floating-dock-preview") and hasStateDescription("ready")
+            rule.waitUntil(3000) { rule.onAllNodes(dockReady).fetchSemanticsNodes().isNotEmpty() }
+            val dockPreview = rule.onNode(dockReady).fetchSemanticsNode()
             assertEquals("恢复框底边必须贴导航栏上沿", (physicalBottom - navInset).toFloat(),
                 dockPreview.positionOnScreen.y + dockPreview.size.height, 2f)
             screenshot("audit-bottom-dock-preview")
@@ -490,6 +493,7 @@ class RoundThreeImeTest {
             throw failure
         } finally {
             instrumentation.unfreezeOrientation()
+            instrumentation.restoreAutofillService(previousAutofill)
             if (previousSchema.isNotEmpty()) {
                 engine.switchSchema(previousSchema)
                 engine.setOption("ascii_mode", previousAscii)
