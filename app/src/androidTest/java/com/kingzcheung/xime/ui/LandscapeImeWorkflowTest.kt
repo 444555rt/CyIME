@@ -95,17 +95,20 @@ class LandscapeImeWorkflowTest {
             // 卡片正中又是调节面板。按在卡片左侧、躲开边角热区（36dp）的地方。
             // 用系统的 input swipe 拖（屏幕坐标），和 12-15 模拟器上的手动试验同一种注入：那次卡片和「确认」一起移了约 86px，
             // 拖动条对照组约 88px；同样的位置用 Compose 的 performTouchInput 分步拖，卡片 701→701 一点不动（26ui4b）。
-            val cardBefore = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode()
-            val grabX = (cardBefore.positionOnScreen.x + 48f * density).toInt()
-            val grabY = (cardBefore.positionOnScreen.y + cardBefore.size.height / 2f).toInt()
+            // positionOnScreen 是每次读都现算的属性（SemanticsNode 的 getter），留着节点拖完再读，读到的是拖完的位置。
+            // 26ui6 就是这样：按在 1054 = 拖前 958 + 96，断言里「拖前」却读成拖完的 844，把移了 114px 报成没动。所以先把数取出来。
+            val cardNode = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode()
+            val cardBefore = cardNode.positionOnScreen
+            val grabX = (cardBefore.x + 48f * density).toInt()
+            val grabY = (cardBefore.y + cardNode.size.height / 2f).toInt()
             shell("input swipe $grabX $grabY ${grabX - (65f * density).toInt()} ${grabY - (30f * density).toInt()} 600")
             rule.waitForIdle()
             val after = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
             val cardAfter = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode().positionOnScreen
             // 分开报：卡片没动 = 拖动没被认出来；卡片动了面板没跟 = 产品问题。
-            assertTrue("拖调节框内部要能移动悬浮卡片：卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}，按在屏幕 ($grabX,$grabY)",
-                kotlin.math.abs(cardAfter.x - cardBefore.positionOnScreen.x) > 10 * density)
-            assertTrue("调节面板必须随键盘左右移动：确认 x ${before.x} → ${after.x}，卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}",
+            assertTrue("拖调节框内部要能移动悬浮卡片：卡片 x ${cardBefore.x} → ${cardAfter.x}，按在屏幕 ($grabX,$grabY)",
+                kotlin.math.abs(cardAfter.x - cardBefore.x) > 10 * density)
+            assertTrue("调节面板必须随键盘左右移动：确认 x ${before.x} → ${after.x}，卡片 x ${cardBefore.x} → ${cardAfter.x}",
                 kotlin.math.abs(after.x - before.x) > 10 * density)
             val confirm = rule.onNodeWithContentDescription("确认").fetchSemanticsNode()
             val bitmap = instrumentation.uiAutomation.takeScreenshot()
