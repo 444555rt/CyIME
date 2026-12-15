@@ -87,7 +87,9 @@ class LandscapeImeWorkflowTest {
             rule.onNodeWithTag(resizeItem).performClick()
             rule.onNodeWithTag("keyboard-opacity-slider").assertIsDisplayed()
             val before = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
-            rule.onNodeWithTag("floating-drag-bar").performTouchInput { down(center); moveBy(Offset(-65f, -30f) * density); up() }
+            // 调节面板开着时没有底部拖动条（FloatingKeyboardContainer：previewRect 不为空就不画 DragBar），
+            // 移动悬浮键盘是拖调节框的内部（它的说明就是「拖动内部移动悬浮键盘」）。
+            rule.onNodeWithTag("keyboard-resize-frame").performTouchInput { down(center); moveBy(Offset(-65f, -30f) * density); up() }
             val after = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
             assertTrue("调节面板必须随键盘左右移动", kotlin.math.abs(after.x - before.x) > 10 * density)
             val confirm = rule.onNodeWithContentDescription("确认").fetchSemanticsNode()
@@ -96,11 +98,11 @@ class LandscapeImeWorkflowTest {
             assertTrue("确认不被导航栏挡住", confirm.positionOnScreen.y + confirm.size.height < bitmap.height - nav)
             bitmap.recycle()
             screenshot("landscape-resize-moved")
+            // 调节面板里没有拖动条：切回悬浮后看悬浮卡片在（同 ResizeTransactionImeTest，26 上已过）。
             rule.onNodeWithContentDescription("悬浮键盘").performClick()
-            rule.onNodeWithTag("floating-drag-bar").assertDoesNotExist()
             rule.onNodeWithTag("keyboard-opacity-slider").assertIsDisplayed()
             rule.onNodeWithContentDescription("悬浮键盘").performClick()
-            rule.onNodeWithTag("floating-drag-bar").assertIsDisplayed()
+            rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).assertExists()
             rule.onNodeWithContentDescription("确认").performClick()
             assertTrue(engine.switchSchema("japanese"))
             SettingsPreferences.setCurrentSchema(context, "japanese")

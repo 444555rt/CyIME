@@ -197,7 +197,7 @@ class ResizeTransactionImeTest {
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithText("0%").assertIsDisplayed()
+        assertShownSoon("0%")
         assertEquals("Preview must not persist before confirmation", 0.4f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
@@ -206,7 +206,7 @@ class ResizeTransactionImeTest {
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithText("0%").assertIsDisplayed()
+        assertShownSoon("0%")
         rule.onNodeWithContentDescription("确认").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
@@ -217,7 +217,7 @@ class ResizeTransactionImeTest {
         // 再切回悬浮：还是刚才设的 40%，不是 0%。
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithText("40%").assertIsDisplayed()
+        assertShownSoon("40%")
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
@@ -307,6 +307,23 @@ class ResizeTransactionImeTest {
         assertActual()
         assertEquals(savedWidth, SettingsPreferences.getFixedWidthDp(context, landscape))
         assertEquals(savedX, SettingsPreferences.getFixedOffsetX(context, landscape))
+    }
+
+    /**
+     * 点「悬浮」切到固定预览后，调节面板要换位置，透明度标签有一段时间在可见区外；等 3 秒。还是看不到就把位置写进失败信息，
+     * 好分清是动画没走完还是真被放到屏幕外（26 上只报了 "is not displayed"，没有数字）。
+     */
+    private fun assertShownSoon(text: String) {
+        val shown = runCatching {
+            rule.waitUntil(3000) { runCatching { rule.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
+        }.isSuccess
+        if (!shown) {
+            val node = rule.onNodeWithText(text).fetchSemanticsNode()
+            val frame = rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes()
+                .firstOrNull()?.boundsInWindow
+            fail("「$text」3 秒内一直不可见：标签 boundsInWindow=${node.boundsInWindow} 屏幕位置=${node.positionOnScreen} " +
+                "调节框=$frame 横屏=$landscape")
+        }
     }
 
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(

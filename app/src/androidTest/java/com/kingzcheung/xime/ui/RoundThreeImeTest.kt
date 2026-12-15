@@ -112,12 +112,16 @@ class RoundThreeImeTest {
             val dockReady = hasTestTag("floating-dock-preview") and hasStateDescription("ready")
             rule.waitUntil(3000) { rule.onAllNodes(dockReady).fetchSemanticsNodes().isNotEmpty() }
             val dockPreview = rule.onNode(dockReady).fetchSemanticsNode()
-            // 键盘贴的是导航栏和任务栏里更高的那条（ImeWindowInsets：大屏的任务栏比 navigationBars 高，
-            // 12-15 模拟器平板 nav=64px、任务栏 96px）。只按 navigationBars 算会差 32px。
-            val dockLine = physicalBottom - maxOf(navInset,
-                editor.rootWindowInsets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom)
-            assertEquals("恢复框底边必须贴导航栏/任务栏上沿", dockLine.toFloat(),
-                dockPreview.positionOnScreen.y + dockPreview.size.height, 2f)
+            // 键盘按「输入法窗口自己」收到的底部系统区让位（ImeWindowInsets 取 navigationBars、tappableElement 里大的）。
+            // 测试应用窗口看到的不一样：12-15 模拟器平板上应用窗口 nav=64px，输入法窗口 nav=64、tappable=96（底部 48dp
+            // 是系统的可点区），所以按应用窗口算差 32px。这里改按输入法窗口自己的 insets 和窗口坐标量。
+            val imeView = (dockPreview.root as androidx.compose.ui.platform.ViewRootForTest).view
+            val imeInsets = imeView.rootWindowInsets
+            val imeNav = imeInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            val imeTappable = imeInsets.getInsets(android.view.WindowInsets.Type.tappableElement()).bottom
+            val dockLine = imeView.rootView.height - maxOf(imeNav, imeTappable)
+            assertEquals("恢复框底边必须贴输入法窗口的系统区上沿（nav=$imeNav tappable=$imeTappable 窗口高=${imeView.rootView.height}）",
+                dockLine.toFloat(), dockPreview.boundsInWindow.bottom, 2f)
             screenshot("audit-bottom-dock-preview")
             rule.onNodeWithTag("floating-drag-bar").performTouchInput { cancel() }
 
