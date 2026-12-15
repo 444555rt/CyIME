@@ -64,7 +64,7 @@ class RoundThreeImeTest {
             shell("ime enable $ime")
             shell("ime set $ime")
             rule.setContent {
-                AndroidView(factory = { EditText(it).also { view -> editor = view; view.hint = "真实输入法回归输入框" } },
+                AndroidView(factory = { EditText(it).withoutAutofill().also { view -> editor = view; view.hint = "真实输入法回归输入框" } },
                     modifier = Modifier.fillMaxWidth().height(80.dp))
             }
             val density = context.resources.displayMetrics.density
@@ -87,8 +87,9 @@ class RoundThreeImeTest {
                 rule.chooseModeThroughLanguageAndPanel(schemaId)
             }
             showSchema("t9_pinyin")
-            rule.waitUntil(30_000) { rule.onAllNodesWithText("符号").fetchSemanticsNodes().isNotEmpty() }
-            val symbol = rule.onNodeWithText("符号").fetchSemanticsNode()
+            // 九键末行的模式键（!@#）。9-24 起键上写的是「!@#」不是「符号」，按标记找，不按字。
+            rule.waitUntil(30_000) { rule.onAllNodesWithTag("mode-slot-1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            val symbol = rule.onNodeWithTag("mode-slot-1", useUnmergedTree = true).fetchSemanticsNode()
             val bar = rule.onNodeWithTag("floating-drag-bar").fetchSemanticsNode()
             assertTrue("九键末行与拖条之间不能残留80dp留白",
                 bar.positionOnScreen.y - (symbol.positionOnScreen.y + symbol.size.height) < 55f * density)

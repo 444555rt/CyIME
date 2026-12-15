@@ -87,7 +87,7 @@ class ResizeTransactionImeTest {
         shell("ime enable $imeId")
         shell("ime set $imeId")
         rule.setContent {
-            AndroidView(factory = { EditText(it).also { field ->
+            AndroidView(factory = { EditText(it).withoutAutofill().also { field ->
                 editor = field
                 field.hint = "字面输入回归"
                 field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
