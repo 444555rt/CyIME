@@ -34,6 +34,8 @@ class LandscapeImeWorkflowTest {
         val engine = RimeEngine.getInstance()
         lateinit var editor: EditText
         val previousAutofill = instrumentation.suspendAutofillService()
+        // 后面要切 japanese（26 键日语）：日语默认关，不先打开就切不过去，只会留在中文 26 键上。
+        val restoreLanguages = turnJapaneseOn(context)
         try {
             instrumentation.freezeOrientation(landscape = true)
             val (user, shared) = RimeConfigHelper.initializeRimeDataAsync(context)
@@ -89,9 +91,25 @@ class LandscapeImeWorkflowTest {
             val before = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
             // 调节面板开着时没有底部拖动条（FloatingKeyboardContainer：previewRect 不为空就不画 DragBar），
             // 移动悬浮键盘是拖调节框的内部（它的说明就是「拖动内部移动悬浮键盘」）。
-            rule.onNodeWithTag("keyboard-resize-frame").performTouchInput { down(center); moveBy(Offset(-65f, -30f) * density); up() }
+            // 调节框铺满整个输入法窗口，框的正中不一定在卡片上；按在卡片外不算移动（KeyboardResizeOverlay「框外不是移动区域」），
+            // 卡片正中又是调节面板。按在卡片左侧、躲开边角热区（36dp）的地方，分 13 步拖，像手指一样。
+            val cardBefore = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode()
+            val frameNode = rule.onNodeWithTag("keyboard-resize-frame").fetchSemanticsNode()
+            val grab = Offset(cardBefore.positionOnScreen.x - frameNode.positionOnScreen.x + 48f * density,
+                cardBefore.positionOnScreen.y - frameNode.positionOnScreen.y + cardBefore.size.height / 2f)
+            rule.onNodeWithTag("keyboard-resize-frame").performTouchInput {
+                down(grab)
+                repeat(13) { moveBy(Offset(-5f, -30f / 13f) * density, delayMillis = 16) }
+                up()
+            }
+            rule.waitForIdle()
             val after = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
-            assertTrue("调节面板必须随键盘左右移动", kotlin.math.abs(after.x - before.x) > 10 * density)
+            val cardAfter = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode().positionOnScreen
+            // 分开报：卡片没动 = 拖动没被认出来；卡片动了面板没跟 = 产品问题。
+            assertTrue("拖调节框内部要能移动悬浮卡片：卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}，按在框内 $grab",
+                kotlin.math.abs(cardAfter.x - cardBefore.positionOnScreen.x) > 10 * density)
+            assertTrue("调节面板必须随键盘左右移动：确认 x ${before.x} → ${after.x}，卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}",
+                kotlin.math.abs(after.x - before.x) > 10 * density)
             val confirm = rule.onNodeWithContentDescription("确认").fetchSemanticsNode()
             val bitmap = instrumentation.uiAutomation.takeScreenshot()
             val nav = editor.rootWindowInsets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
@@ -114,6 +132,7 @@ class LandscapeImeWorkflowTest {
         finally {
             instrumentation.unfreezeOrientation()
             instrumentation.restoreAutofillService(previousAutofill)
+            restoreLanguages()
             engine.clearComposition()
             prefs.edit().clear().also { edit -> saved.forEach { (k,v) -> when(v) { is String -> edit.putString(k,v); is Int -> edit.putInt(k,v); is Float -> edit.putFloat(k,v); is Long -> edit.putLong(k,v); is Boolean -> edit.putBoolean(k,v); is Set<*> -> edit.putStringSet(k,v.filterIsInstance<String>().toSet()) } } }.commit()
             if (!previousIme.isNullOrBlank()) shell("ime set $previousIme")

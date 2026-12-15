@@ -45,6 +45,8 @@ class RoundThreeImeTest {
         var previousSavedAscii = false
         lateinit var editor: EditText
         val previousAutofill = instrumentation.suspendAutofillService()
+        // 后面要切 japanese_kana：日语默认关，不先打开就切不过去（26ui3 上方案列表里没有日语，30 秒等不到假名键）。
+        val restoreLanguages = turnJapaneseOn(context)
         try {
             // Written for a portrait phone (portrait settings, 九键末行 gap): turn a landscape tablet portrait.
             instrumentation.freezeOrientation(landscape = false)
@@ -502,6 +504,7 @@ class RoundThreeImeTest {
         } finally {
             instrumentation.unfreezeOrientation()
             instrumentation.restoreAutofillService(previousAutofill)
+            restoreLanguages()
             if (previousSchema.isNotEmpty()) {
                 engine.switchSchema(previousSchema)
                 engine.setOption("ascii_mode", previousAscii)

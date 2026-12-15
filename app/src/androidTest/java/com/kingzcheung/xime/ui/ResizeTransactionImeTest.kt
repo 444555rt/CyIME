@@ -197,7 +197,7 @@ class ResizeTransactionImeTest {
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        assertShownSoon("0%")
+        assertShownSoon("透明度 0%")
         assertEquals("Preview must not persist before confirmation", 0.4f, SettingsPreferences.getKeyboardOpacity(context), 0.001f)
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
@@ -206,7 +206,7 @@ class ResizeTransactionImeTest {
 
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        assertShownSoon("0%")
+        assertShownSoon("透明度 0%")
         rule.onNodeWithContentDescription("确认").performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
@@ -217,7 +217,7 @@ class ResizeTransactionImeTest {
         // 再切回悬浮：还是刚才设的 40%，不是 0%。
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        assertShownSoon("40%")
+        assertShownSoon("透明度 40%")
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
@@ -313,6 +313,7 @@ class ResizeTransactionImeTest {
      * 点「悬浮」切到固定预览后，调节面板要换位置，透明度标签有一段时间在可见区外；等 3 秒。还是看不到就把位置写进失败信息，
      * 好分清是动画没走完还是真被放到屏幕外（26 上只报了 "is not displayed"，没有数字）。
      */
+    // 标签写的是「透明度 N%」（KeyboardResizeOverlay 的 OpacityLabel），按整串找；只找「N%」一个也找不到。
     private fun assertShownSoon(text: String) {
         val shown = runCatching {
             rule.waitUntil(3000) { runCatching { rule.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
