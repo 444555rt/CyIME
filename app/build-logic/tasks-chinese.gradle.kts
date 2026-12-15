@@ -916,11 +916,11 @@ val prepareChineseDictionaries by tasks.registering {
             // 这句（T9RescoreSentences kv_ok）、停顿后重拼句时不再有不看上下文的保底分（T9DecodeJoint 用户层 λ）。
             // learned_evidence_prior：整句里，词库的估计相当于他多少次上屏；learned_code_prior：同一串字母的几个词之间，
             // 词库的比例相当于几次选择；learned_evidence_share：在词组模型自己的估计上再加多少份学习带来的提升。
-            // 他的真实学习记录回放（云端 e6eca30f0 + v10d，26 键）：公开聊天 650 句首选 新装 544、旧学习 507、现在 543
-            // （丢的 2 句：约→月 是他自己月选得多；有点半杆子的味道）；他 10-30 之后自己上屏的 2500 条（用 10-30 的学习记录
-            // 预测）按次数加权首选 新装 87.5%、旧学习 88.8%、现在 89.1%。prior 1000/3000/10000、code_prior 1/3/10 扫过，
-            // 公开句和他自己的字两头都不差的是这一组。
-            "  learned_evidence_prior: 3000\n  learned_code_prior: 3\n  learned_evidence_share: 0.5\n" +
+            // 他的真实学习记录回放（云端 d22d6713b + v10d，26 键）：公开聊天 650 句首选 新装 544、旧学习 507、现在 542；
+            // 他 10-30 之后自己上屏的 2500 条（用 10-30 的学习记录预测）按次数加权首选 新装 87.5%、旧学习 88.8%、现在 89.1%。
+            // learned_code_prior 2026-12-15 从 3 改成 10（选一次从同音词全部概率的三分之一降到十分之一，三种布局同一个数，
+            // 理由和预置词库回放见 t9_pinyin.schema.yaml）：他自己的数据 3 / 10 / 30 / 100 = 89.1% / 89.1% / 89.1% / 87.8%。
+            "  learned_evidence_prior: 3000\n  learned_code_prior: 10\n  learned_evidence_share: 0.5\n" +
             // 2026-12-04 停一下后让词组模型自己再拼句（同 14 键 model_sentences_on_pause）：打字途中 Rime 按词库权重拼句，词组模型
             // 只在那几句里挑，它会选对的那句常常不在里面（首选错的 485 句里 108 句）。只在停顿后算一次，每个键的候选和耗时不变。
             // 云端 3ec5d6b + v10d：tune 每 3 句取 1 句 2153 句首选 1668 → 1682（修好 14、改坏 0），hot 840 句 546 → 558（13/1）；
@@ -1258,7 +1258,7 @@ val prepareChineseDictionaries by tasks.registering {
                     "  result_budget: 12\n  spelling_penalty: 0\n  word_penalty: 8.0\n  whole_input_phrases: 16\n" +
                     "  prefer_user_entries: true\n  ngram_dictionary_prior: 0.02\n  reading_table: cyime_readings\n" +
                     // 2026-12-14 学过的词按「词库概率 + 选过的次数」算分，同全拼（上面 26 键 t9 段 learned_evidence_prior）。
-                    "  learned_evidence_prior: 3000\n  learned_code_prior: 3\n  learned_evidence_share: 0.5\n" +
+                    "  learned_evidence_prior: 3000\n  learned_code_prior: 10\n  learned_evidence_share: 0.5\n" +
                     // 2026-12-04 上文同全拼（上面 26 键 t9 段 context_weight）。小鹤：接真上文 2000 句 +17（18/1），另 1146 句
                     // +7（11/4）；空输入框 2153 句 +9（10/1）；上文无关 1146 句 −5（1/6）。其他双拼方案由这份生成，同用此值。
                     "  context_weight: 0.5\n"

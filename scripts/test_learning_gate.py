@@ -36,13 +36,36 @@ class LearningGateTest(unittest.TestCase):
                 out.write(json.dumps({'stage': 'clause_settled', 'id': case['id'], 'target_prefix_rank': rank}) + '\n')
         return path
 
+    def seed_replay(self, name, firsts=None):
+        """300 syllable ends that want 小; firsts: event number -> the first candidate shown instead."""
+        path = self.root / name
+        firsts = firsts or {}
+        with path.open('w', encoding='utf-8') as out:
+            for i in range(300):
+                first = firsts.get(i, '小')
+                out.write(json.dumps({'stage': 'key_immediate', 'id': f's{i}', 'sent_keys': '94', 'rows': []}) + '\n')
+                out.write(json.dumps({'stage': 'key_immediate', 'id': f's{i}', 'sent_keys': '9426',
+                                      'syllable_boundary': True, 'expected_prefix': '小',
+                                      'target_prefix_rank': 1 if first == '小' else 2,
+                                      'rows': [{'text': first}, {'text': '小'}]}, ensure_ascii=False) + '\n')
+        return path
+
+    def seeds(self, seeded_firsts=None, fresh_firsts=None):
+        dictionary = self.root / 'seed.userdb.txt'
+        dictionary.write_text('# Rime user dictionary\n#@/tick\t30000\nzhao\t照\tc=2 d=1.0 t=29504\n'
+                              'che\t扯\tc=17 d=1.3 t=29120\nxiao\t肖\tc=1 d=1 t=16650\n', encoding='utf-8')
+        fresh = self.seed_replay('seed_fresh.jsonl', fresh_firsts)
+        seeded = self.seed_replay('seeded.jsonl', seeded_firsts)
+        return {name: (fresh, seeded) for name in m.REQUIRED_LAYOUTS}, dictionary
+
     def layouts(self, learned_wrong=(), learned_second=()):
         fresh = self.replay('fresh.jsonl', wrong={'c1', 'c2'})
         learned = self.replay('learned.jsonl', wrong=set(learned_wrong), second=set(learned_second))
         return {name: (fresh, learned) for name in m.REQUIRED_LAYOUTS}
 
-    def score(self, **kwargs):
-        return m.score(self.root, self.corpus, self.layouts(**kwargs), SHA, self.root / m.RECEIPT)
+    def score(self, seeded_firsts=None, fresh_firsts=None, **kwargs):
+        seeds, dictionary = self.seeds(seeded_firsts, fresh_firsts)
+        return m.score(self.root, self.corpus, self.layouts(**kwargs), SHA, self.root / m.RECEIPT, seeds, dictionary)
 
     def test_learning_that_keeps_the_first_choices_passes_and_is_checked_against_the_sources(self):
         receipt = self.score(learned_wrong={'c1'})
@@ -75,12 +98,59 @@ class LearningGateTest(unittest.TestCase):
             m.check(self.root)
         layouts = self.layouts()
         del layouts['九键']
+        seeds, dictionary = self.seeds()
         with self.assertRaisesRegex(m.GateError, '缺布局'):
-            m.score(self.root, self.corpus, layouts, SHA, self.root / m.RECEIPT)
+            m.score(self.root, self.corpus, layouts, SHA, self.root / m.RECEIPT, seeds, dictionary)
         with self.assertRaisesRegex(m.GateError, '缺布局|没过'):
             m.check(self.root)
         with self.assertRaisesRegex(m.GateError, 'sha256'):
-            m.score(self.root, self.corpus, self.layouts(), '', self.root / m.RECEIPT)
+            m.score(self.root, self.corpus, self.layouts(), '', self.root / m.RECEIPT, seeds, dictionary)
+
+    # 2026-12-15：九键第一版学习补丁，预置词库里选过两次的「照」压过了「小」。
+    def test_a_word_picked_a_few_times_that_takes_a_first_choice_fails(self):
+        receipt = self.score(learned_wrong={'c1'}, seeded_firsts={5: '照', 6: '照', 7: '扯'})
+        self.assertFalse(receipt['passed'])
+        seed = receipt['layouts']['九键']['seed']
+        self.assertEqual((seed['events'], seed['lost']), (300, 3))
+        self.assertEqual(seed['lostToFewPicks'], {'小→照（选过 2 次）': 2})
+        with self.assertRaisesRegex(m.GateError, '选过不超过 3 次的词顶掉了新装打对的首选'):
+            m.check(self.root)
+
+    def test_a_word_picked_many_times_or_a_sentence_is_counted_and_does_not_fail(self):
+        receipt = self.score(learned_wrong={'c1'}, seeded_firsts={7: '扯', 8: '小时候'})
+        self.assertTrue(receipt['passed'])
+        seed = receipt['layouts']['14键']['seed']
+        self.assertEqual(seed['lostTo'], {'小→扯（选过 17 次）': 1, '小→小时候（不是预置词库里的词）': 1})
+        self.assertEqual(seed['lostToFewPicks'], {})
+        m.check(self.root)
+
+    def test_a_first_choice_a_new_install_gets_wrong_too_is_not_a_loss(self):
+        receipt = self.score(learned_wrong={'c1'}, seeded_firsts={5: '照', 9: '小'}, fresh_firsts={5: '找', 9: '找'})
+        seed = receipt['layouts']['26键']['seed']
+        self.assertEqual((seed['lost'], seed['won']), (0, 1))
+        self.assertTrue(receipt['passed'])
+
+    def test_a_missing_or_unfinished_seed_replay_is_refused(self):
+        with self.assertRaisesRegex(m.GateError, '预置词库回放'):
+            m.score(self.root, self.corpus, self.layouts(), SHA, self.root / m.RECEIPT)
+        seeds, dictionary = self.seeds()
+        del seeds['14键']
+        with self.assertRaisesRegex(m.GateError, '缺布局'):
+            m.score(self.root, self.corpus, self.layouts(), SHA, self.root / m.RECEIPT, seeds, dictionary)
+        seeds, dictionary = self.seeds()
+        short = self.root / 'seed_short.jsonl'
+        short.write_text(''.join(seeds['九键'][1].read_text(encoding='utf-8').splitlines(keepends=True)[:100]),
+                         encoding='utf-8')
+        seeds['九键'] = (seeds['九键'][0], short)
+        with self.assertRaisesRegex(m.GateError, '没跑完'):
+            m.score(self.root, self.corpus, self.layouts(), SHA, self.root / m.RECEIPT, seeds, dictionary)
+        # An old receipt without the seed replay does not pass the check.
+        receipt = self.score(learned_wrong={'c1'})
+        for row in receipt['layouts'].values():
+            del row['seed']
+        (self.root / m.RECEIPT).write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
+        with self.assertRaisesRegex(m.GateError, '缺 .* 的预置词库回放'):
+            m.check(self.root)
 
     def test_an_unfinished_replay_is_not_scored(self):
         layouts = self.layouts()
@@ -89,7 +159,7 @@ class LearningGateTest(unittest.TestCase):
                          encoding='utf-8')
         layouts['26键'] = (layouts['26键'][0], short)
         with self.assertRaisesRegex(m.GateError, '没回放完'):
-            m.score(self.root, self.corpus, layouts, SHA, self.root / m.RECEIPT)
+            m.score(self.root, self.corpus, layouts, SHA, self.root / m.RECEIPT, *self.seeds())
 
 
 if __name__ == '__main__':
