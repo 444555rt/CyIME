@@ -91,10 +91,10 @@ if(T9_BUILD_TESTS)
     get_filename_component(CYIME_RIME_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/RimeDictionary.patch" ABSOLUTE)
     get_filename_component(CYIME_RIME_PATCH_TWIN "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../patches/cyime-librime.patch" ABSOLUTE)
     if(ANDROID)
-      # 在设备上跑（run_t9_tests.sh --android）：两份补丁和测试程序一起推到 T9_DEVICE_DIR。
+      # 在设备上跑（run_t9_tests.sh --android）：测试要读的仓库文件按原来的相对位置推到 T9_DEVICE_DIR/repo。
       set(T9_DEVICE_DIR "/data/local/tmp/t9_test" CACHE STRING "t9_test 在设备上的目录")
-      target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${T9_DEVICE_DIR}/RimeDictionary.patch"
-          CYIME_RIME_PATCH_TWIN="${T9_DEVICE_DIR}/cyime-librime.patch")
+      target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${T9_DEVICE_DIR}/repo/app/src/main/jni/cmake/RimeDictionary.patch"
+          CYIME_RIME_PATCH_TWIN="${T9_DEVICE_DIR}/repo/patches/cyime-librime.patch")
     elseif(EXISTS "${CYIME_RIME_PATCH}" AND EXISTS "${CYIME_RIME_PATCH_TWIN}")
       target_compile_definitions(t9_test PRIVATE CYIME_RIME_PATCH="${CYIME_RIME_PATCH}" CYIME_RIME_PATCH_TWIN="${CYIME_RIME_PATCH_TWIN}")
     endif()

@@ -118,10 +118,18 @@ if [ -n "$ANDROID_SERIAL" ]; then
         "${CMAKE_BIN}/cmake${EXE}" --build "$(winpath "${BUILD_DIR}")" --target t9_test -j"${JOBS}" 2>&1 | tail -3
     fi
     [ -f "${BUILD_DIR}/t9_test" ] || { echo -e "${RED}  ✗ t9_test 没编出来${NC}"; exit 1; }
+    # 有的测试读仓库里的文件（两份 librime 补丁、整句打分源码、方案配置），按相对仓库根的位置推过去。
+    REPO="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
+    REPO_FILES="app/src/main/jni/cmake/RimeDictionary.patch patches/cyime-librime.patch
+        app/src/main/jni/cyime_rime/t9_sentence_rescore.cc app/src/main/jni/cyime_rime/t9_joint_decoder.cc
+        app/src/main/assets/rime_chinese/pinyin_14jian.schema.yaml app/src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml
+        app/build-logic/tasks-chinese.gradle.kts"
     $ADB shell "rm -rf ${REMOTE} && mkdir -p ${REMOTE}/tmp" >/dev/null
     $ADB push "$(winpath "${BUILD_DIR}/t9_test")" "${REMOTE}/t9_test" >/dev/null
-    $ADB push "$(winpath "${SCRIPT_DIR}/../cmake/RimeDictionary.patch")" "${REMOTE}/RimeDictionary.patch" >/dev/null
-    $ADB push "$(winpath "${SCRIPT_DIR}/../../../../../patches/cyime-librime.patch")" "${REMOTE}/cyime-librime.patch" >/dev/null
+    for f in $REPO_FILES; do
+        $ADB shell "mkdir -p ${REMOTE}/repo/$(dirname "$f")" >/dev/null
+        $ADB push "$(winpath "${REPO}/$f")" "${REMOTE}/repo/$f" >/dev/null
+    done
     set +e
     $ADB shell "cd ${REMOTE} && chmod 755 t9_test && TMPDIR=${REMOTE}/tmp ./t9_test ${FILTER:+--gtest_filter='${FILTER}'}; echo T9_EXIT=\$?" > "${BUILD_DIR}/last-run.txt" 2>&1
     set -e
