@@ -181,10 +181,10 @@ class EvidenceFusionTest {
             setOf("zipformer-ja-int8", "sensevoice"), SpeechPlanner.AUTO)!!.draft)
         val fused = SpeechPlanner.evaluate(policy, "zh", "paraformer:sensevoice", true)
         assertTrue(fused.steps[0].fuse); assertEquals(8.88, fused.expectedCer, 1e-9)
-        assertEquals("错字率 8.9% · 每秒语音算 0.21 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PC))
-        assertEquals("错字率 8.9% · 每秒语音算 0.27 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PHONE))
-        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "en", "paraformer:", true), DeviceTier.PC).startsWith("错字率没测过"))
-        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "ja", "zipformer-ja-fp32:", true), DeviceTier.PHONE).endsWith("速度没测过"))
+        assertEquals("错字率 8.9% · 参照人工文稿（公开录音） · 每秒语音算 0.21 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PC, "zh"))
+        assertEquals("错字率 8.9% · 参照人工文稿（公开录音） · 每秒语音算 0.27 秒", SpeechPlanner.numbers(policy, fused, DeviceTier.PHONE, "zh"))
+        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "en", "paraformer:", true), DeviceTier.PC, "en").startsWith("错字率没测过 · 每秒语音算"))
+        assertTrue(SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, "ja", "zipformer-ja-fp32:", true), DeviceTier.PHONE, "ja").endsWith("速度没测过"))
         assertEquals("千问 0.6B → SenseVoice", SpeechPlanner.label(":qwen3,sensevoice"))
         assertEquals(null to listOf("sensevoice"), SpeechPlanner.parseId(":sensevoice"))
         assertEquals("paraformer:sensevoice,xasr", SpeechPlanner.idOf("paraformer", listOf("sensevoice", "xasr")))
@@ -195,16 +195,16 @@ class EvidenceFusionTest {
 
     // 小字按实际走的路径取数（Windows 0007 在电脑上发现：没有融合那一步时仍按融合取数）。安卓千问走把关器替换、不融合。
     @Test fun pathNumbers_followTheRealPath() {
-        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 17.3% · 每秒语音算 1.37 秒",
+        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 17.3% · 参照人工文稿（公开录音） · 每秒语音算 1.37 秒",
             SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
-        assertEquals("错字率 中文 8.9% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
+        assertEquals("错字率 中文 8.9% / 英文 7.5% / 日语 11.2% · 参照人工文稿（公开录音） · 每秒语音算 0.27 秒",
             SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice", true, DeviceTier.PHONE))
-        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
+        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 11.2% · 参照人工文稿（公开录音） · 每秒语音算 0.27 秒",
             SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice", false, DeviceTier.PHONE))
         // 录音转文字是长录音：日语查 ja-long 那一栏（会议录音上的实测），不拿短句听写的数。
-        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 37.9% · 每秒语音算 0.27 秒",
+        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 37.9% · 中文、英文参照人工文稿（公开录音）；日语参照 Whisper large-v3 机器稿（一段日语会议，不是人工稿，turbo 的错字率会显得偏低） · 每秒语音算 0.27 秒",
             SpeechPlanner.numbersByLanguage(policy, SpeechScenario.FILE, "paraformer:sensevoice", false, DeviceTier.PHONE))
-        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 59.2% · 每秒语音算 1.37 秒",
+        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 59.2% · 中文、英文参照人工文稿（公开录音）；日语参照 Whisper large-v3 机器稿（一段日语会议，不是人工稿，turbo 的错字率会显得偏低） · 每秒语音算 1.37 秒",
             SpeechPlanner.numbersByLanguage(policy, SpeechScenario.FILE, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
     }
 

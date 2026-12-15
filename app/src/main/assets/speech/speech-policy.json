@@ -6,6 +6,12 @@
   "en": "2026-12-15 FLEURS en 32 段（人工文稿），千问/Zipformer 线程测：SenseVoice 7.50、千问 0.6B 5.48。没有英文的两两融合数据，也没测流式模型的英文。",
   "ja-long": "2026-12-15 日语长录音（会议）：一段 30 分 45 秒的远场研究室组会（录音只在本机，不外传），参照稿是 Whisper large-v3 的机器稿（去掉它自己循环、套话的 11 窗），只能比高低，且偏向 Whisper 一家（turbo 的优势会被高估）。SenseVoice 按程序切的段（初稿）37.9；相邻段合到 28 秒以内再听：SenseVoice 34.1，Whisper turbo q5（whisper.cpp Vulkan）27.1，千问 0.6B 59.2；turbo 按窗口把关（见 pairs ja-long）25.1。公开集上 turbo 也比 SenseVoice 准（FLEURS 4.93 / 8.57，电视节目 19.38 / 26.12；电视节目上 Parakeet 10.95 最好，但那组数据偏向它）。见 架构.md 日语一节、千问线程 turbo-windows-1215。"
  },
+ "reference": {
+  "zh": "参照人工文稿（公开录音）",
+  "ja": "参照人工文稿（公开录音）",
+  "en": "参照人工文稿（公开录音）",
+  "ja-long": "参照 Whisper large-v3 机器稿（一段日语会议，不是人工稿，turbo 的错字率会显得偏低）"
+ },
  "models": {
   "xstream": {
    "kind": "streaming",
@@ -258,7 +264,8 @@
   "长录音（scenarios 里 long=true：会议、录音转写）先查「语言-long」那一栏（如 ja-long），表里没有这一栏的语言照旧查短句那一栏。短句和长录音是两把尺子，不混着比：会议录音的结果不拿来定听写。中文会议（AliMeeting 8 场，人工文稿）上 turbo 36.2% 比 SenseVoice 29.3% 差，合到 28 秒也没有改善（29.3 → 29.2），所以没有 zh-long 一栏，中文会议照旧。",
   "表里没有的语言（韩语、粤语……）：调度器返回 null；要不要加第二遍由调用方按原来的默认，千问精修和字幕再认一律不做（没测过的语言留初稿）。",
   "pairs 的 how：fusion（默认）= 逐处融合；window（sensevoice>sensevoice）= 同一个模型把相邻段合成 windowSec 秒的窗口再听一遍；gate（sensevoice>whisper-turbo）= 按窗口把关：同一窗口 SenseVoice 和 turbo 各听一遍，turbo 这一窗自己循环、出「ご視聴ありがとう」这类套话，或两者文字的相似度（全角半角统一、只留字母数字、片假名当平假名，按字的编辑距离）低于 minSimilarity，就用 SenseVoice 的，否则用 turbo 的。原脚本按 pykakasi 读音比，程序里按字比；在同一段会议上两种都是换掉 75 窗里的 8 窗，结果都是 25.1%（门槛 0.2～0.3 结果相同）。",
-  "requires=gpu：whisper-turbo 只在有能用的显卡（Vulkan，独显优先）时算已安装；没有显卡时它会悄悄改用 CPU（RTF 约 0.5、占满 7 个核），不当默认。rtf.pc 写的是核显（0.149），pc-dgpu 是 RTX 4060 笔记本（0.027）；A 卡没测。windowSec：会议第二遍按这一栏的窗口长度把相邻段合起来再听（日语 28 秒）。"
+  "requires=gpu：whisper-turbo 只在有能用的显卡（Vulkan，独显优先）时算已安装；没有显卡时它会悄悄改用 CPU（RTF 约 0.5、占满 7 个核），不当默认。rtf.pc 写的是核显（0.149），pc-dgpu 是 RTX 4060 笔记本（0.027）；A 卡没测。windowSec：会议第二遍按这一栏的窗口长度把相邻段合起来再听（日语 28 秒）。",
+  "reference：每一栏错字率拿什么当参照，设置里的小字照写（12-15 Windows 线程指出：日语会议那一栏参照的是 Whisper large-v3 机器稿，会高估 turbo，界面上要说清）。"
  ],
  "candidates": {
   "_note": "测过、还没接进程序的模型。调度器不读这一节；接入（识别器、下载、运行库）定下来以后再挪进 models。日语候选的数是四组公开数据的平均，和 models 里日语短句那一栏不是同一把尺子，挪进 models 前要在同一批短句上重测。",

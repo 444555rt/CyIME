@@ -15,7 +15,9 @@ internal enum class DeviceTier(val id: String) { PHONE("phone"), PC("pc") }
  * 日语那一栏的数，不是代码里的规则）。
  */
 internal class SpeechPolicy(val models: Map<String, Model>, val pairs: Map<String, Map<String, Pair>>,
-    val draftOrder: Map<String, List<String>>, val scenarios: Map<String, Scenario>) {
+    val draftOrder: Map<String, List<String>>, val scenarios: Map<String, Scenario>,
+    /** 每一栏的错字率拿什么当参照（人工文稿，还是别的模型的机器稿），设置里的小字照写。 */
+    val reference: Map<String, String> = emptyMap()) {
     class Model(val id: String, val streaming: Boolean, val cer: Map<String, Double>, val rtf: Map<String, Double>) {
         fun supports(language: String) = language in cer
     }
@@ -56,7 +58,9 @@ internal class SpeechPolicy(val models: Map<String, Model>, val pairs: Map<Strin
                         w?.keys()?.asSequence()?.associateWith { w.getDouble(it) } ?: emptyMap())
                 }
             }
-            return SpeechPolicy(models, pairs, order, scenarios)
+            val rs = o.optJSONObject("reference")
+            val reference = rs?.keys()?.asSequence()?.associateWith { rs.getString(it) } ?: emptyMap()
+            return SpeechPolicy(models, pairs, order, scenarios, reference)
         }
 
         @Volatile private var cached: SpeechPolicy? = null
@@ -210,10 +214,11 @@ internal object SpeechPlanner {
     fun speed(policy: SpeechPolicy, plan: SpeechPlan, tier: DeviceTier): Double =
         (listOfNotNull(plan.draft) + plan.steps.map { it.model }).sumOf { policy.models[it]?.rtf?.get(tier.id) ?: Double.NaN }
 
-    /** 小字：表里的实测数。 */
-    fun numbers(policy: SpeechPolicy, plan: SpeechPlan, tier: DeviceTier): String {
+    /** 小字：表里的实测数。[column]：错字率查的是哪一栏（[column]），后面写这一栏拿什么当参照。 */
+    fun numbers(policy: SpeechPolicy, plan: SpeechPlan, tier: DeviceTier, column: String): String {
         val speed = speed(policy, plan, tier)
-        return (if (plan.expectedCer.isNaN()) "错字率没测过" else "错字率 %.1f%%".format(java.util.Locale.ROOT, plan.expectedCer)) + " · " +
+        return (if (plan.expectedCer.isNaN()) "错字率没测过"
+            else "错字率 %.1f%%".format(java.util.Locale.ROOT, plan.expectedCer) + (policy.reference[column]?.let { " · $it" } ?: "")) + " · " +
             (if (speed.isNaN()) "速度没测过" else "每秒语音算 %.2f 秒".format(java.util.Locale.ROOT, speed))
     }
 
@@ -223,12 +228,18 @@ internal object SpeechPlanner {
      */
     fun numbersByLanguage(policy: SpeechPolicy, scenario: SpeechScenario, id: String, canFuse: Boolean, tier: DeviceTier,
         languages: List<kotlin.Pair<String, String>> = listOf("zh" to "中文", "en" to "英文", "ja" to "日语")): String {
-        val cers = languages.joinToString(" / ") { (code, name) ->
-            val c = evaluate(policy, column(policy, scenario, code), id, canFuse).expectedCer
-            name + if (c.isNaN()) " 没测过" else " %.1f%%".format(java.util.Locale.ROOT, c)
+        val measured = languages.map { (code, name) ->
+            val col = column(policy, scenario, code)
+            Triple(name, evaluate(policy, col, id, canFuse).expectedCer, policy.reference[col])
         }
+        val cers = measured.joinToString(" / ") { (name, c, _) -> name + if (c.isNaN()) " 没测过" else " %.1f%%".format(java.util.Locale.ROOT, c) }
+        // 参照：各语言一样就写一次，不一样就分开写（如日语录音转文字参照的是 Whisper 机器稿，不是人工稿）。
+        val byReference = measured.filter { !it.second.isNaN() && it.third != null }.groupBy({ it.third!! }, { it.first })
+        val references = if (byReference.size == 1) byReference.keys.single()
+            else byReference.entries.joinToString("；") { (reference, names) -> names.joinToString("、") + reference }
         val speed = speed(policy, evaluate(policy, languages.first().first, id, canFuse), tier)
-        return "错字率 $cers · " + if (speed.isNaN()) "速度没测过" else "每秒语音算 %.2f 秒".format(java.util.Locale.ROOT, speed)
+        return "错字率 $cers · " + (if (references.isEmpty()) "" else "$references · ") +
+            if (speed.isNaN()) "速度没测过" else "每秒语音算 %.2f 秒".format(java.util.Locale.ROOT, speed)
     }
 
     /** 手动列表里的名字：这里是给要比较模型的人看的，写模型名。 */

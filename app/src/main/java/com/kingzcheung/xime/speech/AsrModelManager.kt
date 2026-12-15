@@ -262,7 +262,7 @@ class AsrModelManager(private val context: Context) {
     /** 设置页小字：这个组合在表里的实测数（这台手机算多快用平板的先验）。 */
     internal fun choiceNumbers(id: String, language: String): String = runCatching {
         val policy = SpeechPolicy.load(context)
-        SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, language, id, true), DeviceTier.PHONE)
+        SpeechPlanner.numbers(policy, SpeechPlanner.evaluate(policy, language, id, true), DeviceTier.PHONE, language)
     }.getOrDefault("")
 
     /** 设置页「千问再听」那几项的小字：中英日并排，按这条路径实际有没有融合取数（见 [SpeechPlanner.numbersByLanguage]）。 */
