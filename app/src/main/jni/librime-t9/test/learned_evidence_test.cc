@@ -10,8 +10,6 @@
 
 using cyime::LearnedBonus;
 using cyime::LearnedCodeWeight;
-using cyime::LearnedKeysScore;
-using cyime::LearnedTextBonus;
 using cyime::LearnedWeight;
 
 namespace {
@@ -84,42 +82,6 @@ TEST(LearnedEvidence, WordOutsideTheDictionary) {
   EXPECT_DOUBLE_EQ(LearnedCodeWeight(kNone, 3.0, 0.0, kCodePrior, kPrior), LearnedWeight(kNone, 3.0, kPrior));
 }
 
-// The word model scores the text, not the reading: a rare reading of a common character picked a few times (呢
-// read ni) gets the small bonus of the common character, not the large one of the rare reading. Where the model knows no
-// better than the dictionary the bonus is the dictionary's.
-TEST(LearnedEvidence, BonusIsMeasuredFromTheTextTheModelScores) {
-  const double user = 3.0 / kPrior;
-  const double rare_reading = std::log(2e-6), text_in_model = std::log(3e-3);
-  const double bonus = LearnedBonus(rare_reading, LearnedWeight(rare_reading, 3.0, kPrior));
-  EXPECT_GT(bonus, 6.0);
-  const double of_text = LearnedTextBonus(bonus, user, text_in_model);
-  EXPECT_NEAR(of_text, std::log1p(user / 3e-3), 1e-9);
-  EXPECT_LT(of_text, 0.3);
-  EXPECT_DOUBLE_EQ(LearnedTextBonus(bonus, user, std::log(1e-7)), bonus);
-  EXPECT_DOUBLE_EQ(LearnedTextBonus(bonus, user, kNone), bonus);
-  EXPECT_DOUBLE_EQ(LearnedTextBonus(0.0, user, text_in_model), 0.0);
-  for (double model : {-20.0, -12.0, -8.0, -4.0, -1.0}) {
-    EXPECT_GE(LearnedTextBonus(bonus, user, model), 0.0);
-    EXPECT_LE(LearnedTextBonus(bonus, user, model), bonus);
-  }
-}
-
-// Keys that spell several readings (nine keys): a pick of a word that reads all the keys is one pick among everything
-// the keys were decoded as, worth kCodePrior picks. One pick passes a line up to a third of the sum likelier and no
-// more; picked as often, two words stand as the model had them; a line never loses by its picks.
-TEST(LearnedEvidence, PickOfTheKeysCountsAmongAllTheirReadings) {
-  const double first = std::log(0.5), second = std::log(0.3), third = std::log(0.2), sum = 0.0;  // ln(0.5+0.3+0.2)
-  EXPECT_GT(LearnedKeysScore(second, 1.0, sum, kCodePrior), first);
-  const double far_first = std::log(0.80), far_second = std::log(0.05), far_sum = std::log(0.80 + 0.05 + 0.15);
-  EXPECT_LT(LearnedKeysScore(far_second, 1.0, far_sum, kCodePrior), far_first);
-  EXPECT_GT(LearnedKeysScore(far_second, 3.0, far_sum, kCodePrior), far_first);
-  EXPECT_GT(LearnedKeysScore(first, 2.0, sum, kCodePrior), LearnedKeysScore(second, 2.0, sum, kCodePrior));
-  EXPECT_GT(LearnedKeysScore(third, 2.0, sum, kCodePrior), LearnedKeysScore(third, 1.0, sum, kCodePrior));
-  EXPECT_DOUBLE_EQ(LearnedKeysScore(third, 0.0, sum, kCodePrior), third);
-  EXPECT_GE(LearnedKeysScore(third, 1e-9, sum, kCodePrior), third);
-  EXPECT_DOUBLE_EQ(LearnedKeysScore(kNone, 3.0, sum, kCodePrior), std::log(3.0 / kCodePrior));
-}
-
 #ifdef CYIME_RIME_PATCH
 namespace {
 std::string ReadAll(const std::string& path) {
@@ -154,13 +116,7 @@ TEST(LearnedEvidence, SentenceScorersUseTheRule) {
   EXPECT_NE(rescore.find("(learned_out && w.commit_count > 0)"), std::string::npos);
   const std::string joint = ReadAll(jni + "/cyime_rime/t9_joint_decoder.cc");
   ASSERT_FALSE(joint.empty());
-  EXPECT_NE(joint.find("o.t9_learned_evidence_share_ * cyime::LearnedTextBonus("), std::string::npos);
-  EXPECT_NE(rescore.find("cyime::LearnedTextBonus("), std::string::npos);
-  // Nine keys: picks of the whole input are counted among the lines of the keys, and the rule that held a word
-  // picked once behind a frequent one is off with it.
-  EXPECT_NE(joint.find("cyime::LearnedKeysScore(ranked.first, picks, keys_sum, o.t9_learned_code_prior_)"),
-            std::string::npos);
-  EXPECT_NE(joint.find("if (!evidence_of_keys && start == 0 && learned_whole.count(total)"), std::string::npos);
+  EXPECT_NE(joint.find("o.t9_learned_evidence_share_ * entry->evidence_bonus"), std::string::npos);
   EXPECT_NE(joint.find("(!evidence && part->entry->commit_count > 0)"), std::string::npos);
 }
 
@@ -170,12 +126,10 @@ TEST(LearnedEvidence, SchemesTurnItOn) {
   const std::string jni = std::string(CYIME_RIME_PATCH).substr(0, std::string(CYIME_RIME_PATCH).rfind("/cmake/"));
   const std::string root = jni + "/../../../..";
   for (const char* file : {"/app/src/main/assets/rime_chinese/pinyin_14jian.schema.yaml",
-                           "/app/src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml",
-                           "/app/src/main/assets/rime_chinese/t9_pinyin.schema.yaml"}) {
+                           "/app/src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml"}) {
     const std::string schema = ReadAll(root + file);
     ASSERT_FALSE(schema.empty()) << file;
     EXPECT_NE(schema.find("\n  learned_evidence_prior: "), std::string::npos) << file;
-    EXPECT_NE(schema.find("\n  learned_code_prior: "), std::string::npos) << file;
   }
   const std::string gradle = ReadAll(root + "/app/build-logic/tasks-chinese.gradle.kts");
   ASSERT_FALSE(gradle.empty());

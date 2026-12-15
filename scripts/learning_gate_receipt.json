@@ -1,6 +1,6 @@
 {
   "gateVersion": 1,
-  "fingerprint": "85c19890d4b3cd1f2a6aa0c11a9b458bf398b82b3201327e3d1e8f42a6c8f5f1",
+  "fingerprint": "5c0af662e76208a8b02d5aef3e0632d9b5b8e1089b37360288366a06dd1d735f",
   "corpusSha256": "af49feb73ccdf9c9d525ed60a6cc301e85292ed3b4bb076e2feb9d95e6a22b94",
   "userDictSha256": "f3c17464f5d5beb7a00cbc8a9903dcd9039270fd9efd29c85549654a89e95413",
   "allowedLost": 3,
@@ -64,19 +64,16 @@
         "score4": 78.73
       },
       "learned": {
-        "first": 486,
-        "score4": 78.79
+        "first": 483,
+        "score4": 78.42
       },
       "lost": [
-        "这也太难了吧",
-        "不是一家公司的么",
-        "待机图片很有特色"
+        "裤子和图片有区别",
+        "搞活动的准没好货",
+        "下次实在不想住了"
       ],
       "won": [
-        "我闹钟按了五遍",
-        "我早习惯了",
-        "看来你真的知道呢",
-        "不是上次同一张啊"
+        "你说得对"
       ],
       "passed": true
     }

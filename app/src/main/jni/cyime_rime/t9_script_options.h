@@ -74,10 +74,6 @@ struct T9ScriptOptions {
   // of what they added (DictEntry::evidence_bonus) in place of the user layer above.
   double t9_learned_evidence_prior_ = 0;
   double t9_learned_evidence_share_ = 0.5;
-  // t9/learned_code_prior: what the decoded sentences and words of the whole input are worth in picks when a learned
-  // word reads all the keys (nine keys; LearnedKeysScore). The user dictionary reads the same setting for the words
-  // of one reading.
-  double t9_learned_code_prior_ = 0;
   double t9_ngram_dictionary_prior_ = 0;
   bool t9_ngram_sentence_start_ = false;
   // t9/whole_word_weight_margin (ln units, 0 = off): when the first sentence is one dictionary word spelling the whole

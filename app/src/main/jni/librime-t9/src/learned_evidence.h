@@ -28,22 +28,11 @@
 // often moves a lot, picking the other word back the same number of times restores the order, and both weights are
 // compared with dictionary weights like any other. Nothing else is given to a learned word.
 //
-// Two more places count the same picks (2026-12-15, nine keys):
-//
-// 3. The word model scores a text and knows no readings, so what the picks add to its score is measured from the
-//    likelier of the dictionary's weight for this reading and the model's own ln P(text) (LearnedTextBonus). Measured
-//    from the reading alone, a rare reading of a common character picked a few times (呢 read ni) gained e^4 on top
-//    of the model's score for the character, and on nine keys, where 64 also ends every -ing and -ong, whole words
-//    of two syllables came out as a shorter word and 呢.
-// 4. Nine keys spell several readings with the same keys (2464: bing, ai ni), so 1. is taken over everything the
-//    keys can be: among the sentences and words of the whole input their scores are worth `code_prior` picks and a
-//    pick of a word that reads all the keys adds one (LearnedKeysScore). This takes the place of the nine-key
-//    decoder's own rules for learned words (the word picked most took t9/ngram_user_input_weight of the other
-//    words' probability, a word picked once waited behind a word twenty times as frequent), which read the old
-//    weights. His dictionary, cloud replay of d22d6713b: 650 chat sentences fresh 485, old rules 483, now 486; his
-//    own later commits (2,500, the dictionary of 10-30 predicting what he committed after) fresh 71.1%, old rules
-//    73.1%, now 77.6% first, top-four score 79.1 / 81.7 / 84.0. 26 and 14 keys: 3. changed no first choice of the
-//    650 (543, 439); of his 2,500, none on 26 keys and one more right on 14 keys (1,848 -> 1,849).
+// Nine keys (t9_pinyin) do not set the prior yet and keep the old weights. Tried 2026-12-14 with his dictionary: in
+// sentences alone the evidence changed nothing against the old user layer (650 chat sentences: fresh 485, old 483,
+// evidence 483; his own later commits 73.1% -> 72.6%), and with whole words weighed per reading it was worse (two
+// characters, fresh 300 of 574 new ones right, evidence 291), because the same keys spell several readings and
+// LearnedCodeWeight sums one reading only. Nine keys need the sum over the words of the keys.
 //
 // Header only, no Rime types: unit tested in t9_test (test/learned_evidence_test.cc), which the native P0 gate runs.
 #include <algorithm>
@@ -84,26 +73,6 @@ inline double LearnedBonus(double dictionary_weight, double learned_weight) {
   const double base = std::isfinite(dictionary_weight) ? std::max(dictionary_weight, kUnknownWordWeight)
                                                         : kUnknownWordWeight;
   return std::isfinite(learned_weight) ? std::max(0.0, learned_weight - base) : 0.0;
-}
-
-// 3. above: `bonus` is LearnedBonus of a word whose picks came to `user` = evidence / prior_commits (a probability),
-// `model_weight` the scorer's own ln P of the text (not finite: it has none). The bonus measured from the likelier of
-// the two estimates; never above `bonus`, never below 0.
-inline double LearnedTextBonus(double bonus, double user, double model_weight) {
-  if (!(bonus > 0) || !(user > 0)) return std::max(0.0, bonus);
-  const double measured_from = std::log(user) - std::log(std::expm1(bonus));
-  if (!(model_weight > measured_from)) return bonus;
-  return std::log1p(user * std::exp(-model_weight));
-}
-
-// 4. above: the score (ln P) of a sentence or word that reads all the keys, with its picks added. `keys_sum` is ln of
-// the summed P of everything these keys were decoded as, `code_prior` what that sum is worth in picks. Never below
-// `score`.
-inline double LearnedKeysScore(double score, double evidence, double keys_sum, double code_prior) {
-  if (!(evidence > 0) || !(code_prior > 0) || !std::isfinite(keys_sum)) return score;
-  const double picked = std::log(evidence / code_prior) + keys_sum;
-  if (!std::isfinite(score)) return picked;
-  return std::max(score, picked) + std::log1p(std::exp(-std::fabs(score - picked)));
 }
 
 }  // namespace cyime

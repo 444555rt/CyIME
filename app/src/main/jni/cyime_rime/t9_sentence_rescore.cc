@@ -9,8 +9,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <learned_evidence.h>
-#include <rime/dict/user_dictionary.h>
 #include <rime/gear/poet.h>
 #include <utf8.h>
 #include <rime/gear/script_translator.h>
@@ -598,22 +596,13 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
     // CyIME (learned_evidence.h): a learned word's picks raised its dictionary weight by evidence_bonus. The word
     // model scores the text by its own estimate and knows nothing of the picks, so a share of the bonus is added for
     // every learned word the model has (t9/learned_evidence_share; a word the model lacks is scored by its dictionary
-    // weight above, picks included). That is all a learned word gets in the choice of the sentence. The model scores
-    // the text whatever its reading, so the bonus is measured from the likelier of the dictionary's weight for this
-    // reading and the model's own ln P of the text (LearnedTextBonus).
+    // weight above, picks included). That is all a learned word gets in the choice of the sentence.
     const double learned_share = q.translator ? q.translator->learned_evidence_share() : 0.0;
-    const double learned_prior = q.translator && q.translator->user_dict()
-        ? q.translator->user_dict()->evidence_prior() : 0.0;
     auto learned_bonus = [&](const Sentence& sentence) {
       double bonus = 0;
-      if (learned_share > 0 && learned_prior > 0)
-        for (const auto& word : sentence.components()) {
-          if (!(word.evidence_bonus > 0)) continue;
-          const int32_t id = word_id(word.text);
-          if (id == ::T9NgramModel::kUnseen) continue;
-          bonus += cyime::LearnedTextBonus(word.evidence_bonus, word.evidence / learned_prior,
-                                           ngram->LogProb(::T9NgramModel::kUnseen, id));
-        }
+      if (learned_share > 0)
+        for (const auto& word : sentence.components())
+          if (word.evidence_bonus > 0 && word_id(word.text) != ::T9NgramModel::kUnseen) bonus += word.evidence_bonus;
       return bonus;
     };
     auto total = [&](const Sentence& sentence) {
