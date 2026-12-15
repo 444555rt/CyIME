@@ -92,21 +92,18 @@ class LandscapeImeWorkflowTest {
             // 调节面板开着时没有底部拖动条（FloatingKeyboardContainer：previewRect 不为空就不画 DragBar），
             // 移动悬浮键盘是拖调节框的内部（它的说明就是「拖动内部移动悬浮键盘」）。
             // 调节框铺满整个输入法窗口，框的正中不一定在卡片上；按在卡片外不算移动（KeyboardResizeOverlay「框外不是移动区域」），
-            // 卡片正中又是调节面板。按在卡片左侧、躲开边角热区（36dp）的地方，分 13 步拖，像手指一样。
+            // 卡片正中又是调节面板。按在卡片左侧、躲开边角热区（36dp）的地方。
+            // 用系统的 input swipe 拖（屏幕坐标），和 12-15 模拟器上的手动试验同一种注入：那次卡片和「确认」一起移了约 86px，
+            // 拖动条对照组约 88px；同样的位置用 Compose 的 performTouchInput 分步拖，卡片 701→701 一点不动（26ui4b）。
             val cardBefore = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode()
-            val frameNode = rule.onNodeWithTag("keyboard-resize-frame").fetchSemanticsNode()
-            val grab = Offset(cardBefore.positionOnScreen.x - frameNode.positionOnScreen.x + 48f * density,
-                cardBefore.positionOnScreen.y - frameNode.positionOnScreen.y + cardBefore.size.height / 2f)
-            rule.onNodeWithTag("keyboard-resize-frame").performTouchInput {
-                down(grab)
-                repeat(13) { moveBy(Offset(-5f, -30f / 13f) * density, delayMillis = 16) }
-                up()
-            }
+            val grabX = (cardBefore.positionOnScreen.x + 48f * density).toInt()
+            val grabY = (cardBefore.positionOnScreen.y + cardBefore.size.height / 2f).toInt()
+            shell("input swipe $grabX $grabY ${grabX - (65f * density).toInt()} ${grabY - (30f * density).toInt()} 600")
             rule.waitForIdle()
             val after = rule.onNodeWithContentDescription("确认").fetchSemanticsNode().positionOnScreen
             val cardAfter = rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).fetchSemanticsNode().positionOnScreen
             // 分开报：卡片没动 = 拖动没被认出来；卡片动了面板没跟 = 产品问题。
-            assertTrue("拖调节框内部要能移动悬浮卡片：卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}，按在框内 $grab",
+            assertTrue("拖调节框内部要能移动悬浮卡片：卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}，按在屏幕 ($grabX,$grabY)",
                 kotlin.math.abs(cardAfter.x - cardBefore.positionOnScreen.x) > 10 * density)
             assertTrue("调节面板必须随键盘左右移动：确认 x ${before.x} → ${after.x}，卡片 x ${cardBefore.positionOnScreen.x} → ${cardAfter.x}",
                 kotlin.math.abs(after.x - before.x) > 10 * density)
