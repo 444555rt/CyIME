@@ -40,7 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "com.cyletix.cyime"
 GATE_VERSION = 2  # 2：加了 latency，旧回执不认
-NATIVE_FILTER = "*NgramModel*:*LearnedSpelling*"
+NATIVE_FILTER = "*NgramModel*:*LearnedSpelling*:*LearnedEvidence*"
 SHOW_HIDE_ROUNDS = 5
 # 预算里的方案名 -> 驱动写的日志名（latency-<名>.log、meta-<名>.json）
 LATENCY_RUNS = {"26键": "full", "14键": "k14", "小鹤": "flypy", "九键": "t9"}
@@ -160,8 +160,15 @@ class Gate:
         self.r.run([sys.executable, "-I", "scripts/p0_lint.py"])
         return ""
 
+    def learning(self):
+        # 带真实学习记录回放的回执（scripts/learning_gate.py）：学习不能把首选带得比新装差。回放在 Linux 本地引擎上
+        # 跑，这里只核对回执是给现在这份引擎源码出的、三种布局都过了。
+        proc = self.r.run([sys.executable, "-I", "scripts/learning_gate.py", "check"])
+        return proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
+
     def script_tests(self):
-        for script in ("scripts/test_p0_lint.py", "scripts/test_p0_gate.py", "scripts/test_latency_gate.py"):
+        for script in ("scripts/test_p0_lint.py", "scripts/test_p0_gate.py", "scripts/test_latency_gate.py",
+                       "scripts/test_learning_gate.py"):
             self.r.run([sys.executable, "-I", script])
         return ""
 
@@ -355,6 +362,7 @@ class Gate:
         self.step("scripts", self.script_tests)
         self.step("unit", self.unit)
         self.step("native", self.native)
+        self.step("learning", self.learning)
         self.step("latency", self.latency)
         self.step("smoke", self.smoke)
         if self.git("rev-parse", "HEAD") != commit or self.git("status", "--porcelain", "--untracked-files=no"):

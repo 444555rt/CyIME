@@ -593,8 +593,21 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
       const auto& words = sentence.components();
       return std::count_if(words.begin(), words.end(), [](const DictEntry& word) { return word.near_homophone; });
     };
+    // CyIME (learned_evidence.h): a learned word's picks raised its dictionary weight by evidence_bonus. The word
+    // model scores the text by its own estimate and knows nothing of the picks, so a share of the bonus is added for
+    // every learned word the model has (t9/learned_evidence_share; a word the model lacks is scored by its dictionary
+    // weight above, picks included). That is all a learned word gets in the choice of the sentence.
+    const double learned_share = q.translator ? q.translator->learned_evidence_share() : 0.0;
+    auto learned_bonus = [&](const Sentence& sentence) {
+      double bonus = 0;
+      if (learned_share > 0)
+        for (const auto& word : sentence.components())
+          if (word.evidence_bonus > 0 && word_id(word.text) != ::T9NgramModel::kUnseen) bonus += word.evidence_bonus;
+      return bonus;
+    };
     auto total = [&](const Sentence& sentence) {
-      return score(sentence) + rime_weight * sentence.weight() - near_penalty * near_words(sentence);
+      return score(sentence) + rime_weight * sentence.weight() - near_penalty * near_words(sentence) +
+             learned_share * learned_bonus(sentence);
     };
     deque<an<Sentence>> pool;
     for (const auto& sentence : *sentences)
@@ -704,8 +717,12 @@ void T9RescoreSentences(const T9ScriptQuery& q, const T9NgramModel* ngram, bool 
         const int min_c = std::max(4, kv_opts->min_syllables);
         if (nchars < min_c || nchars > 36) return false;
         if (nchars == 4 && s->components().size() < 2) return false;
-        return std::none_of(s->components().begin(), s->components().end(), [](const DictEntry& w) {
-          return w.commit_count > 0 || w.IsPredictiveMatch();
+        // A sentence with a learned word was kept from the sentence model ("preserves user-learned entries"): with
+        // his dictionary that was 106 of 545 sentences the model could have corrected, and most of the 37 first
+        // choices lost. With t9/learned_evidence_prior the picks are in the score the model's gain is added to.
+        const bool learned_out = !(q.translator && q.translator->learned_evidence());
+        return std::none_of(s->components().begin(), s->components().end(), [&](const DictEntry& w) {
+          return (learned_out && w.commit_count > 0) || w.IsPredictiveMatch();
         });
       };
       if (kv_ok(incumbent) && std::isfinite(incumbent_score)) {

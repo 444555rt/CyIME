@@ -69,6 +69,11 @@ struct T9ScriptOptions {
   double t9_ngram_user_weight_ = 0.05;
   // t9/ngram_user_input_weight: share of recent picks among the spelled-out words that cover the whole input.
   double t9_ngram_user_input_weight_ = 0;
+  // t9/learned_evidence_prior, t9/learned_evidence_share (librime-t9/src/learned_evidence.h): with a prior above 0 a
+  // learned word's picks are in its weight as evidence, and the word model's score of a learned word takes this share
+  // of what they added (DictEntry::evidence_bonus) in place of the user layer above.
+  double t9_learned_evidence_prior_ = 0;
+  double t9_learned_evidence_share_ = 0.5;
   double t9_ngram_dictionary_prior_ = 0;
   bool t9_ngram_sentence_start_ = false;
   // t9/whole_word_weight_margin (ln units, 0 = off): when the first sentence is one dictionary word spelling the whole

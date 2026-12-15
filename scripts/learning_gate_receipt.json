@@ -1,0 +1,82 @@
+{
+  "gateVersion": 1,
+  "fingerprint": "485f9e4809214f6a877b3502dd1c560bf135d8579157a5770ffa8a074ca9aa03",
+  "corpusSha256": "af49feb73ccdf9c9d525ed60a6cc301e85292ed3b4bb076e2feb9d95e6a22b94",
+  "userDictSha256": "f3c17464f5d5beb7a00cbc8a9903dcd9039270fd9efd29c85549654a89e95413",
+  "allowedLost": 3,
+  "allowedScore": 0.5,
+  "layouts": {
+    "26键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 544,
+        "score4": 85.04
+      },
+      "learned": {
+        "first": 543,
+        "score4": 84.92
+      },
+      "lost": [
+        "约",
+        "有点半杆子的味道"
+      ],
+      "won": [
+        "字"
+      ],
+      "passed": true
+    },
+    "14键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 437,
+        "score4": 68.06
+      },
+      "learned": {
+        "first": 439,
+        "score4": 68.44
+      },
+      "lost": [
+        "如果你有时间的话就过来吧",
+        "约",
+        "我打了满满一盘",
+        "先买一本回去看看",
+        "不是上次同一张啊",
+        "穿了两天就开线了",
+        "这个还真问着我了"
+      ],
+      "won": [
+        "回头再说吧",
+        "我妈让我早点回家",
+        "字",
+        "你那张表做完了",
+        "我妈早上也这么跟我说",
+        "还是北方人呢好像",
+        "真是能省的都省了",
+        "比如如家快捷酒店",
+        "一个劲的坑消费者"
+      ],
+      "passed": true
+    },
+    "九键": {
+      "sentences": 650,
+      "fresh": {
+        "first": 485,
+        "score4": 78.73
+      },
+      "learned": {
+        "first": 483,
+        "score4": 78.42
+      },
+      "lost": [
+        "裤子和图片有区别",
+        "搞活动的准没好货",
+        "下次实在不想住了"
+      ],
+      "won": [
+        "你说得对"
+      ],
+      "passed": true
+    }
+  },
+  "passed": true
+}

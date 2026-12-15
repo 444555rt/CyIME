@@ -318,6 +318,8 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
   if (!total) return false;
   T9_WORK_COUNT(joint_decodes);
   const auto& input = q.input;
+  // Learned words weigh as the dictionary's word with their picks added (learned_evidence.h).
+  const bool evidence = o.t9_learned_evidence_prior_ > 0 && user_dict && user_dict->evidence_prior() > 0;
   const bool single_t9_key = input.size() == 1 &&
                              input.front() >= '2' && input.front() <= '9';
   // A first key is still ambiguous between several initials and a complete
@@ -910,12 +912,15 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
               lp = o.t9_ngram_->Chain(previous->lm_prev, previous->lm_id, first, o.t9_ngram_sentence_start_,
                                     lm.parts, &lm_prev, &lm_id,
                                     lm.typo || lm.typo_follow ? o.t9_ngram_typo_bigrams_.get() : nullptr);
-              if (o.t9_ngram_dictionary_prior_ > 0 && std::isfinite(entry->weight) && !typo_unconfirmed) {
+              // With t9/learned_evidence_prior a learned word's weight inside a sentence is the dictionary's with
+              // its picks added (DictEntry::sentence_weight), read here like any dictionary weight.
+              const double word_weight = evidence && entry->evidence > 0 ? entry->sentence_weight : entry->weight;
+              if (o.t9_ngram_dictionary_prior_ > 0 && std::isfinite(word_weight) && !typo_unconfirmed) {
                 // A dictionary (or cell-pack) word the corpus never contained: its dictionary
                 // frequency is the only evidence for the whole word, so mix it in as a unigram
                 // probability of the entry, like the user layer; the chain of parts keeps 1-μ.
                 lp = std::log((1 - o.t9_ngram_dictionary_prior_) * std::exp(lp) +
-                              o.t9_ngram_dictionary_prior_ * std::exp(entry->weight));
+                              o.t9_ngram_dictionary_prior_ * std::exp(word_weight));
               }
             } else if (first) {
               lm_id = lm.id;
@@ -937,6 +942,15 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
                   ? o.t9_ngram_->LogProb(previous->lm_id, lm.id)
                   : o.t9_ngram_->LogProb3(previous->lm_prev, previous->lm_id, lm.id);
             }
+            if (evidence) {
+              // CyIME (learned_evidence.h): the user layer below gave a learned word a floor that ignored the words
+              // around it (λ·P(user): with λ 0.3 a word picked lately was never less likely than ln 0.00075 = -7.2
+              // anywhere, and it skipped P(reading | word)), so sentences rebuilt after a pause drifted to picked
+              // words. A learned word now gets the model's own score plus a share of what its picks added to its
+              // dictionary weight, and nothing else.
+              if (!typo_unconfirmed && lm.parts.empty()) lp += o.t9_learned_evidence_share_ * entry->evidence_bonus;
+              score += lm.reading;
+            } else {
             if (entry->commit_count > 0 && o.t9_ngram_user_weight_ > 0 && !typo_unconfirmed) {
               // User layer: P = (1-λ)·P(base) + λ·P(user), where P(user) is the user dictionary's own
               // estimate (commit share plus a recency term that fades over a few hundred commits).
@@ -946,11 +960,13 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
             }
             // P(reading | word): the user's own entries were learned with this reading.
             if (entry->commit_count <= 0) score += lm.reading;
+            }
             score += lp;
           } else {
             score += Grammar::Evaluate(
                 previous->text.empty() ? preceding : previous->text,
-                entry->text, entry->weight, static_cast<size_t>(end.first) == total, o.t9_grammar_.get());
+                entry->text, evidence && entry->evidence > 0 ? entry->sentence_weight : entry->weight,
+                static_cast<size_t>(end.first) == total, o.t9_grammar_.get());
             // Discourage over-segmentation.
             score -= o.t9_word_penalty_;
           }
@@ -1276,7 +1292,7 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
     const double kOldPick = 0.5 * std::exp(-300.0 / 200) * (1 - std::exp(-0.005));
     const double present = user_dict ? static_cast<double>(user_dict->tick()) + 1 : 0;
     auto recent = [&](const an<DictEntry>& entry) {
-      const double p = std::min(1.0, std::exp(entry->weight));
+      const double p = std::min(1.0, std::exp(entry->evidence > 0 ? entry->user_weight : entry->weight));
       const double m = present > 0 ? entry->commit_count / present * std::pow(1 - std::exp(-present / 10000), 10) : 0;
       return m < 0.5 ? 0.5 * std::max(0.0, p - m) / (0.5 - m) : 0.0;
     };
@@ -1309,7 +1325,7 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
       double best = 0;
       for (const auto& entry : learned)
         if (entry->text == line->text && entry->code == line->code && spelled_word(entry))
-          best = std::max(best, entry->learned);
+          best = std::max(best, std::max(entry->learned, entry->evidence));
       return best;
     };
     auto eligible = [&](const an<T9Line>& line) {
@@ -1511,8 +1527,8 @@ bool T9DecodeJoint(const T9ScriptQuery& q, const T9ScriptOptions& o, bool (*is_n
         line->matched_length + 1e-9 >= total &&
         line->code.size() >= min_kv_syl && line->code.size() <= 36 &&
         (line->code.size() >= 5 || components.size() >= 2) &&
-        !std::any_of(components.begin(), components.end(), [](const auto& part) {
-          return part->entry->commit_count > 0 || part->entry->IsPredictiveMatch();
+        !std::any_of(components.begin(), components.end(), [&](const auto& part) {
+          return (!evidence && part->entry->commit_count > 0) || part->entry->IsPredictiveMatch();
         });
     paths.push_back({*sentence, line->prior, coverage, line.get() == displaced_line, kv_eligible});
     if (paths.size() >= effective_result_budget) break;
