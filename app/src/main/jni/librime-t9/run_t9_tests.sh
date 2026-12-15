@@ -123,6 +123,7 @@ if [ -n "$ANDROID_SERIAL" ]; then
     REPO_FILES="app/src/main/jni/cmake/RimeDictionary.patch patches/cyime-librime.patch
         app/src/main/jni/cyime_rime/t9_sentence_rescore.cc app/src/main/jni/cyime_rime/t9_joint_decoder.cc
         app/src/main/assets/rime_chinese/pinyin_14jian.schema.yaml app/src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml
+        app/src/main/assets/rime_chinese/t9_pinyin.schema.yaml
         app/build-logic/tasks-chinese.gradle.kts"
     $ADB shell "rm -rf ${REMOTE} && mkdir -p ${REMOTE}/tmp" >/dev/null
     $ADB push "$(winpath "${BUILD_DIR}/t9_test")" "${REMOTE}/t9_test" >/dev/null
