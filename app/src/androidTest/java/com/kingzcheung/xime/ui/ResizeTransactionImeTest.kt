@@ -182,7 +182,10 @@ class ResizeTransactionImeTest {
         rule.chooseModeThroughLanguageAndPanel(id)
     }
 
-    /** 固定、悬浮各存一份透明度：切回固定显示固定自己的值（这里是 0%），悬浮设的 40% 不被改写（12-14）。 */
+    /**
+     * 固定、悬浮各存一份透明度：切回固定显示固定自己的值（不透明，标签「透明度 0%」），悬浮设的不透明度 0.4
+     * （标签「透明度 60%」）不被改写（12-14）。面板标签显示的是透明度 = 1 − 不透明度。
+     */
     @Test fun dockingPreviewsFixedOwnOpacityAndKeepsFloatingOpacity() {
         chooseMode(InputModes.ENGLISH)
         rule.onNodeWithContentDescription("键盘调节").performClick()
@@ -214,10 +217,10 @@ class ResizeTransactionImeTest {
         assertEquals("docking must not rewrite the floating opacity",
             0.4f, SettingsPreferences.getKeyboardOpacity(context, true, landscape), 0.001f)
 
-        // 再切回悬浮：还是刚才设的 40%，不是 0%。
+        // 再切回悬浮：还是刚才设的不透明度 0.4，标签「透明度 60%」，不是固定那份的 0%。
         rule.onNodeWithContentDescription("键盘调节").performClick()
         rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        assertShownSoon("透明度 40%")
+        assertShownSoon("透明度 60%")
         shell("input keyevent KEYCODE_BACK")
         rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
