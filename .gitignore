@@ -30,6 +30,7 @@ app/src/main/jni/boost*
 app/src/main/jni/onnxruntime/
 app/src/main/jniLibs/
 app/src/main/jni/librime-t9/build_test/
+app/src/main/jni/librime-t9/build_test_android_*/
 app/release
 # Large archives
 *.tar.xz

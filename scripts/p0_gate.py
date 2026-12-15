@@ -7,7 +7,8 @@
   1. lint      scripts/p0_lint.py：会在边界条件下崩的写法只许减不许增，remember 放在 && 后面一处都不许有
   2. scripts   scripts/test_p0_lint.py、test_p0_gate.py、test_latency_gate.py：检查脚本和门禁本身没坏
   3. unit      scripts/p0_tests.txt 里的单元测试（每个历史 P0 的回归测试 + 布局尺寸属性测试 + 故障注入）
-  4. native    整句模型文件损坏的故障注入（librime-t9 NgramModel 测试）；学过的词没打全不压打全的词（LearnedSpelling，12-14 九键 9474）
+  4. native    整句模型文件损坏的故障注入（librime-t9 NgramModel 测试）；学过的词没打全不压打全的词（LearnedSpelling，12-14 九键 9474）。
+               Windows 上用 SDK 里的 NDK 编，推到测试设备上跑（run_t9_tests.sh --android）
   5. latency   把要发的包（给了两版时测大的那个，即完整版）装到测试设备，按固定按键流打字录每键耗时，
                scripts/latency_gate.py 判：先算没生效、超过 latency_budget.json、比上一版慢，都不过
   6. smoke     Release 包装到测试设备上：切到本输入法、点输入框弹键盘、打字上屏、收起再弹 5 次、
@@ -183,8 +184,14 @@ class Gate:
             shell = str(bash)
         else:
             shell = shutil.which("bash") or "bash"
-        self.r.run([shell, str(script), "-f", NATIVE_FILTER], timeout=3600)
-        return NATIVE_FILTER
+        args = [shell, str(script), "-f", NATIVE_FILTER]
+        if os.name == "nt":
+            # Windows 电脑上没有本机 C++ 编译器（以前的 build_test 是 WSL 编的）：用 SDK 里的 NDK 编，推到测试设备的
+            # /data/local/tmp 跑，跑完删掉；不碰应用和设置。
+            self.require_device()
+            args += ["--android", self.serial]
+        self.r.run(args, timeout=3600)
+        return NATIVE_FILTER + ("（设备上跑）" if os.name == "nt" else "")
 
     def require_device(self):
         forbidden = {s.strip() for s in os.environ.get("CYIME_P0_FORBIDDEN_SERIALS", "").split(",") if s.strip()}
