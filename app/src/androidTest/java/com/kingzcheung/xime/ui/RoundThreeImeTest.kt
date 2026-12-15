@@ -51,6 +51,8 @@ class RoundThreeImeTest {
             // Written for a portrait phone (portrait settings, 九键末行 gap): turn a landscape tablet portrait.
             instrumentation.freezeOrientation(landscape = false)
             SettingsPreferences.setShowCandidateCancelButton(context, true)
+            // 工具栏用固定的一组（toolbar_buttons 测完还原）：不随设备上存的工具栏变，也不放「语音」（语音转文本关着时它不出现）。
+            SettingsPreferences.setToolbarButtons(context, listOf("schema", "emoji", "edit", "clipboard", "handwriting_lookup"))
             val (userDir, sharedDir) = RimeConfigHelper.initializeRimeDataAsync(context)
             engine.initialize(userDir, sharedDir)
             assertTrue(RimeConfigHelper.ensureDeployment(context))
@@ -197,7 +199,9 @@ class RoundThreeImeTest {
 
             assertTrue("本回归需先安装市场手写模型", com.kingzcheung.xime.handwriting.HandwritingEngine.hasModel(context))
             val toolbarTop = rule.onNodeWithContentDescription("手写").fetchSemanticsNode().positionOnScreen.y
-            val stableToolbarLabels = listOf("输入方案", "表情", "编辑", "剪贴板", "手写", "语音")
+            // 按钮的说明就是 ToolbarButton 的 label；原来写的「输入方案」，按钮上一直是「输入方式」（26ui5 :202 找不到）。
+            val stableToolbarLabels = listOf(com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA, com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI, com.kingzcheung.xime.keyboard.ToolbarButton.EDIT, com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD,
+                com.kingzcheung.xime.keyboard.ToolbarButton.HANDWRITING_LOOKUP).map { it.label }
             val beforeHandwritingToolbar = stableToolbarLabels.map {
                 rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot
             }
@@ -410,7 +414,7 @@ class RoundThreeImeTest {
             rule.onNodeWithTag("keyboard-overlay").assertDoesNotExist()
 
             // 真实服务回调保存顺序，关闭重开后仍显示同一顺序。
-            rule.onNodeWithContentDescription("输入方案").performClick()
+            rule.onNodeWithContentDescription(com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA.label).performClick()
             rule.onAllNodesWithContentDescription("返回").assertCountEquals(1)
             rule.onNodeWithTag("profile-more").performClick()
             rule.onNodeWithText("组合顺序").performClick()
@@ -458,15 +462,15 @@ class RoundThreeImeTest {
             rule.onAllNodesWithContentDescription("返回").assertCountEquals(1)
             rule.onNodeWithContentDescription("关闭菜单").assertDoesNotExist()
             rule.onNodeWithContentDescription("展开菜单").assertDoesNotExist()
-            rule.onNodeWithTag("menu-item:表情").assertIsDisplayed()
+            rule.onNodeWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI.id}").assertIsDisplayed()
             Thread.sleep(2200) // 等高度调整Toast退场，截图完整显示两排菜单。
             screenshot("menu-compact-grid")
-            rule.onNodeWithTag("menu-item:输入方案").performClick()
+            rule.onNodeWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA.id}").performClick()
             screenshot("audit-short-schema-grid")
             rule.onNodeWithContentDescription("返回").performClick()
-            rule.onNodeWithTag("menu-item:输入方案").assertIsDisplayed()
+            rule.onNodeWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.SCHEMA.id}").assertIsDisplayed()
             rule.onNodeWithTag("menu-pages", useUnmergedTree = true).performTouchInput { swipeLeft() }
-            rule.onNodeWithTag("menu-item:设置").assertIsDisplayed()
+            rule.onNodeWithTag("menu-item:${com.kingzcheung.xime.keyboard.ToolbarButton.SETTINGS.id}").assertIsDisplayed()
             screenshot("menu-settings-page")
             rule.onNodeWithContentDescription("返回").performClick()
             rule.onNodeWithTag("keyboard-overlay").assertDoesNotExist()
