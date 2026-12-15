@@ -141,4 +141,27 @@ class KeySlidesTest {
         assertEquals(KeySlide.OFF, base.copy(cornerSymbolInput = false).withKeySlide(SlideKeyboard.T9, KeySlide.GLIDE)
             .toggleKeySlide(SlideKeyboard.T9, KeySlide.GLIDE, false).keySlides.t9)
     }
+
+    /**
+     * 「上下滑输入符号」关着的老用户升级：各键盘迁成「关」，键盘上那一份不能把角标改成长按，否则打字键算作滑动被接管，
+     * 「滑到哪个键就按哪个键」（他 11-14）和字母上自设的上下滑动作都没了（KeyButton 的 slideTaps / nonCornerSlide）。
+     * 这里守的是 slideTaps 读的偏好那几项：没有角标滑动、不是长按角标、没有别的滑动、整个键盘不移光标。
+     */
+    @Test fun upgradeWithCornersOffKeepsSlideToAnotherKey() {
+        val legacy = flags.copy(mergedLetters = false)
+        val prefs = KeyboardInputPreferences(cornerSymbolInput = false,
+            keySlides = KeySlides.migrate(legacy, cornerOn = false)).withLegacyFromSlides()
+        for (kb in SlideKeyboard.entries) {
+            assertEquals("$kb 迁成关", KeySlide.OFF, prefs.keySlides[kb])
+            val view = prefs.forSlideKeyboard(kb)
+            assertFalse("$kb 不能把角标改成长按", view.cornersOnLongPress)
+            assertFalse("$kb 没有角标滑动", view.cornerSwipeActive)
+            assertFalse(view.glideTyping || view.chineseGlideTyping || view.t9GlideTyping || view.t9FlickLetters ||
+                view.fourteenLetterSwipe || view.strokeAssistSlide || view.keyboardHandwriting)
+            assertTrue(view.cursorGesture != CursorGestureMode.KEYBOARD)
+        }
+        // 角标开着却选了「关」：角标照旧改长按（键上滑动不做事）。
+        val cornersOn = KeyboardInputPreferences(keySlides = KeySlides(t9 = KeySlide.OFF)).withLegacyFromSlides()
+        assertTrue(cornersOn.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
+    }
 }

@@ -264,7 +264,11 @@ fun KeyboardInputPreferences.forSlideKeyboard(keyboard: SlideKeyboard?): Keyboar
     val slide = keyboard?.let { keySlides[it] }
     val keepCursorSpace = if (cursorGesture == CursorGestureMode.KEYBOARD)
         (if (spaceHold == SpaceHoldAction.CURSOR) CursorGestureMode.SPACE else CursorGestureMode.NONE) else cursorGesture
-    val cornerOwns = slide == null || slide == KeySlide.CORNER || slide == KeySlide.KEY_LETTERS && keyboard == SlideKeyboard.MERGED
+    // 「关」而角标也关着（「上下滑输入符号」关的老用户升级后各键盘迁成「关」，KeySlides.migrate）：没有角标要挪去长按。
+    // 当成长按会把打字键算作滑动被接管（KeyButton 的 nonCornerSlide）：「滑到哪个键就按哪个键」（他 11-14）没了，
+    // 给字母设的上下滑动作（撤销、复制）也被收进长按，和 1.16.11 不一样（12-15 设置页线程查出，ceb9c64 起）。
+    val cornerOwns = slide == null || slide == KeySlide.CORNER || slide == KeySlide.KEY_LETTERS && keyboard == SlideKeyboard.MERGED ||
+        slide == KeySlide.OFF && !cornerSymbolInput
     return copy(
         glideTyping = slide == KeySlide.GLIDE && keyboard == SlideKeyboard.OTHER_LETTERS,
         chineseGlideTyping = slide == KeySlide.GLIDE && keyboard == SlideKeyboard.CHINESE_LETTERS,
