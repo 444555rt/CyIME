@@ -19,8 +19,11 @@ internal class SpeechPolicy(val models: Map<String, Model>, val pairs: Map<Strin
     class Model(val id: String, val streaming: Boolean, val cer: Map<String, Double>, val rtf: Map<String, Double>) {
         fun supports(language: String) = language in cer
     }
-    class Pair(val fuse: Boolean, val cer: Double, val secondAlone: Double)
-    class Scenario(val budgetSec: Double, val segmentSec: Double, val background: Boolean)
+    /** [how]：fusion = 逐处融合；gate = 按窗口把关（电脑上日语会议的 Whisper turbo，安卓没有这条路）。 */
+    class Pair(val fuse: Boolean, val cer: Double, val secondAlone: Double, val how: String = "fusion", val minSimilarity: Double = 0.0)
+    /** [long]：长录音（会议、录音转写），先查「语言-long」那一栏。[windowSec]：第二遍把相邻段合到多长再听。 */
+    class Scenario(val budgetSec: Double, val segmentSec: Double, val background: Boolean, val long: Boolean = false,
+        val windowSec: Map<String, Double> = emptyMap())
 
     fun pair(language: String, first: String, second: String): Pair? = pairs[language]?.get("$first>$second")
 
@@ -39,14 +42,19 @@ internal class SpeechPolicy(val models: Map<String, Model>, val pairs: Map<Strin
             val pairs = ps.keys().asSequence().associateWith { lang ->
                 val l = ps.getJSONObject(lang)
                 l.keys().asSequence().associateWith { k ->
-                    l.getJSONObject(k).let { Pair(it.getBoolean("fuse"), it.getDouble("cer"), it.getDouble("secondAlone")) }
+                    l.getJSONObject(k).let { Pair(it.getBoolean("fuse"), it.getDouble("cer"), it.getDouble("secondAlone"),
+                        it.optString("how", "fusion"), it.optDouble("minSimilarity", 0.0)) }
                 }
             }
             val os = o.getJSONObject("draftOrder")
             val order = os.keys().asSequence().associateWith { lang -> os.getJSONArray(lang).let { a -> List(a.length()) { a.getString(it) } } }
             val ss = o.getJSONObject("scenarios")
             val scenarios = ss.keys().asSequence().associateWith { k ->
-                ss.getJSONObject(k).let { Scenario(it.getDouble("budgetSec"), it.getDouble("segmentSec"), it.getBoolean("background")) }
+                ss.getJSONObject(k).let { s ->
+                    val w = s.optJSONObject("windowSec")
+                    Scenario(s.getDouble("budgetSec"), s.getDouble("segmentSec"), s.getBoolean("background"), s.optBoolean("long", false),
+                        w?.keys()?.asSequence()?.associateWith { w.getDouble(it) } ?: emptyMap())
+                }
             }
             return SpeechPolicy(models, pairs, order, scenarios)
         }
@@ -82,6 +90,15 @@ internal object SpeechPlanner {
         SpeechModelCatalog.ZIPFORMER_JA -> "zipformer-ja-fp32"
         SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "zipformer-ja-int8"
         else -> null
+    }
+
+    /**
+     * 这一场景查表里哪一栏：长录音（会议、录音转写）有「语言-long」那一栏就查它（ja-long：会议录音上的实测），没有就查短句那一栏。
+     * 两把尺子不混着比。与 Windows SpeechPlanner.Column 同一规则。
+     */
+    fun column(policy: SpeechPolicy, scenario: SpeechScenario, language: String): String {
+        val longer = "$language-long"
+        return if (policy.scenarios[scenario.id]?.long == true && policy.models.values.any { it.supports(longer) }) longer else language
     }
 
     /** 调度用哪种语言：认出来的语言优先，否则用设置里的语言；「中英自动」没认出时按中文。 */
@@ -121,9 +138,12 @@ internal object SpeechPlanner {
     fun plan(policy: SpeechPolicy, scenario: SpeechScenario, language: String, tier: DeviceTier, installed: Set<String>,
         rtf: (String) -> Double? = { null }): SpeechPlan? {
         val sc = policy.scenarios[scenario.id] ?: return null
+        @Suppress("NAME_SHADOWING") val language = column(policy, scenario, language)
         fun usable(id: String) = id in installed && policy.models[id]?.supports(language) == true
         fun speed(id: String) = rtf(id) ?: policy.models.getValue(id).rtf[tier.id] ?: Double.MAX_VALUE
         fun fits(id: String): Boolean {
+            // 这类设备上没量过速度的（如 Whisper turbo 只在电脑显卡上量过）不排进去。
+            if (rtf(id) == null && policy.models.getValue(id).rtf[tier.id] == null) return false
             val r = speed(id)
             if (sc.background && sc.budgetSec >= 0) return r < 1.0   // 后台改：只要跟得上录音
             return sc.budgetSec < 0 || r * sc.segmentSec <= sc.budgetSec
@@ -145,7 +165,7 @@ internal object SpeechPlanner {
             options.add(SpeechPlan(draft, listOf(SpeechPlan.Step(r1, f1)), c1))
             // 两步：第一步直接用 r1 的结果（不与初稿融合），第二步的实测（r1>r2 这一对）才成立。
             for (r2 in refiners) {
-                if (r2 == r1) continue
+                // 同一个模型再听一遍（r2 == r1）只有表里量过这一对（如日语会议合窗再听）才算。
                 val p = policy.pair(language, r1, r2) ?: continue
                 val (c2, f2) = if (p.fuse && canFuse) p.cer to true else p.secondAlone to false
                 options.add(SpeechPlan(draft, listOf(SpeechPlan.Step(r1, false), SpeechPlan.Step(r2, f2)), c2))
@@ -201,10 +221,10 @@ internal object SpeechPlanner {
      * 小字，几种语言并排（设置页不分语言的那几项用）：[canFuse] = 这条路径上有没有逐处融合（安卓录音转文字、字幕的千问
      * 走的是把关器替换，不是融合，传 false），错字率按实际走的路径取：没有融合就是最后一个模型单独的数。
      */
-    fun numbersByLanguage(policy: SpeechPolicy, id: String, canFuse: Boolean, tier: DeviceTier,
+    fun numbersByLanguage(policy: SpeechPolicy, scenario: SpeechScenario, id: String, canFuse: Boolean, tier: DeviceTier,
         languages: List<kotlin.Pair<String, String>> = listOf("zh" to "中文", "en" to "英文", "ja" to "日语")): String {
         val cers = languages.joinToString(" / ") { (code, name) ->
-            val c = evaluate(policy, code, id, canFuse).expectedCer
+            val c = evaluate(policy, column(policy, scenario, code), id, canFuse).expectedCer
             name + if (c.isNaN()) " 没测过" else " %.1f%%".format(java.util.Locale.ROOT, c)
         }
         val speed = speed(policy, evaluate(policy, languages.first().first, id, canFuse), tier)
@@ -217,7 +237,7 @@ internal object SpeechPlanner {
         fun name(m: String) = when (m) {
             "paraformer" -> "Paraformer"; "zipformer" -> "Zipformer 中文"; "sensevoice" -> "SenseVoice"
             "qwen3" -> "千问 0.6B"; "zipformer-ja-fp32" -> "日语 Zipformer 原版"; "zipformer-ja-int8" -> "日语 Zipformer 轻量"
-            "xasr" -> "X-ASR 整句"; "xstream" -> "X-ASR 流式"; else -> m
+            "xasr" -> "X-ASR 整句"; "xstream" -> "X-ASR 流式"; "whisper-turbo" -> "Whisper turbo（显卡）"; else -> m
         }
         return (listOfNotNull(draft) + steps).joinToString(" → ", transform = ::name)
     }
@@ -226,5 +246,5 @@ internal object SpeechPlanner {
     fun choose(policy: SpeechPolicy, scenario: SpeechScenario, language: String, tier: DeviceTier, installed: Set<String>,
         choice: String?, rtf: (String) -> Double? = { null }): SpeechPlan? =
         if (choice.isNullOrEmpty() || choice == AUTO) plan(policy, scenario, language, tier, installed, rtf)
-        else evaluate(policy, language, choice, ACOUSTIC_SCORER in installed)
+        else evaluate(policy, column(policy, scenario, language), choice, ACOUSTIC_SCORER in installed)
 }

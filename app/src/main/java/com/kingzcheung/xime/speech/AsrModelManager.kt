@@ -266,8 +266,8 @@ class AsrModelManager(private val context: Context) {
     }.getOrDefault("")
 
     /** 设置页「千问再听」那几项的小字：中英日并排，按这条路径实际有没有融合取数（见 [SpeechPlanner.numbersByLanguage]）。 */
-    internal fun pathNumbers(id: String, canFuse: Boolean): String = runCatching {
-        SpeechPlanner.numbersByLanguage(SpeechPolicy.load(context), id, canFuse, DeviceTier.PHONE)
+    internal fun pathNumbers(scenario: SpeechScenario, id: String, canFuse: Boolean): String = runCatching {
+        SpeechPlanner.numbersByLanguage(SpeechPolicy.load(context), scenario, id, canFuse, DeviceTier.PHONE)
     }.getOrDefault("")
 
     /** 组合里的模型是不是都下载完整了。 */

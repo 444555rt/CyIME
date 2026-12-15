@@ -196,10 +196,31 @@ class EvidenceFusionTest {
     // 小字按实际走的路径取数（Windows 0007 在电脑上发现：没有融合那一步时仍按融合取数）。安卓千问走把关器替换、不融合。
     @Test fun pathNumbers_followTheRealPath() {
         assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 17.3% · 每秒语音算 1.37 秒",
-            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
+            SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
         assertEquals("错字率 中文 8.9% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
-            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice", true, DeviceTier.PHONE))
+            SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice", true, DeviceTier.PHONE))
         assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 11.2% · 每秒语音算 0.27 秒",
-            SpeechPlanner.numbersByLanguage(policy, "paraformer:sensevoice", false, DeviceTier.PHONE))
+            SpeechPlanner.numbersByLanguage(policy, SpeechScenario.CAPTION, "paraformer:sensevoice", false, DeviceTier.PHONE))
+        // 录音转文字是长录音：日语查 ja-long 那一栏（会议录音上的实测），不拿短句听写的数。
+        assertEquals("错字率 中文 9.0% / 英文 7.5% / 日语 37.9% · 每秒语音算 0.27 秒",
+            SpeechPlanner.numbersByLanguage(policy, SpeechScenario.FILE, "paraformer:sensevoice", false, DeviceTier.PHONE))
+        assertEquals("错字率 中文 8.0% / 英文 5.5% / 日语 59.2% · 每秒语音算 1.37 秒",
+            SpeechPlanner.numbersByLanguage(policy, SpeechScenario.FILE, "paraformer:sensevoice,qwen3", false, DeviceTier.PHONE))
+    }
+
+    // 长录音一栏（与 Windows FusionTests 同一组）：会议、录音转写查 ja-long，听写、字幕照旧查短句那一栏。
+    @Test fun longRecordings_useTheirOwnColumn() {
+        assertEquals("ja-long", SpeechPlanner.column(policy, SpeechScenario.FILE, "ja"))
+        assertEquals("ja", SpeechPlanner.column(policy, SpeechScenario.DICTATION, "ja"))
+        assertEquals("zh", SpeechPlanner.column(policy, SpeechScenario.MEETING, "zh"))
+        val file = SpeechPlanner.plan(policy, SpeechScenario.FILE, "ja", DeviceTier.PHONE, setOf("sensevoice", "qwen3"))!!
+        assertFalse(file.uses("qwen3")); assertEquals(34.1, file.expectedCer, 1e-9)
+        val pc = SpeechPlanner.plan(policy, SpeechScenario.MEETING, "ja", DeviceTier.PC, setOf("sensevoice", "qwen3", "whisper-turbo"))!!
+        assertEquals(listOf("sensevoice", "whisper-turbo"), pc.steps.map { it.model }); assertEquals(25.1, pc.expectedCer, 1e-9)
+        assertEquals("gate", policy.pair("ja-long", "sensevoice", "whisper-turbo")!!.how)
+        assertEquals(0.3, policy.pair("ja-long", "sensevoice", "whisper-turbo")!!.minSimilarity, 1e-9)
+        assertEquals(28.0, policy.scenarios.getValue("meeting").windowSec.getValue("ja-long"), 1e-9)
+        // 手机上没有 turbo 的速度（只在电脑显卡上量过），装了也不会被选。
+        assertFalse(SpeechPlanner.plan(policy, SpeechScenario.FILE, "ja", DeviceTier.PHONE, setOf("sensevoice", "whisper-turbo"))!!.uses("whisper-turbo"))
     }
 }

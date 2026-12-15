@@ -70,7 +70,7 @@ internal fun OfflineModelCard() {
             qwen = listOf(SpeechScenario.FILE, SpeechScenario.CAPTION).associateWith { manager.manualQwen(it) }
             // 千问在这两条路径上都是经把关器替换、不和 SenseVoice 融合，所以「用」那一项按不融合取数；字幕的初稿
             // （流式 + SenseVoice）是逐处融合的，录音转文字的初稿走旧的把关器、不融合。
-            qwenNumbers = QWEN_ROWS.associate { it.scenario to (manager.pathNumbers(it.off, it.offFused) to manager.pathNumbers(it.on, false)) }
+            qwenNumbers = QWEN_ROWS.associate { it.scenario to (manager.pathNumbers(it.scenario, it.off, it.offFused) to manager.pathNumbers(it.scenario, it.on, false)) }
         }
     }
     fun download(id: String) { ModelManager.getModel(id)?.let { ModelManager.downloadModelInBackground(context, it) } }
