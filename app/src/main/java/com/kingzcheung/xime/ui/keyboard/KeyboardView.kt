@@ -3283,6 +3283,8 @@ fun KeyboardView(
                         },
                         listInstalled = true,
                         onClose = { viewModel.closeOverlay() },
+                        schemaSwitches = state.schemaSwitches,
+                        onToggleSchemaSwitch = callbacks.onToggleSchemaSwitch,
                         modifier = panelMaterial.fillMaxSize().padding(bottom = renderedBottomPaddingDp.dp)
                     )
                     is OverlayRoute.Clipboard -> ClipboardView(

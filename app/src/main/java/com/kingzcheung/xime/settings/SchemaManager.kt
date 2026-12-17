@@ -918,12 +918,27 @@ object SchemaManager {
 
     /**
      * 读取方案顶层 `switches:` 中可展示的开关项（name 或 options 存在且有 states）。
-     * `switches` 位于 schema 块之外，需单独解析。解析失败或不存在时返回空列表。
+     * 优先读取部署产物 `build/<schema>.schema.yaml`（已合并 `<schema>.custom.yaml` 补丁），
+     * 尚未编译时回退源码 `<schema>.schema.yaml`。解析失败或不存在时返回空列表。
      */
-    fun getSchemaSwitches(context: Context, schemaId: String): List<SchemaSwitch> {
-        val file = File(getRimeDir(context), "$schemaId.schema.yaml")
-        if (!file.exists()) return emptyList()
-        return parseSchemaSwitches(file)
+    fun getSchemaSwitches(context: Context, schemaId: String): List<SchemaSwitch> =
+        resolveSchemaSwitches(
+            buildFile = File(getBuildDir(context), "$schemaId.schema.yaml"),
+            sourceFile = File(getRimeDir(context), "$schemaId.schema.yaml"),
+        )
+
+    /** 优先从部署产物读取（含 .custom.yaml 补丁），产物不存在或未完整生成时回退源文件。 */
+    internal fun resolveSchemaSwitches(buildFile: File, sourceFile: File): List<SchemaSwitch> {
+        if (buildFile.isFile) {
+            val text = runCatching { buildFile.readText().trimStart('\uFEFF') }.getOrNull()
+            if (text != null) {
+                val block = extractSwitchesBlock(text)
+                if (block != null) return parseSchemaSwitchesBlock(block, buildFile.name)
+                if (topLevelSection(text, "schema") != null) return emptyList()
+            }
+        }
+        if (!sourceFile.isFile) return emptyList()
+        return parseSchemaSwitches(sourceFile)
     }
 
     /** 纯解析：从 .schema.yaml 读取 switches。 */
@@ -931,14 +946,21 @@ object SchemaManager {
         return try {
             val text = file.readText().trimStart('\uFEFF')
             val block = extractSwitchesBlock(text) ?: return emptyList()
-            val listNode = yaml.parseToYamlNode(block) as? YamlList ?: return emptyList()
-            listNode.items.mapNotNull { item ->
-                parseSwitchEntry(item as? YamlMap ?: return@mapNotNull null)
-            }
+            parseSchemaSwitchesBlock(block, file.name)
         } catch (e: Exception) {
             try { Log.w(TAG, "Failed to parse switches for ${file.name}: ${e.message}", e) } catch (_: Exception) {}
             emptyList()
         }
+    }
+
+    private fun parseSchemaSwitchesBlock(block: String, fileName: String): List<SchemaSwitch> = try {
+        val listNode = yaml.parseToYamlNode(block) as? YamlList ?: return emptyList()
+        listNode.items.mapNotNull { item ->
+            parseSwitchEntry(item as? YamlMap ?: return@mapNotNull null)
+        }
+    } catch (e: Exception) {
+        try { Log.w(TAG, "Failed to parse switches for $fileName: ${e.message}", e) } catch (_: Exception) {}
+        emptyList()
     }
 
     private fun parseSwitchEntry(entry: YamlMap): SchemaSwitch? {

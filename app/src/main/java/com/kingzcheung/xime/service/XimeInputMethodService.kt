@@ -1540,7 +1540,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.KOREAN_HANJA_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANTONESE_CHARACTERS_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.MIXED_INPUT_KEY -> inputCommands.submit {
-                    if (sessionController.applyCandidateOptions(persist = true)) withContext(Dispatchers.Main) { updateUI() }
+                    if (sessionController.applyCandidateOptions(persist = true)) {
+                        withContext(Dispatchers.Main) { updateUI() }
+                    }
+                    sessionController.refreshSchemaSwitches()
                 }
                 SettingsPreferences.KEY_KEY_SHAPE -> {
                     com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this@XimeInputMethodService)
@@ -4467,18 +4470,40 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var clipboardRestoreCompact = false
     private var microphoneRestoreCompact = false
     private var symbolRestoreCompact = false
+    private var schemaMenuRestoreCompact = false
     private val clipboardNavigationKeys = mutableSetOf<Int>()
     private val hardwareCandidateNavigationKeys = mutableSetOf<Int>()
     /** Shift 加数字或空格已用来选候选（上屏英文）的键，松开时一并吞掉。 */
     private val glossShiftKeys = mutableSetOf<Int>()
     /** 实体键盘 Ctrl+回车、Shift+回车按下时已处理，抬起也不再交给应用。 */
     private val ctrlEnterKeys = mutableSetOf<Int>()
+    /** Rime switcher/hotkeys（如 F4、Ctrl+反引号）按下时已处理，抬起一并吞掉，不漏给应用。 */
+    private val switcherHotkeyKeys = mutableSetOf<Int>()
     /** 实体键盘 Shift+Delete / Shift+Backspace 删除高亮候选时按住不连发。 */
     private val hardwareForgetCandidateKeys = mutableSetOf<Int>()
     private val clipboardKeyboard = com.kingzcheung.xime.clipboard.ClipboardKeyboardNavigation {
         keyboardViewModel.leaveClipboard()
         if (clipboardRestoreCompact) collapseScreenKeyboardToHardwareToolbar()
         clipboardRestoreCompact = false
+    }
+
+    private fun toggleRimeSchemaMenu() {
+        val currentRoute = (keyboardViewModel.page.value as? KeyboardPage.Overlay)?.route
+        if (currentRoute is OverlayRoute.SchemaList) {
+            keyboardViewModel.closeOverlay()
+            if (schemaMenuRestoreCompact) collapseScreenKeyboardToHardwareToolbar()
+            schemaMenuRestoreCompact = false
+            return
+        }
+        sessionController.refreshSchemaSwitches()
+        if (!isInputViewShown && currentInputConnection != null) requestShowSelf(0)
+        if (hasHardwareKeyboard) {
+            schemaMenuRestoreCompact = uiState.value.isCompact
+            showScreenKeyboardFromHardware(OverlayRoute.SchemaList)
+        } else {
+            schemaMenuRestoreCompact = false
+            keyboardViewModel.showOverlay(OverlayRoute.SchemaList)
+        }
     }
 
     private fun handleHardwareTool(tool: HardwareToolShortcut) {
@@ -4693,6 +4718,23 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return true
         }
         val e = event ?: return super.onKeyDown(keyCode, event)
+        // Rime switcher/hotkeys（如 F4、Ctrl+反引号、Ctrl+0 及用户在 default.custom.yaml 自定义的热键）：
+        // 仅拦截配置里声明的组合（未配置的 Ctrl/Alt/Meta 快捷键继续按原有规则放行给宿主应用，GitHub #1121）。
+        if (currentInputConnection != null) {
+            val matchedSwitcher = com.kingzcheung.xime.settings.RimeSwitcherHotkeys.load(this)
+                .any { it.matches(keyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed, e.isMetaPressed) }
+            if (matchedSwitcher) {
+                switcherHotkeyKeys += keyCode
+                if (e.repeatCount == 0) toggleRimeSchemaMenu()
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_ESCAPE && !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed &&
+                (keyboardViewModel.page.value as? KeyboardPage.Overlay)?.route is OverlayRoute.SchemaList) {
+                switcherHotkeyKeys += keyCode
+                if (e.repeatCount == 0) toggleRimeSchemaMenu()
+                return true
+            }
+        }
         // 没接实体键盘时的 Ctrl+字母（XposedEdge 等手势工具的复制、粘贴、全选、撤销）：交给应用，不打成字母（用户 11-21）。
         if (passesInjectedShortcutToApp(hasHardwareKeyboard, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed)) {
             if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount) &&
@@ -4917,6 +4959,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (glossShiftKeys.remove(keyCode)) return true
         if (ctrlEnterKeys.remove(keyCode)) return true
+        if (switcherHotkeyKeys.remove(keyCode)) return true
         if (hardwareForgetCandidateKeys.remove(keyCode)) return true
         val clipboardConsumed = clipboardNavigationKeys.remove(keyCode)
         val candidateConsumed = hardwareCandidateNavigationKeys.remove(keyCode)
@@ -5169,12 +5212,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         clipboardNavigationKeys.clear()
         hardwareCandidateNavigationKeys.clear()
         glossShiftKeys.clear()
+        switcherHotkeyKeys.clear()
         hardwareForgetCandidateKeys.clear()
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
         com.kingzcheung.xime.gloss.CandidateGlossary.t9NextHeld.value = false
         clipboardRestoreCompact = false
         microphoneRestoreCompact = false
         symbolRestoreCompact = false
+        schemaMenuRestoreCompact = false
         uiState.value = uiState.value.copy(hardwareOptions = com.kingzcheung.xime.settings.HardwareKeyboardPreferences.read(this))
         com.kingzcheung.xime.ui.keyboard.GamepadFocus.enabled = uiState.value.hardwareOptions.gamepad
         // A hardware keyboard can switch editors without starting the soft input view.

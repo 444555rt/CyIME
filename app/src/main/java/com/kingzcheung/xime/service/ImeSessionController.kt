@@ -601,7 +601,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
     }
 
-    /** 菜单栏方案开关点击：切换引擎选项并刷新状态。 */
+    /** 菜单栏 / 方案选单开关点击：切换引擎选项、同步对应设置项并刷新状态。 */
     internal fun toggleSchemaSwitch(sw: com.kingzcheung.xime.viewmodel.SchemaSwitchUiState) {
         if (sw.name == "full_shape" || sw.name == "ascii_punct") { togglePunctuationWidth(); return }
         service.serviceScope.launch(service.keyProcessingDispatcher) {
@@ -611,16 +611,38 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 val newValue = !service.rimeEngine.getOption(sw.name)
                 service.rimeEngine.setOption(sw.name, newValue)
                 persistSchemaOption(sw.name, newValue)
+                syncSettingPreferenceForSwitch(sw.name, newValue)
+                applyCandidateOptions(persist = false)
                 service.updateUI()
             } else if (sw.options.isNotEmpty()) {
                 val nextIndex = (sw.currentIndex + 1) % sw.options.size
                 sw.options.forEachIndexed { i, opt ->
-                    service.rimeEngine.setOption(opt, i == nextIndex)
-                    persistSchemaOption(opt, i == nextIndex)
+                    val enabled = i == nextIndex
+                    service.rimeEngine.setOption(opt, enabled)
+                    persistSchemaOption(opt, enabled)
+                    syncSettingPreferenceForSwitch(opt, enabled)
                 }
+                applyCandidateOptions(persist = false)
                 service.updateUI()
             }
             refreshSchemaSwitches()
+        }
+    }
+
+    /**
+     * 方案选单切换与设置页联动的开关（繁体输出、候选表情等）时，同步写回设置页偏好，
+     * 避免下一次按键时 [applyCandidateOptions] 用设置页旧值把刚刚在选单里切好的状态覆盖回去。
+     */
+    private fun syncSettingPreferenceForSwitch(optionName: String, value: Boolean) {
+        val prefs = SettingsPreferences.getPrefsPublic(service)
+        val scheme = service.uiState.value.inputProfile.scheme
+        when {
+            optionName == "traditionalization" ->
+                prefs.edit().putBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, value).apply()
+            optionName == "simplification" && scheme == InputScheme.CANGJIE ->
+                prefs.edit().putBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, !value).apply()
+            optionName == "emoji" ->
+                prefs.edit().putBoolean(KeyboardInputPreferences.CANDIDATE_EMOJI_KEY, value).apply()
         }
     }
 
@@ -769,8 +791,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.rimeEngine.setOption(def.name, value)
             } else if (def.options.isNotEmpty()) {
                 val activeIndex = def.options.indexOfFirst { service.rimeEngine.getUserConfigBool("var/option/$it") }
-                if (activeIndex >= 0) {
-                    def.options.forEachIndexed { i, opt -> service.rimeEngine.setOption(opt, i == activeIndex) }
+                val targetIndex = when {
+                    activeIndex >= 0 -> activeIndex
+                    useDeclaredDefault && def.reset != null && def.reset in def.options.indices -> def.reset
+                    else -> -1
+                }
+                if (targetIndex >= 0) {
+                    def.options.forEachIndexed { i, opt -> service.rimeEngine.setOption(opt, i == targetIndex) }
                 }
             }
         }

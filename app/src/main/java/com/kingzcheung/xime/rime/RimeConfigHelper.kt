@@ -127,6 +127,7 @@ object RimeConfigHelper {
         val changed = moved || !wasDone || SettingsPreferences.getDeploymentHash(context) != before
         if (usable && changed) {
             val prefs = SettingsPreferences.getPrefsPublic(context)
+            com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
             prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
         }
         return usable
@@ -217,6 +218,7 @@ object RimeConfigHelper {
         if (success) {
             // An already-created IME may still be showing its failed-startup screen.
             val prefs = SettingsPreferences.getPrefsPublic(context)
+            com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
             prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
         }
         success
@@ -330,6 +332,7 @@ object RimeConfigHelper {
             }
         }
         val prefs = SettingsPreferences.getPrefsPublic(context)
+        com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
         prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
         true
     }
