@@ -182,6 +182,9 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.file(finalParticles)
     val measureWords = file("data/sentence_measure_words.txt")
     inputs.file(measureWords)
+    // Unicode 表情使用频率（2019 排名，分档）：候选里只出常用表情，见下面 cyime_emoji.txt。
+    val emojiFrequency = file("data/emoji_frequency_unicode.tsv")
+    inputs.file(emojiFrequency)
     outputs.dir(chineseRoot)
     doLast {
         val archive = File(rootProject.projectDir, ".gradle/chinese-data/$chineseRevision.zip")
@@ -215,11 +218,12 @@ val prepareChineseDictionaries by tasks.registering {
         // 只开表情也出符号，开着「打符号名出符号」时加号、平方这些出两遍。只留 emoji.txt，再去掉里面的货币符号和 © ® ™
         // （符号表里有人民币符号、版权符号这些）。others.txt 里的偏旁部首名（提手旁 扌、三点水 氵）搬进了「打符号名出符号」的
         // opencc/cyime_symbols.txt（11-30 群友：打提手旁不出扌了），四种键盘都在词后面跟出部首。
+        // 候选里的表情读 cyime_emoji.txt（下面从 emoji.txt 筛出常用的）；emoji.txt 留全，表情面板的搜索还读它（EmojiSearch）。
         File(root, "opencc/emoji.json").writeText("""
             {
-              "name": "Chinese to Emoji (CyIME: emoji only)",
-              "segmentation": { "type": "mmseg", "dict": { "type": "text", "file": "emoji.txt" } },
-              "conversion_chain": [ { "dict": { "type": "text", "file": "emoji.txt" } } ]
+              "name": "Chinese to Emoji (CyIME: common emoji only)",
+              "segmentation": { "type": "mmseg", "dict": { "type": "text", "file": "cyime_emoji.txt" } },
+              "conversion_chain": [ { "dict": { "type": "text", "file": "cyime_emoji.txt" } } ]
             }
         """.trimIndent() + "\n")
         val emojiTable = File(root, "opencc/emoji.txt")
@@ -237,6 +241,35 @@ val prepareChineseDictionaries by tasks.registering {
             if (kept.size < 2) null else line.substring(0, tab + 1) + kept.joinToString(" ")
         }.joinToString("\n", postfix = "\n"))
         check(droppedSymbols in 1..100) { "Upstream emoji table changed: $droppedSymbols non-emoji values" }
+        // 候选里只出常用表情（12-16 Cyletix：打 xuanfu 第三个出 🕴「不常用的全滚蛋」）。雾凇表按表情的名字配词（悬浮 🕴、
+        // 浮在地面上的西装男 🕴），不管这个表情有没有人用。按 Unicode 公开的表情使用频率（data/emoji_frequency_unicode.tsv）
+        // 统一定门槛，不逐个删：只留第 0–10 档（中位数以上，至少是 😂 的 1/2048）；频率表里没有的（档位太低只列了样本的、
+        // 2017 年以后的新表情）没有常用的证据，也不出。肤色、性别、男女职业算同一个表情（频率表就是这么合并的）。
+        // 一个词的表情全被筛掉，这个词就不跟表情。
+        val usageGroup = HashMap<String, Int>()
+        emojiFrequency.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val (group, emoji) = line.split('\t')
+            usageGroup.putIfAbsent(emoji.replace("\uFE0F", ""), group.toInt())
+        }
+        check(usageGroup.size == 1467 && usageGroup["\uD83D\uDE02"] == 0) { "Emoji frequency table changed" }
+        val genderSuffix = Regex("\u200D[\u2640\u2642]")
+        fun usage(emoji: String): Int? {
+            val plain = emoji.replace("\uFE0F", "").replace("\uFE0E", "")
+            val toneless = plain.codePoints().filter { it !in 0x1F3FB..0x1F3FF }.toArray()
+            val untoned = String(toneless, 0, toneless.size)
+            val neutral = untoned.replace(genderSuffix, "")
+            return listOf(plain, untoned, neutral, neutral.replace("\uD83D\uDC68", "\uD83D\uDC69"),
+                neutral.replace("\uD83E\uDDD1", "\uD83D\uDC69")).firstNotNullOfOrNull { usageGroup[it] }
+        }
+        var commonRows = 0
+        File(root, "opencc/cyime_emoji.txt").writeText(emojiTable.readLines().mapNotNull { line ->
+            val tab = line.indexOf('\t')
+            if (tab < 0) return@mapNotNull null
+            val values = line.substring(tab + 1).split(' ')
+            val common = values.drop(1).filter { emoji -> usage(emoji)?.let { it <= 10 } == true }
+            if (common.isEmpty()) null else line.substring(0, tab + 1) + (values.take(1) + common).joinToString(" ")
+        }.also { commonRows = it.size }.joinToString("\n", postfix = "\n"))
+        check(commonRows in 1500..4000) { "Common emoji table changed: $commonRows rows" }
         fun reweight(name: String, table: File) {
             val estimated = java.util.zip.GZIPInputStream(table.inputStream()).bufferedReader().useLines { lines ->
                 lines.associate { line -> line.substringBeforeLast('\t') to line.substringAfterLast('\t') }
