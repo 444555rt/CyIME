@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +50,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.kingzcheung.xime.clipboard.*
+import com.kingzcheung.xime.tts.AppSpeech
+import com.kingzcheung.xime.tts.SpeechRequest
+import com.kingzcheung.xime.tts.SpeechSource
 import com.kingzcheung.xime.ui.keyboard.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -70,7 +74,7 @@ internal fun ConnectedClipboardBoard(
     onAddPinned: (() -> Unit)? = null, onEditText: ((Long, String, String) -> Unit)? = null,
     onRecognizeDocument: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
-    /** 长按菜单的「翻译」：交给 AI 改写的翻译；null（没装或没开 AI 改写）不显示这一项。 */
+    /** 长按菜单的「翻译」：打开输入法自带的独立翻译面板；null 时不显示这一项。 */
     onTranslateText: ((String) -> Unit)? = null,
     /** The search view above the keyboard hands its query on to the board when Enter is pressed. */
     keepQueryOnDispose: Boolean = false,
@@ -465,6 +469,16 @@ internal fun ClipboardBoardView(
 ) {
     val colors = MaterialTheme.colorScheme
     val appContext = LocalContext.current.applicationContext
+    val speaker = remember(appContext) { AppSpeech.get(appContext) }
+    // 正在朗读的剪贴板记录（它的 key）；别处的朗读或没在读为 null。
+    var speakingKey by remember(speaker) { mutableStateOf(speaker.speaking?.takeIf { it.source == SpeechSource.CLIPBOARD }?.tag) }
+    DisposableEffect(speaker) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val listening = speaker.listen {
+            main.post { speakingKey = speaker.speaking?.takeIf { it.source == SpeechSource.CLIPBOARD }?.tag }
+        }
+        onDispose { listening.close() }
+    }
     val tabs = remember(groups) { clipboardTabs(groups) }
     var chosenTab by remember(initialImages) { mutableStateOf<ClipboardTab>(
         tabs.firstOrNull { it.key == (initialTabKey ?: initialPosition?.tabKey) }
@@ -1031,6 +1045,13 @@ internal fun ClipboardBoardView(
                     }) }
                     onTranslateText?.let { translate -> add(LongPressMenuEntry(Icons.Default.Translate, "翻译",
                         tag = "clipboard-item-translate") { translate(card.item.text) }) }
+                    // 朗读走全应用共用的系统 TTS 入口；正在读这一条时变成「停止朗读」。
+                    val reading = speakingKey == card.key
+                    add(LongPressMenuEntry(if (reading) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                        if (reading) "停止朗读" else "朗读", tag = "clipboard-item-speak") {
+                        if (reading) speaker.stop(SpeechSource.CLIPBOARD)
+                        else AppSpeech.speakForUser(appContext, SpeechRequest(card.item.text, SpeechSource.CLIPBOARD, tag = card.key))
+                    })
                 }
                 add(LongPressMenuEntry(Icons.Default.DoneAll, "多选") {
                     selecting = true; selected = setOf(card.key)

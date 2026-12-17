@@ -3354,7 +3354,11 @@ fun KeyboardView(
                         onCollapseImages = callbacks.onCollapseClipboardImages,
                         onRecognizeDocument = { viewModel.showOverlay(OverlayRoute.Ocr) },
                         onOpenSearch = callbacks.onClipboardSearchOpen,
-                        onTranslateText = callbacks.onClipboardTranslate?.takeIf { callbacks.clipboardTranslateAvailable() },
+                        onTranslateText = { text ->
+                            val handler = callbacks.onClipboardTranslate
+                            if (handler != null) handler(text)
+                            else viewModel.pushOverlay(OverlayRoute.ClipboardTranslate(text))
+                        },
                         phrases = p.route.phrases,
                         // 记录下的小块（他 12-13）：和整条一样按粘贴上屏、听「上屏后自动关闭」，带着原文判断固定/分组的私密上屏。
                         onSelectPart = callbacks.onClipboardPartSelect?.let { select -> { part: String, source: String ->
@@ -3489,6 +3493,29 @@ fun KeyboardView(
                         onConfirmText = { text ->
                             callbacks.onClipboardPartSelect?.invoke(text, p.route.text) ?: callbacks.onCommitText?.invoke(text)
                         },
+                        bottomPaddingDp = renderedBottomPaddingDp,
+                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight()
+                    )
+                    is OverlayRoute.ClipboardTranslate -> ClipboardTranslateView(
+                        text = p.route.text,
+                        backgroundColor = keyboardBgColor,
+                        textColor = keyTextColor,
+                        accentColor = accentColor,
+                        cardBgColor = keyBgColor,
+                        onBack = { viewModel.backFromOverlay() },
+                        onInsert = { translated ->
+                            callbacks.onClipboardRecordCommitted?.invoke()
+                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(translated)
+                            if (com.kingzcheung.xime.ui.menubar.clipboardClosesAfterPaste(keyboardContext)) viewModel.leaveClipboard()
+                            else viewModel.backFromOverlay()
+                        },
+                        onCopy = { translated ->
+                            val copy = callbacks.onClipboardTranslateCopy
+                            if (copy != null) copy(translated)
+                            else com.kingzcheung.xime.clipboard.ClipboardManager.getInstance(keyboardContext)
+                                .copyToSystemClipboard(translated)
+                        },
+                        onOpenApiSettings = callbacks.onOpenTranslateSettings,
                         bottomPaddingDp = renderedBottomPaddingDp,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight()
                     )
@@ -4053,6 +4080,7 @@ private fun ClipboardSearchResults(
         onRemoveText = onRemoveText, onAddQuick = {}, onSplit = { _, _ -> },
         onImageSelect = { image -> callbacks.onClipboardSearchImageSelect?.invoke(image) },
         onImageShare = { _, _ -> }, onSystemPaste = {}, onPullRemote = null,
+        onTranslateText = callbacks.onClipboardTranslate,
         keepQueryOnDispose = true, liveQuery = query, showControls = showControls,
         modifier = Modifier.fillMaxSize().graphicsLayer {
             translationY = (1f - reveal.value) * size.height

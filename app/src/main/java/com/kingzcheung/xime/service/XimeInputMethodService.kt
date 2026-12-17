@@ -220,9 +220,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         private const val DARK_MODE_SYSTEM = 2
         private const val HARDWARE_CANDIDATE_BAR_HEIGHT = 72
         internal const val SAFE_TEXT_LIMIT = 262144
-        /** 剪贴板长按「翻译」交给的插件（AI 改写，它有「翻译」动作 `mode:translate`）。 */
-        internal const val CLIPBOARD_TRANSLATE_PLUGIN_ID = "com.kingzcheung.xime.plugin.ai_rewrite"
-
     }
 
     /** release 构建不输出调试日志，减少 logcat 写入开销。 */
@@ -2295,20 +2292,39 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
     }
 
-    /**
-     * 剪贴板长按「翻译」用的插件：装着并开着的 AI 改写（它的「翻译」动作，用户自己的接口）。
-     * 没有就返回 null，长按菜单里不显示「翻译」。横屏、悬浮也能开（矮屏幕用一行的面板，见 toolPanelCompact）。
-     */
-    internal fun clipboardTranslatePluginId(): String? = CLIPBOARD_TRANSLATE_PLUGIN_ID.takeIf { id ->
-        SettingsPreferences.isPluginEnabled(this, id) &&
-            ExtensionManager.getAllInstalledPlugins().any { it.id == id }
+    /** 剪贴板长按「翻译」：打开输入法自带的独立翻译面板（在线 API 优先，无接口或断网走自带离线翻译），不再跳进 AI 改写。 */
+    internal fun translateClipboardText(text: String) {
+        if (text.isBlank()) return
+        if (uiState.value.clipboardSearchVisible) closeClipboardSearch(openBoard = false)
+        val route = OverlayRoute.ClipboardTranslate(text)
+        if (keyboardViewModel.page.value is KeyboardPage.Overlay) keyboardViewModel.pushOverlay(route)
+        else keyboardViewModel.showOverlay(route)
     }
 
-    /** 剪贴板长按「翻译」：打开 AI 改写，原文是这条记录，自动翻译；点译文插到光标处。 */
-    internal fun translateClipboardText(text: String) {
-        val pluginId = clipboardTranslatePluginId() ?: return
+    /** 剪贴板翻译面板「复制」：复制译文到系统剪贴板并给出简短提示。 */
+    internal fun copyTranslatedText(text: String) {
         if (text.isBlank()) return
-        openToolPanel(pluginId, sourceText = text, startAction = "mode:translate")
+        clipboardManager.copyToSystemClipboard(text)
+        Toast.makeText(this, "已复制译文", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 剪贴板翻译面板「配置在线接口 / 接口设置」：优先进入翻译插件设置页，否则打开扩展页。 */
+    internal fun openTranslateSettings() {
+        val installed = ExtensionManager.getAllInstalledPlugins().mapTo(HashSet()) { it.id }
+        val intent = when {
+            com.kingzcheung.xime.translate.ClipboardTranslator.TRANSLATE_PLUGIN_ID in installed ->
+                com.kingzcheung.xime.MainActivity.buildPluginSettingsIntent(
+                    this,
+                    com.kingzcheung.xime.translate.ClipboardTranslator.TRANSLATE_PLUGIN_ID,
+                )
+            "com.kingzcheung.xime.plugin.ai_rewrite" in installed ->
+                com.kingzcheung.xime.MainActivity.buildPluginSettingsIntent(this, "com.kingzcheung.xime.plugin.ai_rewrite")
+            else -> Intent(this, com.kingzcheung.xime.MainActivity::class.java).apply {
+                putExtra("open_fragment", "plugins")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        }
+        runCatching { startActivity(intent) }.onFailure { FileLogger.e(TAG, "Failed to open translate settings", it) }
     }
 
     /**
@@ -6946,6 +6962,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onDestroy() {
         ImeServiceLiveness.alive = false
+        // 输入法被换掉或系统销毁时停掉朗读；平时收起键盘不停，方便用户收起键盘继续听。
+        com.kingzcheung.xime.tts.AppSpeech.peek()?.stop()
         imeSideInsetsHook.uninstall()
         runCatching { unregisterReceiver(screenStateReceiver) }
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
