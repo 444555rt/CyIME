@@ -174,4 +174,48 @@ class DefaultCustomYamlTest {
         assertEquals(20, extractPageSize(result))
         assertTrue(result.contains("  - schema: pinyin_simp"))
     }
+
+    // ---- 半角斜杠标点与 switcher/hotkeys 迁移 ----
+
+    @Test
+    fun `内置模板半角斜杠直出且默认包含F4与Ctrl反引号`() {
+        val text = java.io.File("src/main/assets/default.custom.yaml").readText().replace("\r\n", "\n")
+        val halfShape = text.substringAfter("    half_shape:").substringBefore("  recognizer:")
+        assertTrue("半角斜杠应直出 /", halfShape.contains("""      "/": {commit: "/"}"""))
+        assertFalse("半角斜杠不应强行映射为顿号", halfShape.contains("""      "/": {commit: "、"}"""))
+        assertTrue("反斜杠仍保留顿号", halfShape.contains("""      "\\": {commit: "、"}"""))
+        assertTrue("默认热键包含 F4", text.contains("""- "F4""""))
+        assertTrue("默认热键包含 Control+grave", text.contains("""- "Control+grave""""))
+    }
+
+    @Test
+    fun `旧模板半角斜杠一次性迁移为直出斜杠且保留换行与注释`() {
+        val legacy = "patch:\r\n  punctuator:\r\n    full_shape:\r\n      \"/\": [\"／\", \"÷\"]\r\n    half_shape:\r\n      \"/\": {commit: \"、\"}\r\n      \"\\\\\": {commit: \"、\"}\r\n"
+        val migrated = RimeConfigHelper.migrateLegacySlashPunctuation(legacy)!!
+        assertTrue(migrated.contains("""      "/": {commit: "/"}"""))
+        assertTrue("反斜杠顿号保留", migrated.contains("\"\\\\\": {commit: \"、\"}"))
+        assertTrue("全角斜杠不动", migrated.contains("\"/\": [\"／\", \"÷\"]"))
+        assertTrue("保留 CRLF", migrated.contains("\r\n"))
+        assertNull("再次执行幂等", RimeConfigHelper.migrateLegacySlashPunctuation(migrated))
+    }
+
+    @Test
+    fun `用户自定义斜杠列表不被迁移覆盖`() {
+        val custom = "patch:\n  punctuator:\n    half_shape:\n      \"/\": [\"/\", \"÷\"]\n      \"\\\\\": {commit: \"、\"}\n"
+        assertNull(RimeConfigHelper.migrateLegacySlashPunctuation(custom))
+    }
+
+    @Test
+    fun `旧模板switcher热键一次性补齐F4和Control_grave`() {
+        val legacy = "patch:\n  switcher:\n    hotkeys:\n      - \"Control+0\"\n      - \"Shift+Control+0\"\n    caption: \"【 输入法设置 】\"\n"
+        val migrated = RimeConfigHelper.migrateLegacySwitcherHotkeys(legacy)!!
+        assertTrue(migrated.contains("      - \"F4\"\n      - \"Control+grave\"\n      - \"Control+0\"\n      - \"Shift+Control+0\""))
+        assertNull("再次执行幂等", RimeConfigHelper.migrateLegacySwitcherHotkeys(migrated))
+    }
+
+    @Test
+    fun `用户自定义switcher热键不被迁移覆盖`() {
+        val custom = "patch:\n  switcher:\n    hotkeys:\n      - \"Alt+grave\"\n"
+        assertNull(RimeConfigHelper.migrateLegacySwitcherHotkeys(custom))
+    }
 }

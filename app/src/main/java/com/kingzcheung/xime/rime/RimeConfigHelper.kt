@@ -23,6 +23,7 @@ object RimeConfigHelper {
     private const val ASSETS_RIME_DIR = "rime"
     /** app 固定的 default.custom.yaml 模板（assets 根，与 xime.yaml 并列，不随 submodule 分发）。 */
     private const val ASSETS_DEFAULT_CUSTOM = "default.custom.yaml"
+    private const val PREF_DEFAULT_CUSTOM_MIGRATED_V1 = "default_custom_slash_hotkeys_v1"
     private const val BUFFER_SIZE = 8192
 
     /** 市场索引中随 app 发布的内置默认方案集条目 id（见 rimes/index.yaml 的 `builtin`）。 */
@@ -978,6 +979,7 @@ object RimeConfigHelper {
     private fun syncBuiltinDefaultCustom(context: Context, targetDir: File) {
         val target = File(targetDir, ASSETS_DEFAULT_CUSTOM)
         val pageSize = SettingsPreferences.getPageSize(context).coerceAtLeast(1)
+        val prefs = SettingsPreferences.getPrefsPublic(context)
         try {
             if (!target.exists()) {
                 copyAssetFile(context, ASSETS_DEFAULT_CUSTOM, target)
@@ -986,14 +988,131 @@ object RimeConfigHelper {
                 if (aligned != null) {
                     target.writeText(aligned)
                 }
+                prefs.edit().putBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, true).apply()
                 return
             }
-            val patched = patchDefaultCustomContent(target.readText(), pageSize) ?: return
-            target.writeText(patched)
+            var content = target.readText()
+            var changed = false
+            if (!prefs.getBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, false)) {
+                migrateLegacySlashPunctuation(content)?.let { content = it; changed = true }
+                migrateLegacySwitcherHotkeys(content)?.let { content = it; changed = true }
+                prefs.edit().putBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, true).apply()
+            }
+            patchDefaultCustomContent(content, pageSize)?.let { content = it; changed = true }
+            if (!changed) return
+            target.writeText(content)
             Log.i(TAG, "Aligned ${target.name} menu/page_size=$pageSize")
         } catch (e: IOException) {
             FileLogger.e(TAG, "Failed to sync $ASSETS_DEFAULT_CUSTOM", e)
         }
+    }
+
+    /**
+     * 一次性迁移旧版 default.custom.yaml 模板遗留的半角斜杠映射：
+     * 仅在 `punctuator/half_shape` 中同时存在 `"\\": {commit: "、"}` 时，把旧模板的
+     * `"/": {commit: "、"}` 修正为 `"/": {commit: "/"}`，避免导入原版 rime_ice 等方案后打 `/` 出 `、`。
+     * 用户自己改成列表/其他值或非旧模板格式时不动，返回 null。
+     */
+    internal fun migrateLegacySlashPunctuation(text: String): String? {
+        val sep = if (text.contains("\r\n")) "\r\n" else "\n"
+        val lines = text.lines().toMutableList()
+        var inPunctuator = false
+        var punctuatorIndent = -1
+        var inHalfShape = false
+        var halfShapeIndent = -1
+        var slashIdx = -1
+        var hasBackslashDunhao = false
+        val slashPattern = Regex("""^(\s*)"/"\s*:\s*\{\s*commit\s*:\s*"、"\s*\}(\s*(?:#.*)?)$""")
+        val backslashPattern = Regex("""^\s*"\\\\"\s*:\s*\{\s*commit\s*:\s*"、"\s*\}\s*(?:#.*)?$""")
+
+        for (i in lines.indices) {
+            val line = lines[i]
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val indent = line.takeWhile { it == ' ' }.length
+            if (inPunctuator && indent <= punctuatorIndent) {
+                inPunctuator = false
+                inHalfShape = false
+            }
+            if (!inPunctuator) {
+                if (trimmed == "punctuator:") {
+                    inPunctuator = true
+                    punctuatorIndent = indent
+                }
+                continue
+            }
+            if (inHalfShape && indent <= halfShapeIndent) {
+                inHalfShape = false
+            }
+            if (!inHalfShape) {
+                if (trimmed.startsWith("half_shape:")) {
+                    inHalfShape = true
+                    halfShapeIndent = indent
+                }
+                continue
+            }
+            if (slashIdx < 0 && slashPattern.matches(line)) slashIdx = i
+            if (backslashPattern.matches(line)) hasBackslashDunhao = true
+        }
+        if (slashIdx < 0 || !hasBackslashDunhao) return null
+        val match = slashPattern.matchEntire(lines[slashIdx]) ?: return null
+        lines[slashIdx] = """${match.groupValues[1]}"/": {commit: "/"}${match.groupValues[2]}"""
+        return lines.joinToString(sep)
+    }
+
+    /**
+     * 一次性迁移旧版 default.custom.yaml 模板遗留的 `switcher/hotkeys`：
+     * 仅当 `hotkeys` 列表完全等于旧模板的 `["Control+0", "Shift+Control+0"]`（说明用户未手工改过）时，
+     * 补入 Rime 标准默认热键 `F4` 与 `Control+grave`；用户自行改过的列表原样保留。
+     */
+    internal fun migrateLegacySwitcherHotkeys(text: String): String? {
+        val sep = if (text.contains("\r\n")) "\r\n" else "\n"
+        val lines = text.lines().toMutableList()
+        var inSwitcher = false
+        var switcherIndent = -1
+        var inHotkeys = false
+        var hotkeysIndent = -1
+        val itemIndices = mutableListOf<Int>()
+        val items = mutableListOf<String>()
+
+        for (i in lines.indices) {
+            val line = lines[i]
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val indent = line.takeWhile { it == ' ' }.length
+            if (inSwitcher && indent <= switcherIndent) {
+                inSwitcher = false
+                inHotkeys = false
+            }
+            if (!inSwitcher) {
+                if (trimmed == "switcher:") {
+                    inSwitcher = true
+                    switcherIndent = indent
+                }
+                continue
+            }
+            if (inHotkeys && indent <= hotkeysIndent && !trimmed.startsWith("-")) {
+                break
+            }
+            if (!inHotkeys) {
+                if (trimmed.startsWith("hotkeys:")) {
+                    inHotkeys = true
+                    hotkeysIndent = indent
+                }
+                continue
+            }
+            if (trimmed.startsWith("-")) {
+                val value = trimmed.removePrefix("-").substringBefore('#').trim().trim('"', '\'')
+                itemIndices.add(i)
+                items.add(value)
+            }
+        }
+        if (items != listOf("Control+0", "Shift+Control+0") || itemIndices.isEmpty()) return null
+        val firstIdx = itemIndices.first()
+        val itemIndent = lines[firstIdx].takeWhile { it == ' ' }
+        lines.add(firstIdx, """${itemIndent}- "Control+grave"""")
+        lines.add(firstIdx, """${itemIndent}- "F4"""")
+        return lines.joinToString(sep)
     }
 
     /**
