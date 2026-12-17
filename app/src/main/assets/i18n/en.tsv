@@ -5499,5 +5499,20 @@ Qwen3 下载 {0}%	Qwen3 downloading {0}%
 Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and captions
 把录音转文字和字幕再听一遍、改掉错字，中英文和专有名词更准。比较慢，平时语音输入不用它。	Listens to recordings and captions again and fixes mistakes, better with mixed Chinese-English and names. Too slow for voice typing, which doesn't use it.
 本机保存的长录音与音视频转写文本及缓存音轨	Text and audio of your transcriptions on this device
+字幕设置	Caption settings
+声音来源	Audio source
+识别模型	Recognition model
+字幕大小	Caption size
+同时控制字幕页与后台悬浮字幕	Applies to both caption page and floating bar
+按声音分人并标名字，会多占一点算力	Separates voices and labels speakers; uses extra battery
+关着时不分人、不标名字，出字更快更准	Single stream with no labels; faster and more accurate
+说话人数	Speakers
+显示样式	Display style
+未分人时连贯显示，点分人自动开启	Continuous when off; selecting others enables separation
+切到其他应用仍浮在屏幕上，拖动可记位置	Stays floating over other apps; drag to set position
+需在系统无障碍里打开“CyIME 通话字幕”，通话也可用	Enable "CyIME Call Captions" in Accessibility (works for calls too)
+保存和分享	Save & share
+退出字幕	Exit captions
+
 内置预设	Built-in presets
 我的预设	My presets
