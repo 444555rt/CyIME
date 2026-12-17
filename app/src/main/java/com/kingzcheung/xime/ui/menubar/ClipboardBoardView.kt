@@ -57,6 +57,9 @@ import com.kingzcheung.xime.ui.keyboard.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** 剪贴板面板内点击按钮、分类标签、记录与片段时的按键音与振动反馈（同表情面板与主键盘）。 */
+internal val LocalClipboardFeedback = compositionLocalOf<(() -> Unit)?> { null }
+
 private data class ClipboardMenuAnchor(val bounds: Rect = Rect.Zero, val occupied: List<Rect> = emptyList(),
     val preferSide: Boolean = true, val corner: Dp = 8.dp)
 
@@ -89,6 +92,8 @@ internal fun ConnectedClipboardBoard(
      * null 不画那一排（剪贴板搜索结果）。
      */
     onSelectPart: ((String, String) -> Unit)? = null,
+    /** 点击面板内按钮、标签与记录时的按键音与振动反馈。 */
+    onFeedback: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { ClipboardImages.getInstance(context) }
@@ -291,7 +296,8 @@ internal fun ConnectedClipboardBoard(
         onReorderPins = { keys ->
             pinOrder = keys
             prefs.edit().putString(CLIPBOARD_PIN_ORDER_KEY, encodePinOrder(keys)).apply()
-        })
+        },
+        onFeedback = onFeedback)
 }
 
 /** Closes the keyboard this board is in (it runs inside the input method service). */
@@ -466,6 +472,8 @@ internal fun ClipboardBoardView(
     onReorderPins: ((List<String>) -> Unit)? = null,
     /** Whether recent gallery photos are included in the screenshot feed. */
     galleryPhotosEnabled: Boolean = false,
+    /** 点击面板内按钮、标签与记录时的按键音与振动反馈。 */
+    onFeedback: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val appContext = LocalContext.current.applicationContext
@@ -610,6 +618,7 @@ internal fun ClipboardBoardView(
     val addPinned = onAddPinned?.let { add -> { onFormOpen(tab, true); add() } }
     val editText = onEditText?.let { edit -> { id: Long, text: String, code: String -> onFormOpen(tab, false); edit(id, text, code) } }
     DisposableEffect(keyboard) { onDispose { keyboard?.attach(null) } }
+    CompositionLocalProvider(LocalClipboardFeedback provides onFeedback) {
     BoxWithConstraints(modifier.fillMaxSize().keyboardPanelBackground(colors.surface).testTag("clipboard-board")
         .onGloballyPositioned { boardCoordinates[0] = it }) {
         val menuDensity = LocalDensity.current
@@ -821,6 +830,7 @@ internal fun ClipboardBoardView(
                             .semantics { stateDescription = if (pinsActuallyExpanded) "已展开" else "已收起" }
                             .clickable(role = Role.Button,
                                 onClickLabel = if (pinsActuallyExpanded) "收起" else "展开全部 ${content.pinnedCount} 条固定内容") {
+                                onFeedback?.invoke()
                                 changePinsExpansion(!pinsExpanded)
                             }.testTag("clipboard-pins-toggle").padding(horizontal = 2.dp),
                             contentAlignment = Alignment.Center) {
@@ -1194,12 +1204,14 @@ internal fun ClipboardBoardView(
                 tag = "clipboard-delete-menu", surfaceTag = "clipboard-board-action-card")
         }
     }
+    }
 }
 
 @Composable
 private fun CompactClipboardFilter(label: String, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
+    val feedback = LocalClipboardFeedback.current
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(isSelected) {
         if (isSelected) {
@@ -1211,7 +1223,7 @@ private fun CompactClipboardFilter(label: String, isSelected: Boolean, onClick: 
     Box(modifier.bringIntoViewRequester(bringIntoView).heightIn(min = PanelCategoryHeight).clip(RoundedCornerShape(6.dp))
         .background(if (isSelected) frostedKeyColor(colors.secondaryContainer, colors.onSurface, glass) else Color.Transparent)
         .semantics { selected = isSelected }
-        .clickable(role = Role.Tab, onClick = onClick)
+        .clickable(role = Role.Tab) { feedback?.invoke(); onClick() }
         .padding(horizontal = 6.dp, vertical = PanelCategoryVerticalPadding), contentAlignment = Alignment.Center) {
         Text(label, color = if (isSelected) colors.onSecondaryContainer else colors.onSurfaceVariant,
             fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
@@ -1235,6 +1247,7 @@ private fun ClipboardRecordCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
+    val feedback = LocalClipboardFeedback.current
     val highlighted = chosen || keyboardFocused
     val shape = RoundedCornerShape(clipboardCardCorner(previewHeight == ClipboardPinnedRowHeight))
     val oneLine = previewHeight == ClipboardPinnedRowHeight
@@ -1253,7 +1266,7 @@ private fun ClipboardRecordCard(
         .semantics { focused = keyboardFocused; if (selecting) selected = chosen }
         .testTag("clipboard-card:${card.key}")
         .combinedClickable(role = if (selecting) Role.Checkbox else Role.Button,
-            onClick = onClick, onLongClick = onLongClick,
+            onClick = { feedback?.invoke(); onClick() }, onLongClick = onLongClick,
             onLongClickLabel = if (selecting) "切换选择" else "更多操作")) {
         when (card) {
             is ClipboardCard.Text -> {
@@ -1359,12 +1372,13 @@ private fun ClipboardRecordCard(
 @Composable
 private fun ClipboardSnippetRow(snippets: List<String>, key: String, onSnippet: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val feedback = LocalClipboardFeedback.current
     FlowRow(modifier.fillMaxWidth().testTag("clipboard-snippets:$key"), maxLines = 2,
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         snippets.forEachIndexed { index, part ->
             Box(Modifier.heightIn(min = 30.dp).widthIn(max = 220.dp).clip(RoundedCornerShape(8.dp))
                 .background(colors.onSurface.copy(alpha = .07f))
-                .clickable(role = Role.Button, onClickLabel = "只上屏这一段") { onSnippet(part) }
+                .clickable(role = Role.Button, onClickLabel = "只上屏这一段") { feedback?.invoke(); onSnippet(part) }
                 .padding(horizontal = 10.dp, vertical = 5.dp)
                 .testTag("clipboard-snippet:$key:$index"), contentAlignment = Alignment.CenterStart) {
                 Text(part, color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp,
@@ -1378,8 +1392,9 @@ private fun ClipboardSnippetRow(snippets: List<String>, key: String, onSnippet: 
 private fun CompactClipboardAction(icon: ImageVector, description: String, onClick: () -> Unit, tag: String,
     enabled: Boolean = true, label: String? = null, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .38f)
+    val feedback = LocalClipboardFeedback.current
     Row(modifier.heightIn(min = PanelCategoryHeight).widthIn(min = 28.dp).clip(RoundedCornerShape(6.dp))
-        .testTag(tag).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .testTag(tag).clickable(enabled = enabled, role = Role.Button) { feedback?.invoke(); onClick() }
         .padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, description, Modifier.size(16.dp), tint = color)

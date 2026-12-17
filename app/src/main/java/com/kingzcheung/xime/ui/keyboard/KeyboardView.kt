@@ -2605,7 +2605,6 @@ fun KeyboardView(
                             viewModel.setCandidatePageExpanded(false)
                         },
                         onRailPinyinSelect = { index ->
-                            onHapticFeedback?.invoke()
                             if (sentenceEdit != null) {
                                 val owner = sentenceEdit
                                 val option = sentenceOptions.getOrNull(index).takeIf { sentenceWordsCode == sentenceCode }
@@ -2629,7 +2628,6 @@ fun KeyboardView(
                             }
                         },
                         onCommitText = { text ->
-                            onHapticFeedback?.invoke()
                             if (customRailSymbols != null) {
                                 // 九键/笔画左栏符号：与键盘本体左栏同路径（onKeyPress，
                                 // 由 rime punctuator 决定顶屏/上屏行为）
@@ -3366,6 +3364,7 @@ fun KeyboardView(
                             select(part, source)
                             if (com.kingzcheung.xime.ui.menubar.clipboardClosesAfterPaste(keyboardContext)) viewModel.leaveClipboard()
                         } },
+                        onFeedback = toolbarFeedback,
                     )
                     is OverlayRoute.ToolbarCustomize -> ToolbarCustomizeView(
                         toolbarButtons = state.toolbarButtons,
@@ -4082,6 +4081,7 @@ private fun ClipboardSearchResults(
         onImageShare = { _, _ -> }, onSystemPaste = {}, onPullRemote = null,
         onTranslateText = callbacks.onClipboardTranslate,
         keepQueryOnDispose = true, liveQuery = query, showControls = showControls,
+        onFeedback = { callbacks.onKeyPressDown?.invoke("toolbar") },
         modifier = Modifier.fillMaxSize().graphicsLayer {
             translationY = (1f - reveal.value) * size.height
             alpha = reveal.value
