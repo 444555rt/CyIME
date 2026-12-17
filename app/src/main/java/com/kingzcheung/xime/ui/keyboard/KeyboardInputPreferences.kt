@@ -90,12 +90,15 @@ data class KeyboardInputPreferences(
      * 调低更淡。开不开玻璃都起作用（GitHub #7 #60）。
      */
     val cornerHintOpacity: Float = 1f,
-    /** 功能键不显示提示字：空格不写方案名，删除键不写上滑的「清空」，重输键不写「重输」；只改显示，滑动照旧（GitHub #11 #60，默认关）。 */
+    /**
+     * 功能键不显示提示字：删除键不写上滑的「清空」，重输键不写「重输」，按住空格移光标时不写「移动光标」；只改显示，滑动照旧（GitHub #11 #60，默认关）。
+     * 空格上的布局名不归它管，归 [spaceNameFade]（12-17：两个开关同管一处时，这个开着那个就怎么拨都没反应）。
+     */
     val hideFunctionKeyHints: Boolean = false,
     /**
      * 空格上的布局名（「中文26键」等）换布局后淡出（他 12-13，群友嫌这几个字多余）：换布局时写 1 秒多再淡成空格图标，
      * 平时空格只留图标。所有布局都走同一个空格键（SpaceKeyButton），功能登记在 LayoutFeature.SPACE_NAME_FADE。
-     * 默认开；关掉就和以前一样一直写布局名。
+     * 默认开；关掉就和以前一样一直写布局名，不管「功能键不显示提示字」开没开。
      */
     val spaceNameFade: Boolean = true,
     /** 盲打只隐藏打字键的键面，原有大小写、角标和手势设置仍保留。 */

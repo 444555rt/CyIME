@@ -1099,7 +1099,7 @@ internal fun KeyboardAppearanceSettings() {
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "空格、删除、重输键上不显示提示字",
+                                text = "删除、重输键和按住空格移光标时不写提示字",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1131,8 +1131,7 @@ internal fun KeyboardAppearanceSettings() {
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = if (keyPrefs.hideFunctionKeyHints) "「功能键不显示提示字」开着，空格平时本来就只有图标"
-                                    else "换布局时空格写出「中文26键」等，1 秒多后淡成空格图标；关掉一直显示",
+                                text = "换布局时空格写出「中文26键」等，1 秒多后淡成空格图标；关掉一直显示",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -63,7 +63,8 @@ enum class LayoutFeature(
     CANDIDATE_EMOJI("候选里的表情（最多一个、最早第三、长按换肤色）",
         PINYIN_FAMILY + InputScheme.EXTERNAL + InputScheme.ZHUYIN, emptySet()),
     /**
-     * 空格上的布局名换布局后淡出（他 12-13）：每种布局的空格都是同一个 SpaceKeyButton，什么都不要求，所有布局都开。
+     * 空格上的布局名换布局后淡出（他 12-13）：每种布局的空格都是同一个 SpaceKeyButton，什么都不要求，所有布局都开
+     * （笔画键盘的空格 12-17 前写死「空格」，没接上；现在和九键一样传布局名）。
      * 开关在 KeyboardView 读这里（KeyboardInputPreferences.spaceNameFade）。
      */
     SPACE_NAME_FADE("空格上的布局名换布局后淡出", ALL_SCHEMES, emptySet()),
