@@ -61,6 +61,93 @@ object RimeConfigHelper {
         preparedInProcess && SettingsPreferences.isDeploymentDone(context) && RimeEngine.isInitialized() &&
             RimeEngine.getInstance().ensureSession(1_000L)
 
+    /** 进程内是否已就绪且原生会话可用，供 Service 重建时直接确认状态。 */
+    internal fun isReadyInProcess(context: Context): Boolean = readyInProcess(context)
+
+    internal fun currentApkStamp(context: Context): String = runCatching {
+        val pm = context.packageManager ?: return ""
+        val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, 0)
+        }
+        val code = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        "$code:${info.lastUpdateTime}"
+    }.getOrDefault("")
+
+    /** 纯判定逻辑，供单测直接验证冷启动快路径门禁。 */
+    internal fun shouldUseColdStartFastPath(
+        deploymentDone: Boolean,
+        storedHashNotEmpty: Boolean,
+        apkStamp: String,
+        deployedApkStamp: String,
+        osFingerprint: String,
+        deployedOsFingerprint: String,
+        defaultCustomMigrated: Boolean,
+        hasInstallMarker: Boolean,
+        activeBuildHealthy: Boolean,
+        hasRequiredArtifacts: Boolean,
+        compiledCoversEnabled: Boolean,
+        changedSinceHash: String,
+        cellDictPending: Boolean,
+        candidateModelPending: Boolean,
+        japaneseDictPending: Boolean,
+    ): Boolean {
+        if (!deploymentDone || !storedHashNotEmpty) return false
+        if (apkStamp.isEmpty() || apkStamp != deployedApkStamp) return false
+        if (osFingerprint.isNotEmpty() && osFingerprint != deployedOsFingerprint) return false
+        if (!defaultCustomMigrated || hasInstallMarker) return false
+        if (!activeBuildHealthy || !hasRequiredArtifacts || !compiledCoversEnabled) return false
+        if (changedSinceHash != "none") return false
+        if (cellDictPending || candidateModelPending || japaneseDictPending) return false
+        return true
+    }
+
+    /**
+     * 同版本已部署冷启快路径判定（借鉴 CJIME V2.0 冷启快路径，适配 CyIME RimePaths / 扩展字表 / 候选模型 / 日语词库）：
+     * 进程被系统回收重启后，若 APK 与系统版本均未更新、build 产物完整、启用列表已编入且无未同步的 yaml/词库/模型改动，
+     * 直接拉起引擎会话，跳过全量资源遍历与大词典 SHA-256。任一门禁不满足或会话不可用时自动无缝回退完整初始化。
+     */
+    internal fun canUseColdStartFastPath(context: Context): Boolean {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val editDir = RimePaths.edit(context)
+        val activeBuild = RimePaths.activeBuild(context)
+        val enabled = runCatching { SchemaManager.getEnabledSchemas(context) }.getOrDefault(emptyList())
+        val compiled = compiledSchemaList(context, activeBuild)?.toSet()
+        val activeBuildHealthy = activeBuild.isDirectory &&
+            activeBuild.listFiles().orEmpty().none { it.isFile && isBrokenBuildArtifact(it) }
+        val cellState = runCatching { com.kingzcheung.xime.settings.CellDictionaryManager.store(context).read() }.getOrNull()
+        val cellPending = cellState != null &&
+            (cellState.selected != cellState.applied || cellState.selectedEnglish != cellState.appliedEnglish)
+        val modelPending = runCatching { com.kingzcheung.xime.model.CandidateModelAssets.hasPendingInstall(context) }
+            .getOrDefault(true)
+        val jpPending = runCatching { com.kingzcheung.xime.settings.JapanesePack.hasPendingDictionaryInstall(context) }
+            .getOrDefault(true)
+        return shouldUseColdStartFastPath(
+            deploymentDone = SettingsPreferences.isDeploymentDone(context),
+            storedHashNotEmpty = SettingsPreferences.getDeploymentHash(context).isNotEmpty(),
+            apkStamp = currentApkStamp(context),
+            deployedApkStamp = prefs.getString(DEPLOYED_APK_STAMP, "").orEmpty(),
+            osFingerprint = android.os.Build.FINGERPRINT.orEmpty(),
+            deployedOsFingerprint = prefs.getString(DEPLOYED_OS_FINGERPRINT, "").orEmpty(),
+            defaultCustomMigrated = prefs.getBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, false),
+            hasInstallMarker = !editDir.isDirectory || File(editDir, SchemaManager.ASSET_INSTALL_MARKER).exists(),
+            activeBuildHealthy = activeBuildHealthy,
+            hasRequiredArtifacts = activeBuildHealthy && hasRequiredBuildArtifacts(context),
+            compiledCoversEnabled = compiled != null && enabled.isNotEmpty() && enabled.all { it in compiled },
+            changedSinceHash = changedSinceHash(context),
+            cellDictPending = cellPending,
+            candidateModelPending = modelPending,
+            japaneseDictPending = jpPending,
+        )
+    }
+
     /** 这次要准备的是哪些语言：只看还没编译出来的启用方案，中文早已编译好时不再说「准备中文」。 */
     private fun preparingNotice(context: Context): String {
         val build = RimePaths.activeBuild(context)
@@ -78,6 +165,20 @@ object RimeConfigHelper {
         // 每步用时进共享日志：用户报「键盘加载半分钟」时一眼看出慢在拷资源、起引擎还是重新编译。
         // 每一步也报给 PreparationProgress，设置向导显示第几步、在做什么（11-20 用户卡在「正在准备词库」不知道在干什么）。
         val t0 = android.os.SystemClock.elapsedRealtime()
+        if (canUseColdStartFastPath(context)) {
+            runCatching { com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context) }
+            PreparationProgress.enter(PreparationProgress.Step.ENGINE)
+            RimeEngine.getInstance().initialize(
+                RimePaths.user(context).absolutePath,
+                RimePaths.active(context).absolutePath,
+            )
+            if (deploymentUsable(context)) {
+                PreparationProgress.enter(PreparationProgress.Step.DONE)
+                preparedInProcess = true
+                FileLogger.w(TAG, "prepareEngine: fastPath init=${android.os.SystemClock.elapsedRealtime() - t0}ms")
+                return@withLock true
+            }
+        }
         PreparationProgress.enter(PreparationProgress.Step.COPY)
         val (user, shared) = initializeRimeDataAsync(context)
         val t1 = android.os.SystemClock.elapsedRealtime()
@@ -456,6 +557,7 @@ object RimeConfigHelper {
             if (damaged.isEmpty() && currentHash.isNotEmpty() && currentHash == storedHash && deploymentUsable(context)) {
                 // 升级前部署的还没有分方案摘要：补存一次，下次启停方案就能走快路。
                 if (storedDeploymentParts(context) == null) storeDeploymentParts(context)
+                storeFastPathStampsIfMissing(context)
                 SettingsPreferences.setDeploymentDone(context, true)
                 return true
             }
@@ -599,11 +701,40 @@ object RimeConfigHelper {
         if (hash.isNotEmpty()) {
             SettingsPreferences.setDeploymentHash(context, hash)
             storeDeploymentParts(context, parts ?: deploymentParts(context))
-            SettingsPreferences.getPrefsPublic(context).edit().putLong(DEPLOYMENT_HASH_AT, System.currentTimeMillis()).apply()
+            val editor = SettingsPreferences.getPrefsPublic(context).edit()
+                .putLong(DEPLOYMENT_HASH_AT, System.currentTimeMillis())
+            val apkStamp = currentApkStamp(context)
+            if (apkStamp.isNotEmpty()) editor.putString(DEPLOYED_APK_STAMP, apkStamp)
+            val osFp = android.os.Build.FINGERPRINT.orEmpty()
+            if (osFp.isNotEmpty()) editor.putString(DEPLOYED_OS_FINGERPRINT, osFp)
+            editor.apply()
         }
     }
 
+    private fun storeFastPathStampsIfMissing(context: Context) {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val editor = prefs.edit()
+        var dirty = false
+        val apkStamp = currentApkStamp(context)
+        if (apkStamp.isNotEmpty() && prefs.getString(DEPLOYED_APK_STAMP, "") != apkStamp) {
+            editor.putString(DEPLOYED_APK_STAMP, apkStamp)
+            dirty = true
+        }
+        val osFp = android.os.Build.FINGERPRINT.orEmpty()
+        if (osFp.isNotEmpty() && prefs.getString(DEPLOYED_OS_FINGERPRINT, "") != osFp) {
+            editor.putString(DEPLOYED_OS_FINGERPRINT, osFp)
+            dirty = true
+        }
+        if (prefs.getLong(DEPLOYMENT_HASH_AT, 0L) <= 0L) {
+            editor.putLong(DEPLOYMENT_HASH_AT, System.currentTimeMillis())
+            dirty = true
+        }
+        if (dirty) editor.apply()
+    }
+
     private const val DEPLOYMENT_HASH_AT = "rime_deployment_hash_at"
+    internal const val DEPLOYED_APK_STAMP = "rime_deployed_apk_stamp"
+    internal const val DEPLOYED_OS_FINGERPRINT = "rime_deployed_os_fingerprint"
 
     /** 上次存哈希之后改过的部署输入文件（只记文件名，最多 12 个）：查「为什么又重新部署」。 */
     private fun changedSinceHash(context: Context): String {
