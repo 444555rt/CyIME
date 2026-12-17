@@ -5053,8 +5053,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         override fun key(key: String) { keyboardCallbacks?.onKeyPress?.invoke(key, false) }
         override fun composing(): Boolean = candidateState.value.isComposing
-        override fun moveCursor(right: Boolean) =
-            sendDownUpKeyEvents(if (right) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+        // 和滑动移光标同一条路：到头就停，不往文末再发右键把焦点移走、键盘收起（#403）。
+        override fun moveCursor(right: Boolean) = schemaController.moveEditorCursor(if (right) 1 else -1)
         override fun shift(lock: Boolean) {
             if (lock) keyboardViewModel.doubleTapShift() else keyboardViewModel.singleTapShift()
         }
