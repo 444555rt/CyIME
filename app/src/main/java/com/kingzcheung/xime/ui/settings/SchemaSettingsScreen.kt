@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kingzcheung.xime.settings.SchemaManager
+import com.kingzcheung.xime.settings.SchemaManifestManager
 import com.kingzcheung.xime.settings.SchemaMeta
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
@@ -244,15 +245,66 @@ fun SchemaSettingsContent(
     }
 
     if (localUiState.conflictPackageId != null) {
+        val userConfigConflicts = localUiState.conflictingFiles.filter {
+            SchemaManifestManager.isImportableUserConfig(it.fileName)
+        }
+        val regularConflicts = localUiState.conflictingFiles.filterNot {
+            SchemaManifestManager.isImportableUserConfig(it.fileName)
+        }
+        var keepUserConfig by remember(localUiState.conflictPackageId) {
+            mutableStateOf(localUiState.canKeepUserConfigOnConflict)
+        }
         AlertDialog(
             onDismissRequest = { localViewModel.cancelConflictInstall() },
-            title = { Text("更新共用文件") },
+            title = {
+                Text(
+                    when {
+                        userConfigConflicts.isNotEmpty() && regularConflicts.isNotEmpty() -> "更新共用文件与个人配置"
+                        userConfigConflicts.isNotEmpty() -> "覆盖已有个人配置"
+                        else -> "更新共用文件"
+                    }
+                )
+            },
             text = {
-                Text("以下 ${localUiState.conflictingFiles.size} 个同名文件会先备份再更新：\n${localUiState.conflictingFiles.joinToString("、") { it.fileName }}\n卸载新方案时会恢复原文件。")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    val message = buildString {
+                        if (userConfigConflicts.isNotEmpty()) {
+                            append("以下个人配置会被整份替换（可能影响键盘布局绑定、键帽、手势或主题）：\n")
+                            append(userConfigConflicts.joinToString("、") { it.fileName })
+                            append("\n原文件会先备份到应用内部历史版本，但卸载新方案不会自动恢复个人配置。")
+                        }
+                        if (regularConflicts.isNotEmpty()) {
+                            if (isNotEmpty()) append("\n\n")
+                            append("以下 ${regularConflicts.size} 个同名文件会先备份再更新：\n")
+                            append(regularConflicts.joinToString("、") { it.fileName })
+                            append("\n卸载新方案时会恢复原文件。")
+                        }
+                    }
+                    Text(message)
+                    if (localUiState.canKeepUserConfigOnConflict) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { keepUserConfig = !keepUserConfig },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = keepUserConfig,
+                                onCheckedChange = { keepUserConfig = it },
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "保留已有个人配置，仅安装其余文件",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = { localViewModel.confirmInstallWithReplace() }) {
-                    Text("备份并更新")
+                TextButton(onClick = { localViewModel.confirmInstallWithReplace(keepUserConfig = keepUserConfig) }) {
+                    Text(if (keepUserConfig) "保留并安装" else "备份并更新")
                 }
             },
             dismissButton = {

@@ -265,7 +265,7 @@ class SchemaPackageSafetyTest {
         }
     }
 
-    @Test fun reimportedZipReplacesKeyboardConfigLikeSingleFileImport() = runBlocking {
+    @Test fun reimportedZipDetectsUserConfigConflictAndSupportsKeepOrReplace() = runBlocking {
         val schema = "double_pinyin_luan17.schema.yaml" to "schema:\n  schema_id: double_pinyin_luan17\n  name: Luan17"
         write("default.custom.yaml", "patch:\n  schema_list: [{schema: rime_ice}]")
         zipPackage("import_1", schema, "xime.custom.yaml" to "skin: v1")
@@ -274,20 +274,60 @@ class SchemaPackageSafetyTest {
         zipPackage("import_2", schema, "xime.custom.yaml" to "skin: v2", "themes/bg.png" to "new image",
             "default.custom.yaml" to "patch:\n  schema_list: []")
         write("themes/bg.png", "old image")
-        val second = SchemaManager.installPackageFromMarketDir(context, "import_2", "second", switchEnabled = false)
-        assertTrue(second.failureReason, second.success)
+
+        // 本地导入含不同个人配置时必须先报冲突，不得静默整份替换（#1122）。
+        val blocked = SchemaManager.installPackageFromMarketDir(context, "import_2", "second", switchEnabled = false)
+        assertFalse(blocked.success)
+        assertEquals(setOf("xime.custom.yaml", "themes/bg.png"), blocked.conflicts.map { it.fileName }.toSet())
+        assertTrue(blocked.canInstallWithoutUserConfig)
+        assertEquals("skin: v1", File(rime, "xime.custom.yaml").readText())
+        assertEquals("old image", File(rime, "themes/bg.png").readText())
+
+        // 用户选择保留个人配置时，仅安装其余文件并明确告知保留列表。
+        val kept = SchemaManager.installPackageFromMarketDir(
+            context, "import_2", "second", switchEnabled = false,
+            replaceConflictingFiles = true, overwriteUserConfig = false,
+        )
+        assertTrue(kept.failureReason, kept.success)
+        assertEquals("skin: v1", File(rime, "xime.custom.yaml").readText())
+        assertEquals("old image", File(rime, "themes/bg.png").readText())
+        assertTrue(kept.keptExistingFiles.containsAll(listOf("xime.custom.yaml", "themes/bg.png", "default.custom.yaml")))
+
+        // 用户确认备份并覆盖时，才替换个人配置；default.custom.yaml 仍保留不覆盖。
+        val replaced = SchemaManager.installPackageFromMarketDir(
+            context, "import_2", "second", switchEnabled = false,
+            replaceConflictingFiles = true, overwriteUserConfig = true,
+        )
+        assertTrue(replaced.failureReason, replaced.success)
         assertEquals("skin: v2", File(rime, "xime.custom.yaml").readText())
         assertEquals("new image", File(rime, "themes/bg.png").readText())
         // 启用方案列表不随压缩包覆盖，但要告诉用户没覆盖。
         assertTrue(File(rime, "default.custom.yaml").readText().contains("rime_ice"))
-        assertEquals(listOf("default.custom.yaml"), second.keptExistingFiles)
+        assertEquals(listOf("default.custom.yaml"), replaced.keptExistingFiles)
         // 卸载任一导入包都不删个人配置。
         assertTrue(uninstall("import_2").success)
         assertEquals("skin: v2", File(rime, "xime.custom.yaml").readText())
     }
 
-    @Test fun marketUpdateKeepsUserKeyboardConfig() {
+    @Test fun singleUserConfigZipReportsConflictWithoutKeepOption() = runBlocking {
+        write("xime.custom.yaml", "keyboard:\n  qwerty_14:\n    keys:\n      qw: { tap: { label: USER, value: q } }")
+        zipPackage("import_only_custom", "xime.custom.yaml" to "keyboard:\n  t9:\n    schemas: [lince_t9]")
+        val blocked = SchemaManager.installPackageFromMarketDir(context, "import_only_custom", "only custom", switchEnabled = false)
+        assertFalse(blocked.success)
+        assertEquals(listOf("xime.custom.yaml"), blocked.conflicts.map { it.fileName })
+        assertEquals(listOf("个人配置"), blocked.conflicts.single().claimedBy)
+        assertFalse(blocked.canInstallWithoutUserConfig)
+        assertTrue(File(rime, "xime.custom.yaml").readText().contains("USER"))
+    }
+
+    @Test fun marketUpdateKeepsUserKeyboardConfigAndDoesNotReportConflict() = runBlocking {
         write("xime.custom.yaml", "my skin")
+        val conflicts = SchemaManifestManager.detectConflicts(
+            context, "marketA", listOf("xime.custom.yaml"),
+            mapOf("xime.custom.yaml" to SchemaManager.sha256Hex("market skin".toByteArray())),
+            overwriteUserConfig = false,
+        )
+        assertTrue(conflicts.isEmpty())
         val installed = install("marketA", "xime.custom.yaml" to "market skin", "a.dict.yaml" to "dict")
         assertEquals("my skin", File(rime, "xime.custom.yaml").readText())
         assertEquals(listOf("a.dict.yaml"), installed)

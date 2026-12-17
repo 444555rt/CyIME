@@ -44,6 +44,7 @@ data class SchemaLocalUiState(
     val conflictPackageId: String? = null,
     val conflictingSchemeIds: List<String> = emptyList(),
     val conflictingFiles: List<FileConflictInfo> = emptyList(),
+    val canKeepUserConfigOnConflict: Boolean = false,
 )
 
 class SchemaLocalViewModel(application: Application) : AndroidViewModel(application) {
@@ -108,7 +109,11 @@ class SchemaLocalViewModel(application: Application) : AndroidViewModel(applicat
 
     private var conflictItem: LocalPackageItem? = null
 
-    private fun install(item: LocalPackageItem, replaceConflictingFiles: Boolean) {
+    private fun install(
+        item: LocalPackageItem,
+        replaceConflictingFiles: Boolean,
+        overwriteUserConfig: Boolean = !item.isImport,
+    ) {
         if (_uiState.value.installingId != null) return
         viewModelScope.launch {
             _uiState.update { it.copy(installingId = item.packageId, conflictPackageId = null) }
@@ -117,12 +122,20 @@ class SchemaLocalViewModel(application: Application) : AndroidViewModel(applicat
                     context = context, packageId = item.packageId,
                     displayName = item.displayName, version = item.version,
                     fromMarket = !item.isImport, replaceConflictingFiles = replaceConflictingFiles,
+                    overwriteUserConfig = overwriteUserConfig,
                 )
             } catch (e: Exception) {
                 android.util.Log.e("SchemaLocalViewModel", "installPackage exception", e)
                 InstallFromDirResult(false, failureReason = "安装异常: ${e.message}")
             }
-            _uiState.update { it.copy(installingId = null, conflictingFiles = emptyList(), conflictingSchemeIds = emptyList()) }
+            _uiState.update {
+                it.copy(
+                    installingId = null,
+                    conflictingFiles = emptyList(),
+                    conflictingSchemeIds = emptyList(),
+                    canKeepUserConfigOnConflict = false,
+                )
+            }
             // 装好的方案自动编译进去（#340），不用再点「应用方案更改」。
             if (result.success) com.kingzcheung.xime.rime.SchemaChangeApplier.request(context)
             when {
@@ -136,8 +149,12 @@ class SchemaLocalViewModel(application: Application) : AndroidViewModel(applicat
                 result.conflicts.isNotEmpty() -> {
                     conflictItem = item
                     _uiState.update {
-                        it.copy(conflictPackageId = item.packageId, conflictingFiles = result.conflicts,
-                            conflictingSchemeIds = result.conflicts.flatMap { conflict -> conflict.claimedBy }.distinct())
+                        it.copy(
+                            conflictPackageId = item.packageId,
+                            conflictingFiles = result.conflicts,
+                            conflictingSchemeIds = result.conflicts.flatMap { conflict -> conflict.claimedBy }.distinct(),
+                            canKeepUserConfigOnConflict = result.canInstallWithoutUserConfig,
+                        )
                     }
                 }
                 else -> showToast(result.failureReason ?: "安装失败")
@@ -147,13 +164,24 @@ class SchemaLocalViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun confirmInstallWithReplace() {
+    fun confirmInstallWithReplace(keepUserConfig: Boolean = false) {
         val item = conflictItem?.takeIf { it.packageId == _uiState.value.conflictPackageId } ?: return
-        install(item, replaceConflictingFiles = true)
+        install(
+            item,
+            replaceConflictingFiles = true,
+            overwriteUserConfig = if (keepUserConfig) false else !item.isImport,
+        )
     }
 
     fun cancelConflictInstall() {
-        _uiState.update { it.copy(conflictPackageId = null, conflictingSchemeIds = emptyList(), conflictingFiles = emptyList()) }
+        _uiState.update {
+            it.copy(
+                conflictPackageId = null,
+                conflictingSchemeIds = emptyList(),
+                conflictingFiles = emptyList(),
+                canKeepUserConfigOnConflict = false,
+            )
+        }
         nextImport()
     }
 

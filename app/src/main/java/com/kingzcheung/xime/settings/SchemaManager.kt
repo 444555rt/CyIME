@@ -242,6 +242,7 @@ object SchemaManager {
         val resourcesOnly: Boolean = false,
         /** 包里有、但因为是已有的个人配置而保留原文件没覆盖的文件，要告诉用户。 */
         val keptExistingFiles: List<String> = emptyList(),
+        val canInstallWithoutUserConfig: Boolean = false,
     )
 
     /**
@@ -258,6 +259,7 @@ object SchemaManager {
         resolveDepUrl: (String) -> String? = { null },
         switchEnabled: Boolean = true,
         replaceConflictingFiles: Boolean = false,
+        overwriteUserConfig: Boolean = !fromMarket,
     ): InstallFromDirResult = withContext(Dispatchers.IO) {
       SchemaManifestManager.packageMutex.withLock {
         val staged = File(context.cacheDir, "schema-install-${java.util.UUID.randomUUID()}")
@@ -278,10 +280,22 @@ object SchemaManager {
             val sha256Map = computeTargetSha256Map(context, packageId)
             FileLogger.i(TAG, "installPackageFromMarketDir: computed sha256 for ${sha256Map.size} files")
 
-            val conflicts = SchemaManifestManager.detectConflicts(context, packageId, targetFiles, sha256Map)
+            val conflicts = SchemaManifestManager.detectConflicts(
+                context, packageId, targetFiles, sha256Map,
+                overwriteUserConfig = overwriteUserConfig,
+            )
             if (conflicts.isNotEmpty() && !replaceConflictingFiles) {
+                val hasNonUserConfig = targetFiles.any {
+                    !SchemaManifestManager.isProtectedSystemFile(it) && !SchemaManifestManager.isImportableUserConfig(it)
+                }
                 FileLogger.w(TAG, "installPackageFromMarketDir: conflicts detected: ${conflicts.map { "${it.fileName} (${it.claimedBy})" }}")
-                return@withContext InstallFromDirResult(success = false, conflicts = conflicts)
+                return@withContext InstallFromDirResult(
+                    success = false,
+                    conflicts = conflicts,
+                    canInstallWithoutUserConfig = hasNonUserConfig && conflicts.any {
+                        SchemaManifestManager.isImportableUserConfig(it.fileName)
+                    },
+                )
             }
 
             val before = discoverSchemas(context).map { it.schemaId }.toSet()
@@ -330,8 +344,15 @@ object SchemaManager {
             val installTargets = targetFiles - unreadableFiles.toSet()
             val installedFiles = SchemaManifestManager.installStagedFiles(
                 context, packageId, displayName, version, fromMarket, staged, installTargets,
-                overwriteUserConfig = !fromMarket,
+                overwriteUserConfig = overwriteUserConfig,
             )
+            if (installedFiles.any { it == "xime.custom.yaml" || it.startsWith("themes/") }) {
+                // 导入包更新了前端键盘/皮肤配置或背景图：立刻刷新内存配置，不必等重启输入法才生效（#1122）。
+                runCatching {
+                    KeysConfigHelper.loadConfig(context)
+                    com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
+                }.onFailure { FileLogger.w(TAG, "installPackageFromMarketDir: frontend config reload skipped: ${it.message}") }
+            }
             val keptExisting = installTargets.distinct().filter { name ->
                 name !in installedFiles && !SchemaManifestManager.isProtectedSystemFile(name) &&
                     File(staged, name).isFile && File(getRimeDir(context), name).exists()
@@ -1231,6 +1252,7 @@ object SchemaManager {
                     target.outputStream().use { output -> input.copyTo(output) }
                 }
                 FileLogger.i(TAG, "Imported $name -> rime/themes/")
+                runCatching { com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context) }
                 ImportResult(true)
             } catch (e: Exception) {
                 FileLogger.e(TAG, "Failed to import image $name", e)
@@ -1271,6 +1293,12 @@ object SchemaManager {
                         enabled.add(schemaId)
                         setEnabledSchemas(context, enabled)
                     }
+                }
+                if (name == "xime.custom.yaml") {
+                    runCatching {
+                        KeysConfigHelper.loadConfig(context)
+                        com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
+                    }.onFailure { FileLogger.w(TAG, "saveImportedFile: frontend config reload skipped: ${it.message}") }
                 }
                 FileLogger.i(TAG, "Imported $name -> rime/ (direct)")
                 ImportResult(true, installedDirect = true)
