@@ -3284,6 +3284,7 @@ vivo / iQOO(OriginOS)的输入法选择框可能是空的。请点下面按钮�
 本机学习：{0} 种组合 · 累计 {1} 次	Learned on this device: {0} combinations · {1} times total
 词组搭配：{0} 种	Word combinations: {0}
 个人语料方案：{0} 条联想	Personal corpus scheme: {0} predictions
+请在系统设置中重新勾选 CyIME	Please re-enable CyIME in system settings
 导出文件	Export file
 导入学习文件	Import learning file
 导入学习文件或文字	Import learning file or text
