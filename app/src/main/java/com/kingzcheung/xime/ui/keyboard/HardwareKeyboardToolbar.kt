@@ -533,7 +533,7 @@ internal fun HardwareKeyboardToolbar(
                 Box(Modifier.weight(1f)
                     .onGloballyPositioned { candidateBoxInWindow = it.boundsInWindow() }
                     .testTag("hardware-docked-candidates")
-                    .then(if (candidateMotion) Modifier.cySwapFadeIn(candidatesRevision) else Modifier)) {
+                    .then(if (candidateMotion) Modifier.cySwapFadeIn(candidatesRevision, slideDp = 8.dp) else Modifier)) {
                     if (statusText != null) HardwareToolbarStatus(statusText, protectedContentColor)
                     else if (showCandidateContent) bottomCandidateContent?.invoke()
                 }
