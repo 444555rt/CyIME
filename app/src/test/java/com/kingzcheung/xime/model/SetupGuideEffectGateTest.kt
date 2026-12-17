@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.service.HapticMode
 import com.kingzcheung.xime.settings.CandidateRightKey
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.keyboard.cornerSlidesOn
 import com.kingzcheung.xime.ui.keyboard.CandidateEdgeRules
 import com.kingzcheung.xime.ui.keyboard.CornerInputChoice
 import com.kingzcheung.xime.ui.keyboard.CursorChoices
@@ -206,7 +207,8 @@ class SetupGuideEffectGateTest {
             val from = SetupGuide.readMoreChoices(context)
             SetupGuide.applyMore(context, from, from.copy(glide = glide))
             assertEquals("$glide", settingsPage, keys().keySlides)
-            assertEquals("$glide", SetupMore.slidesAfter(before.keySlides, glide, before.cornerSymbolInput), keys().keySlides)
+            // 12-18：一样不剩时回不回角标看 cornerSlidesOn（和设置页 toggleKeySlide 一样）；四个键盘都没角标时是「长按」，回落成「关」。
+            assertEquals("$glide", SetupMore.slidesAfter(before.keySlides, glide, before.cornerSlidesOn), keys().keySlides)
             assertEquals("$glide", before.keySlides.merged, keys().keySlides.merged)
             assertEquals("$glide", before.keySlides.t9, keys().keySlides.t9)
         }

@@ -289,6 +289,10 @@ data class KeyboardInputPreferences(
     val greekLetters: Boolean = false,
     val cylmLongAlternative: Boolean = false,
     val frostedGlass: FrostedGlassConfig = FrostedGlassConfig(),
+    /**
+     * 12-18 起照角标卡算（[settleCorners]）：没有键盘勾角标时是 LONG_PRESS，否则 SWIPE_UP。读存着的 LONG_PRESS 会把
+     * 四个键盘的角标去掉；要改角标方式走 [withCornerLongPress]，不要直接 copy 这一项。
+     */
     val symbolInputMode: SymbolInputMode = SymbolInputMode.SWIPE_UP,
     /** 「长按输入」角标的触发时长，见 [normalizeSymbolLongPressSeconds]；只在角标为长按输入（含被 26 键滑行锁成长按）时起作用。 */
     val symbolLongPressSeconds: Float = 0.5f,
@@ -359,6 +363,7 @@ data class KeyboardInputPreferences(
      * 上下滑（和「长按输入」的长按）输入角标符号；默认开，和以前一样（用户 11-14：要能真的关掉）。
      * 和「上方/下方角标提示」各管各的：提示只管键上画不画。关掉时直接上屏的角标都不出，
      * 用户给字母设的上下滑动作（撤销、复制这类）不算角标，照旧。
+     * 12-18 起关着时四个键盘都不勾角标（[settleCorners]），开关走 [withCornerSymbolInput]。
      */
     val cornerSymbolInput: Boolean = true,
     /** 九键拂动选字母（左上右下），数字改为长按。 */
@@ -445,6 +450,8 @@ data class KeyboardInputPreferences(
     // 所以下面这些不再互相让：开着就是在起作用。能同时开的几样按方向、按打没打拼音分开（见 [SlideKeyboard.compatible]）：
     // 打拼音时笔画在外层 Initial 先接手（keyboardStrokeAssistGesture），角标上滑、光标横扫这一笔让给它。
     // 设置页读存着的那份时，意思是「至少一类键盘选了它」。
+    // 角标方式照角标卡算（12-18）：键盘上用的那份里，这个键盘没勾角标时要么 cornersOnLongPress（上下滑给了别的功能），
+    // 要么 symbolInputMode=LONG_PRESS（原来「长按」的路，forSlideKeyboard 换算）；存着的那份里 LONG_PRESS = 一个键盘都没勾。
     val cornerSwipeActive: Boolean get() =
         cornerSymbolInput && symbolInputMode != SymbolInputMode.LONG_PRESS && !cornersOnLongPress
     val t9FlickLettersActive: Boolean get() = t9FlickLetters && !t9GlideTyping
@@ -642,15 +649,17 @@ data class KeyboardInputPreferences(
         private fun KeyboardInputPreferences.withStoredKeySlides(prefs: android.content.SharedPreferences): KeyboardInputPreferences {
             val flags = legacySlideFlags
             val sets = prefs.getBoolean(KeySlides.SETS_KEY, false)
+            // 存着「长按」（symbol_input_mode=LONG_PRESS，旧版本、旧备份）或总开关关着：不补角标，最后 settleCorners 再把四个键盘的角标去掉（12-18）。
+            val cornerOn = cornerSlidesOn
             val stored = SlideKeyboard.entries.associateWith { kb ->
                 val raw = prefs.getString(kb.prefKey, null)
                 if (sets) decodeSlideSet(raw)
-                else KeySlide.fromName(raw)?.let { KeySlides.upgradeSingle(kb, it, cornerSymbolInput) } ?: decodeSlideSet(raw)
+                else KeySlide.fromName(raw)?.let { KeySlides.upgradeSingle(kb, it, cornerOn) } ?: decodeSlideSet(raw)
             }
-            val slides = if (stored.values.all { it == null }) KeySlides.migrate(flags, cornerSymbolInput) else {
-                val migrated = KeySlides.migrate(flags, cornerSymbolInput)
+            val slides = if (stored.values.all { it == null }) KeySlides.migrate(flags, cornerOn) else {
+                val migrated = KeySlides.migrate(flags, cornerOn)
                 val base = SlideKeyboard.entries.fold(migrated) { acc, kb -> stored[kb]?.let { acc.set(kb, it) } ?: acc }
-                KeySlides.reconcile(base, storedLegacyFlags(prefs, base.legacy()), cornerSymbolInput)
+                KeySlides.reconcile(base, storedLegacyFlags(prefs, base.legacy()), cornerOn)
             }
             return copy(keySlides = slides).withLegacyFromSlides()
         }
@@ -860,7 +869,7 @@ data class KeyboardInputPreferences(
         // 键盘上用的换算结果（[forSlideKeyboard]）只代表当前那一个键盘：滑动开关不拿它的，按存着的选择写。
         // 设置页、新手页、工具栏只改了旧开关的：按「新打开的说了算」换算进 [keySlides]，旧开关再按选择写齐。
         val base = if (slideView) copy(cornersOnLongPress = false, slideView = false).withLegacyFromSlides() else this
-        val settled = base.copy(keySlides = KeySlides.reconcile(base.keySlides, base.legacySlideFlags, base.cornerSymbolInput))
+        val settled = base.copy(keySlides = KeySlides.reconcile(base.keySlides, base.legacySlideFlags, base.cornerSlidesOn))
             .withLegacyFromSlides()
         if (settled != this) return settled.save(context)
         SettingsPreferences.getPrefsPublic(context).edit()

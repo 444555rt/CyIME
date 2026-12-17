@@ -10,20 +10,26 @@ enum class CornerInputChoice(val label: String) {
     SWIPE("滑动输入"),
     /** 滑动出角标，长按弹出字母气泡（大小写、带声调的字母）。原「长按弹出字母气泡」开关。 */
     SWIPE_BUBBLE("滑动＋字母气泡"),
-    /** 长按出上方角标，另一个方向滑动出下方角标。 */
+    /** 长按出上方角标，另一个方向滑动出下方角标。12-18 起写进「键上滑动」的角标卡：四个键盘都不勾角标（KeySlides.forSlideKeyboard 换算回这条路）。 */
     LONG_PRESS("长按输入");
 
-    /** 选它时写回的值；只改角标方式，不碰任何键盘的「键上滑动」选择（12-13）。 */
+    /**
+     * 选它时写回的值（他 12-18 选「改成写进角标卡」）：「长按」= 四个键盘都去掉角标；换回「滑动」只在不冲突的键盘上加回角标，
+     * 不关掉别的（[withCornerLongPress]）；在两种滑动之间换只改字母气泡。
+     */
     fun applyTo(settings: KeyboardInputPreferences): KeyboardInputPreferences = when (this) {
-        SWIPE -> InputGestureLocks.withSymbolInputMode(settings, SymbolInputMode.SWIPE_UP).copy(letterLongPressMenu = false)
-        SWIPE_BUBBLE -> InputGestureLocks.withSymbolInputMode(settings, SymbolInputMode.SWIPE_UP).copy(letterLongPressMenu = true)
-        LONG_PRESS -> InputGestureLocks.withSymbolInputMode(settings, SymbolInputMode.LONG_PRESS).copy(letterLongPressMenu = false)
+        SWIPE -> settings.withCornerLongPress(false).copy(letterLongPressMenu = false)
+        SWIPE_BUBBLE -> settings.withCornerLongPress(false).copy(letterLongPressMenu = true)
+        LONG_PRESS -> settings.withCornerLongPress(true).copy(letterLongPressMenu = false)
     }
 
     companion object {
-        /** 角标“长按”时长按总是出角标，气泡出不来；加锁以前两个都开着的，照实际效果认作「长按输入」。 */
+        /**
+         * 照角标卡读（12-18）：没有哪个键盘勾着角标就是「长按」；有的话看字母气泡开没开。
+         * 单开某个键盘的角标后这里跟着变成滑动，卡片和三选一说的一样。
+         */
         fun of(settings: KeyboardInputPreferences): CornerInputChoice = when {
-            settings.symbolInputMode == SymbolInputMode.LONG_PRESS -> LONG_PRESS
+            !settings.keySlides.any(KeySlide.CORNER) -> LONG_PRESS
             settings.letterLongPressMenu -> SWIPE_BUBBLE
             else -> SWIPE
         }
@@ -88,7 +94,10 @@ enum class KeySlideMode(val title: String, val summary: String) {
                     strokeAssistSlide = false,
                     keyboardHandwriting = false,
                 )
-                CORNER_SYMBOL -> base.copy(cornerSymbolInput = enabled)
+                // 和设置页的总开关一样：打开时能加的键盘加回角标（12-18，[withCornerSymbolInput]）。
+                CORNER_SYMBOL -> if (enabled && !base.cornerSymbolInput) base.copy(cornerSymbolInput = true,
+                    keySlides = base.keySlides.withCornerWhereFree(), symbolInputMode = SymbolInputMode.SWIPE_UP)
+                    else base.copy(cornerSymbolInput = enabled)
                 FLICK -> base.copy(t9FlickLetters = enabled)
                 GLIDE -> if (!enabled) base.copy(
                     glideTyping = false,
@@ -286,14 +295,9 @@ object InputGestureLocks {
         // 「辅」已统一移到候选栏，不再占 26/14 键 Shift 或九键「符」，因此不再与「Shift 键分词」互锁（12-08）。
     }
 
-    /** 设置页改角标方式时用它代替直接 copy。 */
+    /** 改角标方式时用它代替直接 copy：12-18 起写进角标卡（[withCornerLongPress]）；不顺带打开九键拂动。 */
     fun withSymbolInputMode(settings: KeyboardInputPreferences, mode: SymbolInputMode): KeyboardInputPreferences =
-        // 不再顺带打开九键拂动：九键的键上滑动是九键自己那一行的选择（12-13），改角标方式不碰别的键盘。
-        settings.copy(symbolInputMode = mode)
-
-    /** 旧接口：角标不再被任何滑行锁住（每类键盘各选一种键上滑动，12-13），保留签名给旧调用处。 */
-    fun glideCornerLock(settings: KeyboardInputPreferences): InputGestureLock? =
-        lockFor(settings, InputGestureLock.Option.SYMBOL_INPUT_MODE, SymbolInputMode.SWIPE_UP)
+        settings.withCornerLongPress(mode == SymbolInputMode.LONG_PRESS)
 
     /** 这个值能不能选；不能选时返回锁的原因，设置页据此置灰并显示 [InputGestureLock.message]。 */
     fun lockFor(settings: KeyboardInputPreferences, option: InputGestureLock.Option, value: Any): InputGestureLock? =

@@ -119,9 +119,11 @@ class KeySlidesTest {
         val view = KeyboardInputPreferences().forSlideKeyboard(SlideKeyboard.MERGED)
         assertTrue(view.fourteenLetterSwipe)
         assertFalse(view.cornersOnLongPress)
-        // 只留选字母、关掉角标：上下滑不出角标，角标长按。
+        // 只留选字母、关掉角标：上下滑没给别的功能，照原来「长按」打（12-18）：长按出上角标、下滑出下角标，不弹两格。
         val lettersOnly = KeyboardInputPreferences(keySlides = KeySlides(merged = setOf(L))).forSlideKeyboard(SlideKeyboard.MERGED)
-        assertTrue(lettersOnly.fourteenLetterSwipe && lettersOnly.cornersOnLongPress)
+        assertTrue(lettersOnly.fourteenLetterSwipe)
+        assertFalse(lettersOnly.cornersOnLongPress)
+        assertEquals(SymbolInputMode.LONG_PRESS, lettersOnly.symbolInputMode)
     }
 
     @Test fun choosingOnOneKeyboardLeavesTheOthersAlone() {
@@ -257,8 +259,11 @@ class KeySlidesTest {
                 view.fourteenLetterSwipe || view.strokeAssistSlide || view.keyboardHandwriting)
             assertTrue(view.cursorGesture != CursorGestureMode.KEYBOARD)
         }
-        // 角标开着却选了「关」：角标照旧改长按（键上滑动不做事）。
+        // 角标开着却选了「关」：上下滑没给别的功能，照原来「长按」打（12-18）：长按出上角标、下滑出下角标。
         val cornersOn = KeyboardInputPreferences(keySlides = KeySlides(t9 = emptySet())).withLegacyFromSlides()
-        assertTrue(cornersOn.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
+        assertFalse(cornersOn.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
+        assertEquals(SymbolInputMode.LONG_PRESS, cornersOn.forSlideKeyboard(SlideKeyboard.T9).symbolInputMode)
+        // 勾着角标的键盘照存着的滑动。
+        assertEquals(SymbolInputMode.SWIPE_UP, cornersOn.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).symbolInputMode)
     }
 }

@@ -63,6 +63,7 @@ import com.kingzcheung.xime.ui.keyboard.toggleKeySlideCard
  * 和已选的冲突的卡变淡，下面写跟谁冲突；点它就开它，冲突的那几张跟着关（[com.kingzcheung.xime.ui.keyboard.KeySlides.toggle]）。
  * 「关」= 一样都不开。卡片下面一块按开着的组合写清每种手势做什么（[SlideKeyboard.describe]）。
  * 搜索名沿用 12-13 的「中文字母键盘滑动」等四个（[searchKey]），设置搜索不用改。
+ * 角标卡就是「角标与长按」那三选一和总开关存的地方（12-18）：不勾 = 这个键盘角标长按；「上下滑输入符号」关着时角标卡变淡、点不动。
  */
 @Composable
 internal fun KeySlideModeToggles(
@@ -132,10 +133,13 @@ private fun KeySlideKeyboardRow(
                     row.forEach { slide ->
                         val selected = if (slide == KeySlide.OFF) on.isEmpty() else slide in on
                         val clash = if (selected || slide == KeySlide.OFF) emptyList() else keyboard.conflicts(on, slide)
-                        Column(Modifier.weight(1f).fillMaxHeight().alpha(if (clash.isEmpty()) 1f else 0.5f)) {
+                        // 「上下滑输入符号」关着：四个键盘都没有角标，角标卡点不动，打开总开关才回来（12-18）。
+                        val cornerOff = slide == KeySlide.CORNER && !settings.cornerSymbolInput
+                        Column(Modifier.weight(1f).fillMaxHeight().alpha(if (clash.isEmpty() && !cornerOff) 1f else 0.5f)) {
                             Box(Modifier.weight(1f)) {
                                 IllustratedChoiceCard(slide.short, selected,
-                                    onClick = { onChange(settings.toggleKeySlideCard(keyboard, slide)) },
+                                    onClick = { if (!cornerOff) onChange(settings.toggleKeySlideCard(keyboard, slide)) },
+                                    enabled = !cornerOff,
                                     modifier = Modifier.fillMaxSize(), tag = "key-slide-$tag:${slide.name}", illustrationPadding = 4.dp) {
                                     KeySlideIllustration(keyboard, slide)
                                 }
@@ -145,7 +149,8 @@ private fun KeySlideKeyboardRow(
                                         tint = MaterialTheme.colorScheme.onPrimary)
                                 }
                             }
-                            Text(if (clash.isEmpty()) "" else "和" + clash.joinToString("、") { it.short } + "冲突",
+                            Text(if (cornerOff) "「上下滑输入符号」关着"
+                                else if (clash.isEmpty()) "" else "和" + clash.joinToString("、") { it.short } + "冲突",
                                 Modifier.fillMaxWidth().height(28.dp).padding(top = 2.dp), fontSize = 11.sp, lineHeight = 13.sp,
                                 color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, maxLines = 2)
                         }
@@ -156,7 +161,7 @@ private fun KeySlideKeyboardRow(
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 12.dp, vertical = 8.dp).testTag("key-slide-describe-$tag"),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                keyboard.describe(on).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                keyboard.describe(on, settings.cornerSymbolInput).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             Text("可以多选，冲突的卡变淡，点它会把冲突的那几张关掉。各键盘分开选，互不影响。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -30,6 +30,7 @@ import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.InputGestureLock
 import com.kingzcheung.xime.ui.keyboard.InputGestureLocks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.withCornerSymbolInput
 import com.kingzcheung.xime.ui.keyboard.keyboardHandwritingActive
 import com.kingzcheung.xime.settings.SettingsPreferences
 
@@ -93,33 +94,30 @@ internal fun InputExperienceSettings(
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = settings.cornerSymbolInput, colors = settingsSwitchColors(), modifier = Modifier.testTag("corner-symbol-input"),
-                    onCheckedChange = { settings = settings.copy(cornerSymbolInput = it); settings.save(context) })
+                    // 12-18 写进角标卡：关 = 四个键盘都去掉角标；开 = 不冲突的键盘加回角标（withCornerSymbolInput）。
+                    onCheckedChange = { settings = settings.withCornerSymbolInput(it); settings.save(context) })
             }
             if (settings.cornerSymbolInput) {
             HorizontalDivider()
             // 原「角标输入方式」两张卡和「长按弹出字母气泡」开关合成三选一（11-01）：两者互锁，管的都是长按字母键做什么。
             Column(Modifier.settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("按键角标的符号和数字", style = MaterialTheme.typography.titleSmall)
+                // 照「键上滑动」的角标卡读（12-18）：四个键盘都不勾角标就是「长按」。
                 val corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(settings)
-                // 26 键滑行开着时角标的滑动输入用不了：两张「滑动」卡置灰，下面写明是哪个滑行锁的，点名字跳过去关掉。
-                val glideLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.glideCornerLock(settings)
-                // 只开着九键滑行：锁的是九键 2～9 键，字母键照常（长按卡照画下滑那一行，说明写九键的）。
-                val t9OnlyLock = glideLock?.by == com.kingzcheung.xime.ui.keyboard.InputGestureLocks.T9_GLIDE_LOCK
                 // 图例跟上面两个角标提示开关走（用户 11-08）：关掉的角标不画、不列。
                 val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
                 Row(Modifier.fillMaxWidth().choiceCardRowHeight(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.entries.forEach { choice ->
                         IllustratedChoiceCard(choice.label, corner == choice,
                             onClick = { settings = choice.applyTo(settings); settings.save(context) },
-                            enabled = glideLock == null || t9OnlyLock || choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS,
                             modifier = Modifier.weight(1f).then(if (choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE)
                                 Modifier.settingsSearchAnchor("长按弹出字母气泡") else Modifier),
                             tag = "corner-input:${choice.name}", titleMaxLines = 2, illustrationPadding = 2.dp) {
-                            // 被滑行锁成长按时字母键下滑用来滑词：长按卡不画「下滑出下角标」那一行，下角标改在长按弹出的两格里选（用户 11-11）。
-                            val lowerReachable = glideLock == null || t9OnlyLock || choice != com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS
+                            // 「长按」= 四个键盘都不勾角标（12-18）：上下滑没给别的功能的键盘照原来「长按」打，长按出上角标、下滑出下角标，
+                            // 长按卡照原样画「下滑出下角标」那一行（KeySlides.forSlideKeyboard）。
                             if (cornerSample != null) CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up,
-                                hints.down && lowerReachable, cornerSample)
-                            else CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up, hints.down && lowerReachable)
+                                hints.down, cornerSample)
+                            else CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up, hints.down)
                         }
                     }
                 }
@@ -130,13 +128,16 @@ internal fun InputExperienceSettings(
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> "滑动输入角标，松手上屏。"
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
                         "长按字母弹出大小写和声调，九键弹出大写、数字、小写。"
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> (if (glideLock != null && !t9OnlyLock)
-                        "长按弹出上下角标，松手出上方的，右移一格出下方的。"
-                        else "长按输入上方角标。") +
-                            "九键长按出数字。"
+                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS ->
+                        "长按输入上方角标。九键长按出数字。"
                 } + hiddenNote, style = MaterialTheme.typography.bodySmall)
-                glideLock?.let { SettingsLockNote(if (t9OnlyLock) "${it.message}：九键改为长按输入数字和角标"
-                    else "${it.message}：角标改为长按输入") }
+                // 三选一是滑动、但有键盘没勾角标（12-18 角标写进角标卡）：写出是哪几个，和「键上滑动」的卡对得上。
+                val holdKeyboards = com.kingzcheung.xime.ui.keyboard.SlideKeyboard.entries.filter {
+                    com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER !in settings.keySlides[it] }
+                if (corner != com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS && holdKeyboards.isNotEmpty())
+                    Text("「键上滑动」里没勾角标的键盘（" + holdKeyboards.joinToString("、") { it.rowTitle() } + "）角标长按输入。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("corner-hold-keyboards"))
                 // 一根滑条管按键上的长按快慢（12-07，他的目的：长按快慢一处调好）。原来只在「长按输入」时出现、只管角标
                 // （用户 11-08）；现在一直显示，角标、字母键长按列表、九键数字一起按比例变。没拖过时字母 0.4、九键 0.3 秒原样。
                 Column(Modifier.settingsSearchAnchor("长按时长", bleed = 16.dp, bleedVertical = 6.dp),

@@ -16,10 +16,12 @@ class InputGesturePresetsTest {
     @Test fun `corner input choice reads old values the way the keyboard behaves`() {
         assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base))
         assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(base.copy(letterLongPressMenu = true)))
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS)))
+        // 12-18 起照角标卡读：四个键盘都没勾角标就是「长按」，旧存的 LONG_PRESS 读进来就是这样（settleCorners）。
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(keySlides = base.keySlides.withoutCorner())))
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS).settleCorners()))
         // 加锁以前两个都开着：长按总是出角标、气泡出不来，按实际效果算「长按输入」。
         assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(
-            base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true)))
+            base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true).settleCorners()))
     }
 
     @Test fun `every corner input choice is recognised after applying it and keeps unrelated settings`() {
@@ -130,7 +132,6 @@ class InputGesturePresetsTest {
         for (settings in listOf(base.copy(glideTyping = true), base.copy(chineseGlideTyping = true), base.copy(t9GlideTyping = true),
             base.copy(t9FlickLetters = true, strokeAssistSlide = true))) {
             assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(settings))
-            assertNull(InputGestureLocks.glideCornerLock(settings))
         }
         assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(CornerInputChoice.SWIPE_BUBBLE.applyTo(base)))
     }

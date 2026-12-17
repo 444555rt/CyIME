@@ -28,10 +28,18 @@ import com.kingzcheung.xime.settings.TapCode
  * 旧开关（glide_typing_v2、glide_typing_chinese、t9_glide_typing、t9_flick_letters、fourteen_letter_swipe、stroke_assist_slide、
  * keyboard_handwriting、cursor_gesture_mode=KEYBOARD）只用来升级和恢复旧备份：save() 只删不写。
  * 程序里改键上滑动只走 [withKeySlide] / [toggleKeySlide] / [KeySlides.toggle]。
+ *
+ * 角标只记在这里（他 12-18 选「改成写进角标卡」）：「角标与长按」三选一的「长按」= 四个键盘都不勾角标，
+ * 「上下滑输入符号」关 = 四个键盘都不勾角标、键上也不画角标。symbol_input_mode 只是照角标卡算出来再写一份
+ * （没有键盘勾角标时是 LONG_PRESS，见 [settleCorners]），给旧版本、旧备份和数字/符号页这些不分键盘的地方读；
+ * 读到旧存的 LONG_PRESS（1.16.13 以前、恢复的旧备份）按「四个键盘都去掉角标」换算一次，升级后照样长按出角标。
  */
 /** [short]：设置页图例卡下面的名字。 */
 enum class KeySlide(val label: String, val short: String) {
-    /** 上下滑出键上的上下角标（角标方式「滑动 / 滑动+气泡 / 长按」照旧在角标那组选）。 */
+    /**
+     * 上下滑出键上的上下角标。不勾（三选一的「长按」就是四个键盘都不勾，12-18）：上下滑没给别的功能时长按出上角标、下滑出下角标
+     * （和原来选「长按」一样）；给了滑行、手写、九键拂动时长按弹出上下两格。
+     */
     CORNER("角标", "角标"),
     /** 合并键：左右滑出左右字母；九键：上下左右滑出字母（原「拂动」）。 */
     KEY_LETTERS("滑出键上的字", "选字母"),
@@ -94,16 +102,30 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
     /** 一组选择里每两样都不冲突、都是这个键盘有的。 */
     fun legal(set: SlideSet): Boolean = set.all { it in features } && set.all { a -> set.all { b -> compatible(a, b) } }
 
-    /** 某样关掉后这个键盘一样都不剩时回到哪：角标（合并键是角标+选字母），「上下滑输入符号」关着时合并键只留选字母、其余是关。 */
+    /**
+     * 某样关掉后这个键盘一样都不剩时回到哪：角标（合并键是角标+选字母）；[cornerOn] 为 false（「上下滑输入符号」关着，
+     * 或三选一是「长按」）时合并键只留选字母、其余是关。
+     */
     fun fallback(cornerOn: Boolean): SlideSet = when {
         this == MERGED -> if (cornerOn) setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS) else setOf(KeySlide.KEY_LETTERS)
         cornerOn -> setOf(KeySlide.CORNER)
         else -> emptySet()
     }
 
-    /** 这个键盘开着这一组时，各种手势做什么（设置页卡片下面那块总结，一行一件事）。 */
-    fun describe(set: SlideSet): List<String> {
-        if (set.isEmpty()) return listOf("键上滑动不做事，滑到哪个键松手就按哪个键", "角标长按输入")
+    /**
+     * 这个键盘开着这一组时，各种手势做什么（设置页卡片下面那块总结，一行一件事）。
+     * [cornerOn]：「上下滑输入符号」开着；关着时不输入角标，键上也不画。
+     */
+    fun describe(set: SlideSet, cornerOn: Boolean = true): List<String> {
+        // 没勾角标：上下滑没给别的功能时和原来选「长按」一样（长按出上角标、下滑出下角标，[forSlideKeyboard]）；
+        // 给了滑行、手写、拂动时长按弹出上下两格。
+        val verticalFree = set.all { compatible(it, KeySlide.CORNER) }
+        val noCorner = when {
+            !cornerOn -> "「上下滑输入符号」关着，不输入角标"
+            verticalFree -> "长按出上角标，滑动出下角标"
+            else -> "角标长按输入"
+        }
+        if (set.isEmpty()) return if (cornerOn) listOf(noCorner) else listOf("键上滑动不做事，滑到哪个键松手就按哪个键", noCorner)
         val lines = mutableListOf<String>()
         val nineFlick = this == T9 && KeySlide.KEY_LETTERS in set
         when {
@@ -120,7 +142,7 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
         if (KeySlide.CURSOR in set) lines += "左右横扫移光标，按住 Shift 横扫是选中"
         if (KeySlide.STROKE in set) lines += "打拼音时在键上划横竖撇点折筛字" +
             (if (KeySlide.CORNER in set) "，这时角标长按" else "")
-        if (KeySlide.CORNER !in set) lines += "角标长按输入"
+        if (KeySlide.CORNER !in set) lines += noCorner
         return lines
     }
 
@@ -196,6 +218,20 @@ data class KeySlides(
         if (slide != KeySlide.OFF && slide in this[keyboard]) without(keyboard, slide) else with(keyboard, slide)
 
     fun any(slide: KeySlide): Boolean = SlideKeyboard.entries.any { slide in this[it] }
+
+    /** 四个键盘都去掉角标（三选一选「长按」、关「上下滑输入符号」）：合并键的 {角标, 选字母} 变成 {选字母}，只有角标的变成关。 */
+    fun withoutCorner(): KeySlides = SlideKeyboard.entries.fold(this) { acc, kb -> acc.set(kb, acc[kb] - KeySlide.CORNER) }
+
+    /**
+     * 能加的键盘都加回角标（从「长按」换回「滑动」、打开「上下滑输入符号」）：只加在和已开的都不冲突的键盘上，
+     * 开着滑行、手写、九键拂动的键盘不动，不为了加角标关掉别的（12-18）。
+     */
+    fun withCornerWhereFree(): KeySlides = SlideKeyboard.entries.fold(this) { acc, kb ->
+        val current = acc[kb]
+        if (KeySlide.CORNER in current || KeySlide.CORNER !in kb.features ||
+            current.any { !kb.compatible(it, KeySlide.CORNER) }) acc
+        else acc.set(kb, current + KeySlide.CORNER)
+    }
 
     /** 按这些选择算出来的旧开关（设置页读「任一键盘开着」、和存储里的旧键比对时用）。 */
     fun legacy(): LegacySlideFlags = LegacySlideFlags(
@@ -342,8 +378,31 @@ internal val KeyboardInputPreferences.legacySlideFlags: LegacySlideFlags get() =
     cursor = cursorGesture == CursorGestureMode.KEYBOARD,
 )
 
-/** 把旧开关写成和 [KeyboardInputPreferences.keySlides] 一致（存盘、设置页读「任一键盘开着」时用）。 */
+/**
+ * 角标卡和「角标与长按」对齐（他 12-18：只剩一份设置）：
+ * - 「上下滑输入符号」关着，或 [KeyboardInputPreferences.symbolInputMode] 是 LONG_PRESS（三选一选了「长按」、旧版本或旧备份存的）：
+ *   四个键盘都去掉角标；
+ * - 然后 symbolInputMode 照角标卡算：有键盘勾着角标是 SWIPE_UP，一个都没有是 LONG_PRESS。总开关关着时不动它。
+ * 所以要加角标的地方（勾角标卡、换回滑动、打开总开关）先把 symbolInputMode 写成 SWIPE_UP 再调这里，否则会被当成「长按」去掉。
+ */
+internal fun KeyboardInputPreferences.settleCorners(): KeyboardInputPreferences {
+    val slides = if (!cornerSymbolInput || symbolInputMode == SymbolInputMode.LONG_PRESS) keySlides.withoutCorner() else keySlides
+    val mode = when {
+        !cornerSymbolInput -> symbolInputMode
+        slides.any(KeySlide.CORNER) -> SymbolInputMode.SWIPE_UP
+        else -> SymbolInputMode.LONG_PRESS
+    }
+    return if (slides == keySlides && mode == symbolInputMode) this else copy(keySlides = slides, symbolInputMode = mode)
+}
+
+/** 有没有键盘照上下滑输入角标（总开关开着、三选一不是「长按」）：某样关掉一样不剩时回不回角标（[SlideKeyboard.fallback]）。 */
+internal val KeyboardInputPreferences.cornerSlidesOn: Boolean
+    get() = cornerSymbolInput && symbolInputMode != SymbolInputMode.LONG_PRESS
+
+/** 把旧开关写成和 [KeyboardInputPreferences.keySlides] 一致（存盘、设置页读「任一键盘开着」时用）；角标先按 [settleCorners] 对齐。 */
 internal fun KeyboardInputPreferences.withLegacyFromSlides(): KeyboardInputPreferences {
+    val settled = settleCorners()
+    if (settled !== this) return settled.withLegacyFromSlides()
     val l = keySlides.legacy()
     // 长按空格移光标（cursorGesture=SPACE）和某个键盘开「移动光标」（KEYBOARD）共用一个枚举：转成 KEYBOARD 时把空格那一项记在
     // spaceHold 里，没开移动光标的键盘照旧长按空格移光标（[forSlideKeyboard] 的 keepCursorSpace）。
@@ -368,11 +427,36 @@ internal fun KeyboardInputPreferences.withLegacyFromSlides(): KeyboardInputPrefe
 
 /** 设置页、新手页：给某类键盘开一样（冲突的跟着关；OFF = 全关），旧开关跟着写好。 */
 fun KeyboardInputPreferences.withKeySlide(keyboard: SlideKeyboard, slide: KeySlide): KeyboardInputPreferences =
-    copy(keySlides = keySlides.with(keyboard, slide)).withLegacyFromSlides()
+    withSlides(keySlides.with(keyboard, slide))
 
-/** 设置页点一张图例卡：开着就关、关着就开（[KeySlides.toggle]）。 */
+/** 设置页点一张图例卡：开着就关、关着就开（[KeySlides.toggle]）。勾上角标 = 这个键盘角标改回上下滑，三选一跟着变（12-18）。 */
 fun KeyboardInputPreferences.toggleKeySlideCard(keyboard: SlideKeyboard, slide: KeySlide): KeyboardInputPreferences =
-    copy(keySlides = keySlides.toggle(keyboard, slide)).withLegacyFromSlides()
+    withSlides(keySlides.toggle(keyboard, slide))
+
+/** 换成 [next]：比原来多勾了角标就不再是「长按」（[settleCorners] 不会把它去掉）；「上下滑输入符号」关着时勾不上。 */
+private fun KeyboardInputPreferences.withSlides(next: KeySlides): KeyboardInputPreferences {
+    val cornerAdded = SlideKeyboard.entries.any { KeySlide.CORNER in next[it] && KeySlide.CORNER !in keySlides[it] }
+    return copy(keySlides = next, symbolInputMode = if (cornerAdded) SymbolInputMode.SWIPE_UP else symbolInputMode)
+        .withLegacyFromSlides()
+}
+
+/**
+ * 「角标与长按」三选一（12-18 起写进角标卡）：[longPress] = 四个键盘都去掉角标；换回滑动 = 能加的键盘都加回角标
+ * （[KeySlides.withCornerWhereFree]），已经有键盘勾着角标时不动角标卡。「上下滑输入符号」关着时只记方式，不加角标。
+ */
+fun KeyboardInputPreferences.withCornerLongPress(longPress: Boolean): KeyboardInputPreferences = when {
+    longPress -> copy(symbolInputMode = SymbolInputMode.LONG_PRESS).withLegacyFromSlides()
+    !cornerSymbolInput || keySlides.any(KeySlide.CORNER) -> copy(symbolInputMode = SymbolInputMode.SWIPE_UP).withLegacyFromSlides()
+    else -> copy(keySlides = keySlides.withCornerWhereFree(), symbolInputMode = SymbolInputMode.SWIPE_UP).withLegacyFromSlides()
+}
+
+/** 「上下滑输入符号」总开关：关 = 四个键盘都去掉角标（键上照旧不画）；开 = 能加的键盘都加回角标，方式回到滑动。 */
+fun KeyboardInputPreferences.withCornerSymbolInput(on: Boolean): KeyboardInputPreferences = when {
+    on == cornerSymbolInput -> this
+    on -> copy(cornerSymbolInput = true, keySlides = keySlides.withCornerWhereFree(), symbolInputMode = SymbolInputMode.SWIPE_UP)
+        .withLegacyFromSlides()
+    else -> copy(cornerSymbolInput = false).withLegacyFromSlides()
+}
 
 /**
  * 别处的单项开关（「九键拂动」「中文滑行」「笔画筛选」「键盘面板滑动光标」……）：开 = 这个键盘加上它（冲突的关掉）；
@@ -383,7 +467,7 @@ fun KeyboardInputPreferences.toggleKeySlide(keyboard: SlideKeyboard, slide: KeyS
     val current = keySlides[keyboard]
     if (slide !in current) return this
     val left = current - slide
-    return copy(keySlides = keySlides.set(keyboard, if (left.isEmpty()) keyboard.fallback(cornerSymbolInput) else left))
+    return copy(keySlides = keySlides.set(keyboard, if (left.isEmpty()) keyboard.fallback(cornerSlidesOn) else left))
         .withLegacyFromSlides()
 }
 
@@ -402,7 +486,12 @@ fun KeyboardInputPreferences.forSlideKeyboard(keyboard: SlideKeyboard?): Keyboar
     // 全关而角标也关着（「上下滑输入符号」关的老用户）：没有角标要挪去长按。当成长按会把打字键算作滑动被接管
     // （KeyButton 的 nonCornerSlide）：「滑到哪个键就按哪个键」（他 11-14）没了，给字母设的上下滑动作（撤销、复制）
     // 也被收进长按，和 1.16.11 不一样（12-15 设置页线程查出，ceb9c64 起）。
-    val cornerOwns = slides == null || KeySlide.CORNER in slides || slides.isEmpty() && !cornerSymbolInput
+    // 12-18 起角标方式写进角标卡（settleCorners）。没勾角标、但上下滑也没给别的功能（只开着光标、笔画、合并键选字母，或什么都没开）：
+    // - 「上下滑输入符号」开着 = 原来选了「长按」：照原来 LONG_PRESS 的路走，长按出上角标、下滑出下角标（他 12-15「旧用户迁移后手感不变」）；
+    // - 关着：照关之前那样当作角标还在，打字键不因为关了总开关就被算作「滑动被接管」。
+    // 开着滑行、手写、九键拂动这些占上下滑的键盘照旧 cornersOnLongPress：长按弹出上下两格。
+    val cornerOwns = slides == null || keyboard != null && slides.all { keyboard.compatible(it, KeySlide.CORNER) }
+    val holdCorners = cornerSymbolInput && slides != null && KeySlide.CORNER !in slides && cornerOwns
     return copy(
         glideTyping = on(KeySlide.GLIDE) && keyboard == SlideKeyboard.OTHER_LETTERS,
         chineseGlideTyping = on(KeySlide.GLIDE) && keyboard == SlideKeyboard.CHINESE_LETTERS,
@@ -413,6 +502,7 @@ fun KeyboardInputPreferences.forSlideKeyboard(keyboard: SlideKeyboard?): Keyboar
         keyboardHandwriting = on(KeySlide.HANDWRITING),
         cursorGesture = if (on(KeySlide.CURSOR)) CursorGestureMode.KEYBOARD else keepCursorSpace,
         cornersOnLongPress = !cornerOwns,
+        symbolInputMode = if (holdCorners) SymbolInputMode.LONG_PRESS else symbolInputMode,
         keySlideMode = null,
     )
 }

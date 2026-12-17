@@ -807,7 +807,7 @@ internal fun SetupMoreContent(
 @Composable
 private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAnswers: (SetupMoreChoices) -> Unit) {
     // 用户 11-12：滑行、角标滑动还是长按、上下滑方向、候选栏取消按钮问的人最多，放最前面。
-    // 滑行先问：开了滑行的键盘滑动用来滑词、角标改长按；所有键盘都不用角标滑动时下面那题不问。
+    // 滑行先问：开了滑行的键盘滑动用来滑词、角标改长按；所有键盘的上下滑都给了别的功能时下面那题不问（SetupMore.cornerKeyboards）。
     // 问哪几题由 SetupMore.shown 定（12-13：选了不生效的题不问，门禁测试 SetupGuideEffectGateTest 按同一张表查）。
     val shown = SetupMore.shown(facts, answers)
     if (MoreQuestion.GLIDE !in shown) {

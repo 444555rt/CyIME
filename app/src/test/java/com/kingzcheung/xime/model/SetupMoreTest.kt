@@ -58,7 +58,7 @@ class SetupMoreTest {
     @Test fun glideOnlyChangesItsKeyboards() {
         val glide = now.copy(glide = GlideChoice.BOTH)
         assertEquals(listOf("滑行输入已设为「中英文滑行」，开了滑行的键盘角标改为长按输入。"), SetupMore.changes(now, glide))
-        val after = SetupMore.slidesAfter(KeySlides(), GlideChoice.BOTH, cornerSymbolInput = true)
+        val after = SetupMore.slidesAfter(KeySlides(), GlideChoice.BOTH, cornerOn = true)
         assertEquals(setOf(KeySlide.GLIDE), after.chineseLetters)
         assertEquals(setOf(KeySlide.GLIDE), after.otherLetters)
         assertEquals(KeySlides().t9, after.t9)
@@ -66,7 +66,7 @@ class SetupMoreTest {
         // 九键、合并键还在用角标：角标方式照常问。
         assertTrue(MoreQuestion.CORNER in SetupMore.shown(SetupMoreFacts(now), glide))
         // 关掉滑行：用滑行的键盘回到角标（角标符号关着就是「关」）。
-        val back = SetupMore.slidesAfter(after, GlideChoice.OFF, cornerSymbolInput = true)
+        val back = SetupMore.slidesAfter(after, GlideChoice.OFF, cornerOn = true)
         assertEquals(setOf(KeySlide.CORNER), back.chineseLetters)
         assertEquals(setOf(KeySlide.CORNER), back.otherLetters)
     }
@@ -83,11 +83,22 @@ class SetupMoreTest {
         assertTrue(GlideChoice.CHINESE in SetupMore.glideChoices(GlideChoice.CHINESE))
     }
 
-    /** 12-13：角标方式只在键上滑动还是「角标」的键盘上管用；没有这样的键盘或角标符号关着就不问。 */
+    /**
+     * 12-13：角标方式只在上下滑还归角标的键盘上管用；没有这样的键盘或角标符号关着就不问。
+     * 12-18 起「长按」写进角标卡（四个键盘都不勾角标）：只开光标、笔画、选字母或「关」的键盘照原来「长按」打，角标方式在它上面管用，
+     * 选过「长按」也要能在这里换回滑动；只有每个键盘的上下滑都给了滑行、手写、九键拂动才不问。
+     */
     @Test fun cornerQuestionOnlyWhereSomeKeyboardUsesCorners() {
-        val noCorner = KeySlides.single(chineseLetters = KeySlide.HANDWRITING, merged = KeySlide.STROKE,
-            t9 = KeySlide.GLIDE, otherLetters = KeySlide.CURSOR)
-        assertTrue(MoreQuestion.CORNER !in SetupMore.shown(SetupMoreFacts(now, keySlides = noCorner), now))
+        val noCorner = KeySlides.single(chineseLetters = KeySlide.HANDWRITING, merged = KeySlide.HANDWRITING,
+            t9 = KeySlide.GLIDE, otherLetters = KeySlide.GLIDE)
+        // 英文键盘开着滑行，这页也选「英文滑行」（选关就是这页把滑行关掉，英文键盘回到角标，那就该问）。
+        val englishGlide = now.copy(glide = GlideChoice.ENGLISH)
+        assertTrue(MoreQuestion.CORNER !in SetupMore.shown(SetupMoreFacts(englishGlide, keySlides = noCorner), englishGlide))
+        assertTrue(MoreQuestion.CORNER in SetupMore.shown(SetupMoreFacts(englishGlide, keySlides = noCorner), now))
+        // 选过「长按」：四个键盘都不勾角标，但上下滑还空着，照样问（换回滑动的入口）。
+        val longPress = KeySlides(emptySet(), setOf(KeySlide.KEY_LETTERS), setOf(KeySlide.STROKE), setOf(KeySlide.CURSOR))
+        assertTrue(MoreQuestion.CORNER in SetupMore.shown(SetupMoreFacts(now.copy(corner = CornerInputChoice.LONG_PRESS),
+            keySlides = longPress), now.copy(corner = CornerInputChoice.LONG_PRESS)))
         // 合并键开着角标（默认和选字母一起开）。
         assertTrue(MoreQuestion.CORNER in SetupMore.shown(SetupMoreFacts(now, keySlides = noCorner.copy(merged = setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS))), now))
         // 只有中文字母键盘在用角标，这页又给它开了中文滑行：不再有键盘用角标。

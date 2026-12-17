@@ -286,6 +286,45 @@ class KeyboardInputPreferencesTest {
         assertTrue(SlideKeyboard.entries.all { it.prefKey in values })
     }
 
+    /**
+     * 12-18 他选「改成写进角标卡」：旧版本、旧备份存的「长按」（symbol_input_mode=LONG_PRESS，角标卡还勾着）读进来
+     * 换成四个键盘都不勾角标，手感照旧是长按；别的滑动一样不动。存回去再读不变。
+     */
+    @Test fun `stored long press corners become unticked corner cards on every keyboard`() {
+        values["symbol_input_mode"] = SymbolInputMode.LONG_PRESS.name
+        values[KeySlides.SETS_KEY] = true
+        values[SlideKeyboard.CHINESE_LETTERS.prefKey] = "CORNER+CURSOR"
+        values[SlideKeyboard.MERGED.prefKey] = "CORNER+KEY_LETTERS"
+        values[SlideKeyboard.T9.prefKey] = "CORNER"
+        values[SlideKeyboard.OTHER_LETTERS.prefKey] = "GLIDE"
+        val read = KeyboardInputPreferences.read(context)
+        assertEquals(setOf(KeySlide.CURSOR), read.keySlides.chineseLetters)
+        assertEquals(setOf(KeySlide.KEY_LETTERS), read.keySlides.merged)
+        assertEquals(emptySet<KeySlide>(), read.keySlides.t9)
+        assertEquals(setOf(KeySlide.GLIDE), read.keySlides.otherLetters)
+        assertEquals(SymbolInputMode.LONG_PRESS, read.symbolInputMode)
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(read))
+        // 手感和存「长按」时一样：上下滑空着的键盘长按出上角标、下滑出下角标；开着滑行的英文键盘长按弹出两格。
+        for (kb in listOf(SlideKeyboard.CHINESE_LETTERS, SlideKeyboard.MERGED, SlideKeyboard.T9)) {
+            assertFalse("$kb", read.forSlideKeyboard(kb).cornersOnLongPress)
+            assertEquals("$kb", SymbolInputMode.LONG_PRESS, read.forSlideKeyboard(kb).symbolInputMode)
+        }
+        assertTrue(read.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).cornersOnLongPress)
+        read.save(context)
+        assertEquals("CURSOR", values[SlideKeyboard.CHINESE_LETTERS.prefKey])
+        assertEquals("OFF", values[SlideKeyboard.T9.prefKey])
+        assertEquals(SymbolInputMode.LONG_PRESS.name, values["symbol_input_mode"])
+        assertEquals(read, KeyboardInputPreferences.read(context))
+        // 1.16.12 的单选存法（没有 key_slide_sets）加长按：光标、笔画升级时也不补角标。
+        values.remove(KeySlides.SETS_KEY)
+        values[SlideKeyboard.CHINESE_LETTERS.prefKey] = KeySlide.STROKE.name
+        values[SlideKeyboard.T9.prefKey] = KeySlide.CORNER.name
+        val single = KeyboardInputPreferences.read(context)
+        assertEquals(setOf(KeySlide.STROKE), single.keySlides.chineseLetters)
+        assertEquals(emptySet<KeySlide>(), single.keySlides.t9)
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(single))
+    }
+
     /** 12-14 查重复：键上滑动只存 key_slide_* 一份，旧开关 save() 只删不写；旧备份里的旧开关读一次就并进来。 */
     @Test fun `key slides are stored once and old switches are folded in then removed`() {
         values["glide_typing_v2"] = true
@@ -460,9 +499,11 @@ class KeyboardInputPreferencesTest {
         val hold = KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
             spaceHold = SpaceHoldAction.VOICE_TOGGLE, cursorGesture = CursorGestureMode.KEYBOARD, showPressBubble = true)
         hold.save(context)
-        // 键盘面板滑动光标（cursorGesture=KEYBOARD）= 四类键盘都加上「移动光标」，角标照旧，存了读回就是那样。
+        // 键盘面板滑动光标（cursorGesture=KEYBOARD）= 四类键盘都加上「移动光标」；角标选了「长按」= 四个键盘都不勾角标（12-18），
+        // 存了读回就是那样。
         val back = KeyboardInputPreferences.read(context)
-        assertTrue(SlideKeyboard.entries.all { back.keySlides[it] == setOf(KeySlide.CORNER, KeySlide.CURSOR) })
+        assertTrue(SlideKeyboard.entries.all { back.keySlides[it] == setOf(KeySlide.CURSOR) })
+        assertEquals(SymbolInputMode.LONG_PRESS, back.symbolInputMode)
         assertEquals(hold.copy(keySlides = back.keySlides, fourteenLetterSwipe = false), back)
         hold.copy(symbolInputMode = SymbolInputMode.SWIPE_UP).save(context)
         assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)
