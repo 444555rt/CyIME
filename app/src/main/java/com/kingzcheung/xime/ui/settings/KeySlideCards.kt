@@ -53,6 +53,7 @@ import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeySlide
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
+import com.kingzcheung.xime.ui.keyboard.planKeyGestures
 import com.kingzcheung.xime.ui.keyboard.toggleKeySlideCard
 
 /**
@@ -61,7 +62,8 @@ import com.kingzcheung.xime.ui.keyboard.toggleKeySlideCard
  *
  * 每类键盘一行：左边小键盘图、名字、现在开着哪几样；点开是这个键盘能用的几张图例卡（迷你键 + 「手势 → 结果」），可以多选。
  * 和已选的冲突的卡变淡，下面写跟谁冲突；点它就开它，冲突的那几张跟着关（[com.kingzcheung.xime.ui.keyboard.KeySlides.toggle]）。
- * 「关」= 一样都不开。卡片下面一块按开着的组合写清每种手势做什么（[SlideKeyboard.describe]）。
+ * 「关」= 一样都不开。每张卡画示例真键（26 键 w、九键 2、14 键 qw）点了它以后按下、上滑、下滑、长按各出什么，
+ * 和键盘同一个函数算（[com.kingzcheung.xime.ui.keyboard.planKeyGestures]），不写说明句（他 12-18）。
  * 搜索名沿用 12-13 的「中文字母键盘滑动」等四个（[searchKey]），设置搜索不用改。
  * 角标卡就是「角标与长按」那三选一和总开关存的地方（12-18）：不勾 = 这个键盘角标长按；「上下滑输入符号」关着时角标卡变淡、点不动。
  */
@@ -127,21 +129,25 @@ private fun KeySlideKeyboardRow(
         }
         if (!expanded) return@Column
         val on = settings.keySlides[keyboard]
+        val sample = rememberKeyGestureSample(keyboard)
         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keyboard.options.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(172.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().choiceCardRowHeight(236.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { slide ->
                         val selected = if (slide == KeySlide.OFF) on.isEmpty() else slide in on
                         val clash = if (selected || slide == KeySlide.OFF) emptyList() else keyboard.conflicts(on, slide)
                         // 「上下滑输入符号」关着：四个键盘都没有角标，角标卡点不动，打开总开关才回来（12-18）。
                         val cornerOff = slide == KeySlide.CORNER && !settings.cornerSymbolInput
+                        // 卡上四行画「点了这张卡以后」这个键出什么（选着的就是现在）：和键盘同一个函数算（planKeyGestures）。
+                        val after = if (selected || cornerOff) settings else settings.toggleKeySlideCard(keyboard, slide)
                         Column(Modifier.weight(1f).fillMaxHeight().alpha(if (clash.isEmpty() && !cornerOff) 1f else 0.5f)) {
                             Box(Modifier.weight(1f)) {
                                 IllustratedChoiceCard(slide.short, selected,
                                     onClick = { if (!cornerOff) onChange(settings.toggleKeySlideCard(keyboard, slide)) },
                                     enabled = !cornerOff,
-                                    modifier = Modifier.fillMaxSize(), tag = "key-slide-$tag:${slide.name}", illustrationPadding = 4.dp) {
-                                    KeySlideIllustration(keyboard, slide)
+                                    modifier = Modifier.fillMaxSize(), tag = "key-slide-$tag:${slide.name}", illustrationPadding = 3.dp) {
+                                    KeyGesturePlanCard(sample, after.planKeyGestures(keyboard, sample),
+                                        extraGestures(keyboard, after.keySlides[keyboard]), tag = "key-slide-plan-$tag:${slide.name}")
                                 }
                                 if (selected) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp).clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
@@ -158,14 +164,6 @@ private fun KeySlideKeyboardRow(
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 12.dp, vertical = 8.dp).testTag("key-slide-describe-$tag"),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                keyboard.describe(on, settings.cornerSymbolInput,
-                    settings.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
-            Text("可以多选，冲突的卡变淡，点它会把冲突的那几张关掉。各键盘分开选，互不影响。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -187,178 +185,5 @@ private fun KeyboardThumb(keyboard: SlideKeyboard) {
         for (r in 0 until rows) for (c in 0 until cols) drawRoundRect(key,
             topLeft = Offset(pad + c * (w + gap), pad + r * (h + gap)), size = androidx.compose.ui.geometry.Size(w, h),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
-    }
-}
-
-/** 一张卡里的图例：按键盘画（九键画数字键，合并键画两字母键）。 */
-@Composable
-private fun KeySlideIllustration(keyboard: SlideKeyboard, slide: KeySlide) {
-    val t9 = keyboard == SlideKeyboard.T9
-    when (slide) {
-        KeySlide.CORNER -> {
-            SettingsKeyFace(if (t9) "ABC" else "a", "@", "1", Modifier.size(width = 40.dp, height = 44.dp),
-                mainSize = if (t9) 13.sp else 18.sp)
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("↑上滑", "@")
-            SlideGestureLine("↓下滑", "1")
-        }
-        KeySlide.CURSOR -> {
-            MiniKeyRow(if (t9) listOf("1", "2", "3") else listOf("q", "w", "e", "r", "t"))
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("←→横扫", "光标")
-            Spacer(Modifier.height(2.dp))
-            Row(Modifier.clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 5.dp)) {
-                Text("你好", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text("|", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("世界", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-        KeySlide.STROKE -> {
-            Row(Modifier.clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surface).padding(horizontal = 4.dp)) {
-                Text("shi ", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("是 时 事", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
-            }
-            Spacer(Modifier.height(3.dp))
-            if (t9) MiniNineKeys(ink = listOf(listOf(Offset(52f, 4f), Offset(46f, 18f), Offset(34f, 32f))))
-            else MiniQwerty(ink = listOf(listOf(Offset(52f, 4f), Offset(47f, 20f), Offset(36f, 33f))))
-            Spacer(Modifier.height(3.dp))
-            SlideGestureLine("划 丿", "失 使")
-        }
-        KeySlide.HANDWRITING -> {
-            MiniQwerty(ink = listOf(
-                listOf(Offset(40f, 2f), Offset(38f, 18f), Offset(26f, 34f)),
-                listOf(Offset(39f, 15f), Offset(46f, 26f), Offset(56f, 34f)),
-            ))
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("在键上写", "人")
-        }
-        KeySlide.GLIDE -> {
-            when (keyboard) {
-                SlideKeyboard.T9 -> {
-                    MiniNineKeys(inkKeys = "64426")
-                    Spacer(Modifier.height(4.dp))
-                    SlideGestureLine("划过 64426", "你好")
-                }
-                SlideKeyboard.OTHER_LETTERS -> {
-                    MiniQwerty(inkKeys = "hello")
-                    Spacer(Modifier.height(4.dp))
-                    SlideGestureLine("划过 hello", "hello")
-                }
-                else -> {
-                    MiniQwerty(inkKeys = "nihao")
-                    Spacer(Modifier.height(4.dp))
-                    SlideGestureLine("划过 nihao", "你好")
-                }
-            }
-        }
-        KeySlide.KEY_LETTERS -> if (t9) {
-            SettingsKeyFace("ABC", null, null, Modifier.size(width = 40.dp, height = 40.dp), mainSize = 13.sp)
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("←左", "A")
-            SlideGestureLine("↑上", "B")
-            SlideGestureLine("→右", "C")
-        } else {
-            SettingsKeyFace("qw", null, null, Modifier.size(width = 44.dp, height = 40.dp), mainSize = 16.sp)
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("←左滑", "q")
-            SlideGestureLine("→右滑", "w")
-        }
-        KeySlide.OFF -> {
-            MiniQwerty(inkKeys = "as")
-            Spacer(Modifier.height(4.dp))
-            SlideGestureLine("滑到 s 松手", "s")
-            SlideGestureLine("长按", "@ 1")
-        }
-    }
-}
-
-@Composable
-private fun SlideGestureLine(gesture: String, result: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(gesture, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text("→", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(result, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
-@Composable
-private fun MiniKeyRow(keys: List<String>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        keys.forEach { k ->
-            Box(Modifier.size(width = 14.dp, height = 18.dp).clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(3.dp)),
-                contentAlignment = Alignment.Center) {
-                Text(k, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-    }
-}
-
-private val QWERTY_ROWS = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-private val QWERTY_OFFSET = listOf(0f, 4f, 12f)
-private const val MINI_KEY_W = 7.2f
-private const val MINI_KEY_H = 10.5f
-private const val MINI_GAP = 0.6f
-private const val MINI_ROW_GAP = 2f
-
-/** 迷你 26 键（宽 78dp、高 36dp）；[inkKeys] 按字母连一笔（滑行轨迹），[ink] 是 dp 坐标的笔迹（手写、笔画）。 */
-@Composable
-private fun MiniQwerty(inkKeys: String = "", ink: List<List<Offset>> = emptyList()) {
-    val centers = buildMap {
-        QWERTY_ROWS.forEachIndexed { r, row -> row.forEachIndexed { i, c ->
-            put(c, Offset(QWERTY_OFFSET[r] + i * (MINI_KEY_W + MINI_GAP) + MINI_KEY_W / 2, r * (MINI_KEY_H + MINI_ROW_GAP) + MINI_KEY_H / 2))
-        } }
-    }
-    MiniKeysWithInk(width = 78.dp, height = 36.dp,
-        keys = QWERTY_ROWS.flatMapIndexed { r, row -> row.mapIndexed { i, c ->
-            Triple(c.toString(), Offset(QWERTY_OFFSET[r] + i * (MINI_KEY_W + MINI_GAP), r * (MINI_KEY_H + MINI_ROW_GAP)),
-                androidx.compose.ui.geometry.Size(MINI_KEY_W, MINI_KEY_H))
-        } },
-        strokes = (if (inkKeys.isEmpty()) emptyList() else listOf(inkKeys.mapNotNull { centers[it] })) + ink,
-        startDot = inkKeys.isNotEmpty())
-}
-
-/** 迷你九键（3×3，1–9）。 */
-@Composable
-private fun MiniNineKeys(inkKeys: String = "", ink: List<List<Offset>> = emptyList()) {
-    val w = 22f; val h = 10.5f; val gap = 2f
-    fun origin(d: Int) = Offset(((d - 1) % 3) * (w + gap), ((d - 1) / 3) * (h + gap))
-    MiniKeysWithInk(width = 70.dp, height = 36.dp,
-        keys = (1..9).map { Triple(it.toString(), origin(it), androidx.compose.ui.geometry.Size(w, h)) },
-        strokes = (if (inkKeys.isEmpty()) emptyList() else listOf(inkKeys.map { origin(it.digitToInt()) + Offset(w / 2, h / 2) })) + ink,
-        startDot = inkKeys.isNotEmpty())
-}
-
-/** 画几个键（dp 坐标）再在上面画笔迹（主题强调色，半透明）。 */
-@Composable
-private fun MiniKeysWithInk(
-    width: Dp, height: Dp,
-    keys: List<Triple<String, Offset, androidx.compose.ui.geometry.Size>>,
-    strokes: List<List<Offset>>,
-    startDot: Boolean,
-) {
-    val inkColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-    Box(Modifier.size(width, height)) {
-        keys.forEach { (label, at, size) ->
-            Box(Modifier.offset(at.x.dp, at.y.dp).size(size.width.dp, size.height.dp).clip(RoundedCornerShape(1.5.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.4.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(1.5.dp)),
-                contentAlignment = Alignment.Center) {
-                Text(label, fontSize = 6.sp, lineHeight = 6.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Canvas(Modifier.size(width, height).semantics { role = Role.Image }) {
-            strokes.filter { it.size >= 2 }.forEach { points ->
-                val path = Path().apply {
-                    moveTo(points[0].x.dp.toPx(), points[0].y.dp.toPx())
-                    points.drop(1).forEach { lineTo(it.x.dp.toPx(), it.y.dp.toPx()) }
-                }
-                drawPath(path, inkColor, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            if (startDot) strokes.firstOrNull()?.firstOrNull()?.let {
-                drawCircle(inkColor, radius = 2.4.dp.toPx(), center = Offset(it.x.dp.toPx(), it.y.dp.toPx()))
-            }
-        }
     }
 }

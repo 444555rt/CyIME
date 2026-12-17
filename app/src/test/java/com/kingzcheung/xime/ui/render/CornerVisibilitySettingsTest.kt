@@ -83,15 +83,16 @@ class CornerVisibilitySettingsTest {
             rule.waitForIdle()
             rule.onNodeWithTag("corner-hints").performScrollTo().assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText("A á", useUnmergedTree = true)
+            // 「滑动＋字母气泡」卡长按那一行（12-18 起照真键算，写「弹出 …」）：一个字都不能被切。
+            rule.onNode(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("corner-plan:SWIPE_BUBBLE")) and
+                androidx.compose.ui.test.hasText("弹出", substring = true), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertTrue(layouts.isNotEmpty())
             shot("corner-diagnostic-" + w)
             val layout = layouts.single()
             val last = layout.layoutInput.text.length - 1
             val glyph = layout.getBoundingBox(last)
-            assertEquals(1, layout.lineCount)
-            assertEquals(last + 1, layout.getLineEnd(0, visibleEnd = true))
+            assertEquals(last + 1, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
             assertTrue("重音字母超出可见范围: $glyph / ${layout.size}",
                 glyph.left >= 0f && glyph.right <= layout.size.width + 0.5f &&
                     glyph.top >= 0f && glyph.bottom <= layout.size.height + 0.5f)

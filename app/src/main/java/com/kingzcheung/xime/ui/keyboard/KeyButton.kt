@@ -390,13 +390,13 @@ fun SwipeableKeyButton(
     // 20dp 起），键自己不用知道在不在打拼音——上下滑照旧给角标，长按另外弹出上下两个角标，打拼音时也出得了符号。
     // 不读 LocalStrokeAssistSlideActive：它跟着「在不在组词」变，读了每个词首、每次上屏整排字母键重组（12-15 平板 20261622，
     // KeysStayPutWhenComposingStartsTest 每种组合都过）。
-    val strokeKeepsCorners = strokeOn && !inputPreferences.cornersOnLongPress
-    val strokeSlideOwnsDrag = strokeOn && inputPreferences.cornersOnLongPress
     // 这个键盘的键上滑动给了别的功能（笔画筛选、键盘手写、移动光标、关…，见 KeySlides）：打字键的角标一律改为长按弹出，
-    // 空闲和打拼音时一样，不再「空闲出角标、打字时筛笔画」（他 12-13）。
-    val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag ||
-        inputPreferences.cornersOnLongPress && isTypingKey
-    val symbolInputMode = if (nonCornerSlide && !t9GlideOwnsDrag) SymbolInputMode.LONG_PRESS else inputPreferences.symbolInputMode
+    // 空闲和打拼音时一样，不再「空闲出角标、打字时筛笔画」（他 12-13）。设置页的图用同一个函数算（KeyGesturePlan.kt）。
+    val route = keySwipeRoute(letterGlideOwnsDrag, t9GlideOwnsDrag, flick != null, strokeOn,
+        inputPreferences.cornersOnLongPress, isTypingKey, inputPreferences.symbolInputMode)
+    val strokeKeepsCorners = route.strokeKeepsCorners
+    val nonCornerSlide = route.nonCornerSlide
+    val symbolInputMode = route.mode
     val letters = fourteenKeyLetters(letterGroup, mergedLetterSwipeActive && onLetterSelection != null)
     var isPressed by remember { mutableStateOf(false) }
     val release = keyReleaseOrShared(onRelease, onPress != null)
@@ -675,6 +675,8 @@ fun SwipeableKeyButton(
             slideCancel = { ctrlTargets.slideCancel() },
         )
     })
+    // 门禁测试拿键上实际挂的手势和设置页算的比对（KeyGesturePlanGateTest）；平时是 null，不做事。
+    LocalKeyActionsProbe.current?.let { probe -> androidx.compose.runtime.SideEffect { probe(letterGroup ?: text, currentActions) } }
 
     // 同一组文字只建一次：手指移动时圆盘不因标签“换了个对象”而整个重画。
     val discLabels = if (flick == null && letters == null && !fourteenSingle) null else gestureActions.let { actions ->

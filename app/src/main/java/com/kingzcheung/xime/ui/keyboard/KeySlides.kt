@@ -113,41 +113,6 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
         else -> emptySet()
     }
 
-    /**
-     * 这个键盘开着这一组时，各种手势做什么（设置页卡片下面那块总结，一行一件事）。
-     * [cornerOn]：「上下滑输入符号」开着；关着时不输入角标，键上也不画。
-     */
-    fun describe(set: SlideSet, cornerOn: Boolean = true, longPress: Boolean = false): List<String> {
-        // 没勾角标：三选一选了「长按」、上下滑又没给别的功能时和原来选「长按」一样（长按出上角标、下滑出下角标，
-        // [forSlideKeyboard]）；其余长按弹出上下两格，「关」照旧滑动不做事。
-        val oldLongPress = longPress && set.all { compatible(it, KeySlide.CORNER) }
-        val noCorner = when {
-            !cornerOn -> "「上下滑输入符号」关着，不输入角标"
-            oldLongPress -> "长按出上角标，滑动出下角标"
-            else -> "角标长按输入"
-        }
-        if (set.isEmpty()) return if (cornerOn && oldLongPress) listOf(noCorner)
-            else listOf("键上滑动不做事，滑到哪个键松手就按哪个键", noCorner)
-        val lines = mutableListOf<String>()
-        val nineFlick = this == T9 && KeySlide.KEY_LETTERS in set
-        when {
-            KeySlide.GLIDE in set -> lines += when (this) {
-                T9 -> "一笔划过几个数字键出词，长按出数字"
-                OTHER_LETTERS -> "一笔划过字母出英文单词"
-                else -> "一笔划过字母出词"
-            }
-            KeySlide.HANDWRITING in set -> lines += "没打拼音时在键上写字出字，点按照常打字母"
-            nineFlick -> lines += "上下左右滑出键上的字母，长按出数字"
-        }
-        if (KeySlide.CORNER in set) lines += "上下滑出角标"
-        if (this == MERGED && KeySlide.KEY_LETTERS in set) lines += "左右滑出左右两个字母"
-        if (KeySlide.CURSOR in set) lines += "左右横扫移光标，按住 Shift 横扫是选中"
-        if (KeySlide.STROKE in set) lines += "打拼音时在键上划横竖撇点折筛字" +
-            (if (KeySlide.CORNER in set) "，这时角标长按" else "")
-        if (KeySlide.CORNER !in set) lines += noCorner
-        return lines
-    }
-
     companion object {
         private val ALWAYS_COMPATIBLE = setOf(
             setOf(KeySlide.CORNER, KeySlide.CURSOR),

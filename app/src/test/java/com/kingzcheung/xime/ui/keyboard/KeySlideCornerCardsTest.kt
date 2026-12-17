@@ -108,14 +108,12 @@ class KeySlideCornerCardsTest {
         val offSwipe = swipe.forSlideKeyboard(SlideKeyboard.T9)
         assertTrue("滑动：「关」长按弹两格", offSwipe.cornersOnLongPress)
         assertFalse(offSwipe.cornerSwipeActive)
-        assertEquals(listOf("键上滑动不做事，滑到哪个键松手就按哪个键", "角标长按输入"), SlideKeyboard.T9.describe(emptySet()))
 
         val longPress = CornerInputChoice.LONG_PRESS.applyTo(swipe)
         assertEquals(emptySet<KeySlide>(), longPress.keySlides.t9)
         val offHold = longPress.forSlideKeyboard(SlideKeyboard.T9)
         assertFalse("长按：「关」长按出上角标、下滑出下角标", offHold.cornersOnLongPress)
         assertEquals(SymbolInputMode.LONG_PRESS, offHold.symbolInputMode)
-        assertEquals(listOf("长按出上角标，滑动出下角标"), SlideKeyboard.T9.describe(emptySet(), longPress = true))
         // 换回滑动：「关」的键盘也加回角标（「长按」时分不出它原来是不是「关」，按不冲突就加回）。
         assertEquals(setOf(C), CornerInputChoice.SWIPE.applyTo(longPress).keySlides.t9)
     }

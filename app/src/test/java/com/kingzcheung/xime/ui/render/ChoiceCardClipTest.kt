@@ -39,11 +39,11 @@ class ChoiceCardClipTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 XimeTheme(darkTheme = true, themeId = "soft_blue") {
-                    Row(Modifier.width(328.dp).choiceCardRowHeight(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.width(328.dp).choiceCardRowHeight(204.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CornerInputChoice.entries.forEach { choice ->
                             IllustratedChoiceCard(choice.label, choice == CornerInputChoice.SWIPE_BUBBLE, onClick = {},
                                 modifier = Modifier.weight(1f), titleMaxLines = 2) {
-                                CornerInputIllustration(choice, reversed = true)
+                                CornerInputIllustration(choice, com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences(reverseSymbolSwipe = true))
                             }
                         }
                     }

@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import com.kingzcheung.xime.ui.keyboard.planKeyGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -430,44 +431,26 @@ private fun LegendNote(text: String) {
 }
 
 /**
- * 角标输入方式三选一：键上的两个角标各用什么手势输入，长按做什么。
- * 随「反转上下滑方向」和「上方／下方角标提示」变化（用户 11-08）：关掉的角标键上不画，对应那一行也不列；
- * 角标提示只管显示，手势照样能输入，这句写在卡片下面的说明里。长按输入卡不再列「→ 无」那一行。
+ * 角标输入方式三选一的卡：选了 [choice] 以后示例真键（中文 26 键 w；自定义按键页传那一套的键）按下、上滑、下滑、长按
+ * 各出什么。四行由 [planKeyGestures] 算，和键盘同一个函数（他 12-18：以前写死的「a / @ / 1」把 @ 画在右上，和真键盘反着）。
+ * 键上不显示的角标画淡（[upHint]/[downHint] 只管显示，手势照样能输入，所以四行照写）。
  */
 @Composable
 internal fun CornerInputIllustration(
     choice: com.kingzcheung.xime.ui.keyboard.CornerInputChoice,
-    reversed: Boolean,
+    settings: com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences,
     upHint: Boolean = true,
     downHint: Boolean = true,
-    /** 画哪个键、它的上下两个角标：自定义按键页里传这一套里真实的符号，和上面的键盘图对得上。 */
-    sample: Triple<String, String, String> = Triple("a", "@", "1"),
+    /** 自定义按键页传这一套里的真键（键名、上方、下方角标）；14 键那一套是两个字母的键。 */
+    sample: Triple<String, String, String>? = null,
 ) {
-    val (key, upperSymbol, lowerSymbol) = sample
-    val down = "↓下滑"
-    val up = "↑上滑"
-    val top = if (reversed) up else down
-    val bottom = if (reversed) down else up
-    MiniKey(key, upperSymbol.takeIf { upHint }, lowerSymbol.takeIf { downHint })
-    Spacer(Modifier.height(6.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
-        when (choice) {
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> {
-                if (upHint) GestureLine(top, upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-                GestureLine("长按", "无")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE -> {
-                if (upHint) GestureLine(top, upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-                GestureLine("长按", "A á")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> {
-                if (upHint) GestureLine("长按", upperSymbol)
-                if (downHint) GestureLine(bottom, lowerSymbol)
-            }
-        }
-    }
+    val keyboard = if (sample != null && sample.first.length == 2) com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED
+        else com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS
+    val real = rememberKeyGestureSample(keyboard)
+    val key = if (sample == null) real else real.copy(label = sample.first, tap = sample.first.lowercase().take(1),
+        upper = sample.second.ifEmpty { null }, lower = sample.third.ifEmpty { null })
+    val plan = choice.applyTo(settings).planKeyGestures(keyboard, key)
+    KeyGesturePlanCard(key, plan, tag = "corner-plan:${choice.name}", upperShown = upHint, lowerShown = downHint)
 }
 
 /** 长按空格三选一：移动光标、连续空格、按住说话。 */

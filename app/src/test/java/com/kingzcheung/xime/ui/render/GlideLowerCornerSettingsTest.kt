@@ -56,7 +56,7 @@ class GlideLowerCornerSettingsTest {
         rule.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.requiredSize(400.dp, 1600.dp)) {
-                    // 「自定义按键」页里的这两组（KeyEditorSettingsSections），卡片用默认示例键 a / @ / 1。
+                    // 「自定义按键」页里的这两组（KeyEditorSettingsSections），卡片用真键 w（上方 2、下方 @，12-18 起不再用编的 a / @ / 1）。
                     Column { InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "怎么输入"); CornerHintVisibilitySettings() }
                 }
             }
@@ -64,7 +64,7 @@ class GlideLowerCornerSettingsTest {
         rule.waitForIdle()
         // 12-13 起键上滑动按键盘选：英文键盘开滑行只让那一个键盘的角标改长按，角标设置卡不再整体锁成长按。
         count("↓下滑", inLongPressCard = true).assertCountEquals(1)
-        count("1", inLongPressCard = true).assertCountEquals(2)
+        count("2", inLongPressCard = true).assertCountEquals(2)
         count("锁定：角标改为长按输入", substring = true).assertCountEquals(0)
         count("不显示下角标", substring = true).assertCountEquals(0)
         rule.onNodeWithTag("corner-hints:both").assertIsSelected()
@@ -72,7 +72,7 @@ class GlideLowerCornerSettingsTest {
         rule.runOnIdle { KeyboardInputPreferences.read(rule.activity).copy(glideTyping = false).save(rule.activity) }
         rule.waitForIdle()
         count("↓下滑", inLongPressCard = true).assertCountEquals(1)
-        count("1", inLongPressCard = true).assertCountEquals(2)
+        count("2", inLongPressCard = true).assertCountEquals(2)
         count("右移一格", substring = true).assertCountEquals(0)
         count("锁定：角标改为长按输入", substring = true).assertCountEquals(0)
         rule.onNodeWithTag("corner-hints:both").assertIsSelected()
