@@ -123,11 +123,11 @@ class KeyboardInputPreferencesTest {
         val chinese = KeyboardInputPreferences.read(context)
         assertEquals(true, chinese.chineseGlideTyping)
         assertEquals(true, chinese.glideTyping)
-        // 12-13：中文滑行只是中文字母键盘「键上滑动」选了滑行；英文键盘照旧（英文滑行），合并键、九键不受影响，没有锁。
-        assertEquals(KeySlide.GLIDE, chinese.keySlides.chineseLetters)
-        assertEquals(KeySlide.GLIDE, chinese.keySlides.otherLetters)
-        assertEquals(KeySlide.KEY_LETTERS, chinese.keySlides.merged)
-        assertEquals(KeySlide.CORNER, chinese.keySlides.t9)
+        // 中文滑行只是中文字母键盘「键上滑动」开了滑行（和角标冲突，角标关掉）；英文键盘照旧（英文滑行），合并键、九键不受影响，没有锁。
+        assertEquals(setOf(KeySlide.GLIDE), chinese.keySlides.chineseLetters)
+        assertEquals(setOf(KeySlide.GLIDE), chinese.keySlides.otherLetters)
+        assertEquals(setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS), chinese.keySlides.merged)
+        assertEquals(setOf(KeySlide.CORNER), chinese.keySlides.t9)
         // 角标方式不被锁成长按；只在中文字母键盘上改长按弹出。
         val onlyChinese = KeyboardInputPreferences(chineseGlideTyping = true)
         assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(CornerInputChoice.SWIPE.applyTo(onlyChinese)))
@@ -301,10 +301,10 @@ class KeyboardInputPreferencesTest {
         val cursor = upgraded.toggleKeySlide(SlideKeyboard.OTHER_LETTERS, KeySlide.CURSOR, true)
         cursor.save(context)
         assertTrue(values["cursor_gesture_mode"] != CursorGestureMode.KEYBOARD.name)
-        assertEquals(KeySlide.CURSOR, KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
+        assertEquals(setOf(KeySlide.CURSOR), KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
         // 恢复一份旧备份：只带旧开关，按旧开关算
         values["glide_typing_v2"] = true
-        assertEquals(KeySlide.GLIDE, KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
+        assertEquals(setOf(KeySlide.GLIDE), KeyboardInputPreferences.read(context).keySlides[SlideKeyboard.OTHER_LETTERS])
     }
 
     private val context = mock<Context>()
@@ -460,9 +460,9 @@ class KeyboardInputPreferencesTest {
         val hold = KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
             spaceHold = SpaceHoldAction.VOICE_TOGGLE, cursorGesture = CursorGestureMode.KEYBOARD, showPressBubble = true)
         hold.save(context)
-        // 键盘面板滑动光标（cursorGesture=KEYBOARD）= 四类键盘的键上滑动都选「移动光标」（12-13），存了读回就是那样。
+        // 键盘面板滑动光标（cursorGesture=KEYBOARD）= 四类键盘都加上「移动光标」，角标照旧，存了读回就是那样。
         val back = KeyboardInputPreferences.read(context)
-        assertTrue(SlideKeyboard.entries.all { back.keySlides[it] == KeySlide.CURSOR })
+        assertTrue(SlideKeyboard.entries.all { back.keySlides[it] == setOf(KeySlide.CORNER, KeySlide.CURSOR) })
         assertEquals(hold.copy(keySlides = back.keySlides, fourteenLetterSwipe = false), back)
         hold.copy(symbolInputMode = SymbolInputMode.SWIPE_UP).save(context)
         assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)

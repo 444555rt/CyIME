@@ -241,7 +241,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         // 12-13：就是「按键与手势 › 九键滑动」选「选字母」；九键滑动只能选一种，开它就换掉九键原来那一种，别的键盘不变。
                         SettingsToggleItem(Icons.TwoTone.OpenWith, "拂动选字母",
                             "滑动选字母，长按输入数字；九键滑动只能选一种，开它会换掉九键的角标、滑行或笔画",
-                            checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] == com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, onCheckedChange = {
+                            checked = com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9], onCheckedChange = {
                                 settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, it)
                                 settings.save(context)
                             })
@@ -270,7 +270,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                     SettingsSection(title = "双字母键", content = {
                         SettingsToggleItem(Icons.TwoTone.SwapHoriz, "左右滑动选字母",
                             "双字母键左滑输入左边的字母，右滑输入右边的，上下滑照常出角标；合并键滑动只能选一种，开它会换掉笔画、手写或光标",
-                            checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED] == com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, onCheckedChange = {
+                            checked = com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED], onCheckedChange = {
                                 settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED, com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, it)
                                 settings.save(context)
                             })
@@ -289,7 +289,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 SettingsSection(title = "布局", content = {
                     SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "英文滑行",
                         "在英文键盘上划过字母输入整个单词；英文键盘的角标改为长按",
-                        checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
+                        checked = com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS], onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
                             settings.save(context)
                         },
@@ -297,7 +297,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                     HorizontalDivider()
                     SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "中文滑行",
                         "在全拼、双拼 26 键上划过拼音输入词语；这个键盘的角标改为长按，笔画、手写不再在它上面",
-                        checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
+                        checked = com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS], onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
                             settings.save(context)
                         },
@@ -306,7 +306,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                     HorizontalDivider()
                     SettingsToggleItem(com.kingzcheung.xime.keyboard.GlideTypingIcon, "九键滑行",
                         "在九键上一笔划过几个键输入词语，2～9 键的角标改为长按输入",
-                        checked = settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9] == com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, onCheckedChange = {
+                        checked = com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9], onCheckedChange = {
                             settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.GLIDE, it)
                             settings.save(context)
                         },

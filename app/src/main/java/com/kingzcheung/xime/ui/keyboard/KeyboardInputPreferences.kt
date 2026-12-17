@@ -437,8 +437,10 @@ data class KeyboardInputPreferences(
 
     /** 当前兼容推导的滑动分类（仅保留供旧按键备份导入兼容）。 */
     val activeKeySlideMode: KeySlideMode get() = KeySlideMode.resolved(this)
-    // 12-13 起键上滑动按键盘选（[keySlides]）：键盘上读的是 [forSlideKeyboard] 换算出的那一份，那里一个键盘只会开一种，
-    // 所以下面这些不再互相让：开着就是在起作用。设置页读存着的那份时，意思是「至少一类键盘选了它」。
+    // 键上滑动按键盘选（[keySlides]）：键盘上读的是 [forSlideKeyboard] 换算出的那一份，那里只会开一组不冲突的，
+    // 所以下面这些不再互相让：开着就是在起作用。能同时开的几样按方向、按打没打拼音分开（见 [SlideKeyboard.compatible]）：
+    // 打拼音时笔画在外层 Initial 先接手（keyboardStrokeAssistGesture），角标上滑、光标横扫这一笔让给它。
+    // 设置页读存着的那份时，意思是「至少一类键盘选了它」。
     val cornerSwipeActive: Boolean get() =
         cornerSymbolInput && symbolInputMode != SymbolInputMode.LONG_PRESS && !cornersOnLongPress
     val t9FlickLettersActive: Boolean get() = t9FlickLetters && !t9GlideTyping
@@ -630,19 +632,20 @@ data class KeyboardInputPreferences(
 
         /**
          * 键上滑动按键盘的选择（[KeySlides]）：只存 key_slide_* 一份。没存过（1.16.11 及以前升上来）按旧开关换算；
-         * 存过的，存储里如果还有旧开关（恢复的旧备份、旧版本写的——save() 只删不写），按「新打开的说了算」并进来一次。
+         * 存过但没有 [KeySlides.SETS_KEY] 的是 1.16.12 的单选，按 [KeySlides.upgradeSingle] 换一次（12-17）；
+         * 存储里如果还有旧开关（恢复的旧备份、旧版本写的——save() 只删不写），按「新打开的说了算」并进来一次。
          */
         private fun KeyboardInputPreferences.withStoredKeySlides(prefs: android.content.SharedPreferences): KeyboardInputPreferences {
             val flags = legacySlideFlags
-            val stored = SlideKeyboard.entries.associateWith { KeySlide.fromName(prefs.getString(it.prefKey, null)) }
+            val sets = prefs.getBoolean(KeySlides.SETS_KEY, false)
+            val stored = SlideKeyboard.entries.associateWith { kb ->
+                val raw = prefs.getString(kb.prefKey, null)
+                if (sets) decodeSlideSet(raw)
+                else KeySlide.fromName(raw)?.let { KeySlides.upgradeSingle(kb, it, cornerSymbolInput) } ?: decodeSlideSet(raw)
+            }
             val slides = if (stored.values.all { it == null }) KeySlides.migrate(flags, cornerSymbolInput) else {
                 val migrated = KeySlides.migrate(flags, cornerSymbolInput)
-                val base = KeySlides(
-                    chineseLetters = stored[SlideKeyboard.CHINESE_LETTERS] ?: migrated.chineseLetters,
-                    merged = stored[SlideKeyboard.MERGED] ?: migrated.merged,
-                    t9 = stored[SlideKeyboard.T9] ?: migrated.t9,
-                    otherLetters = stored[SlideKeyboard.OTHER_LETTERS] ?: migrated.otherLetters,
-                )
+                val base = SlideKeyboard.entries.fold(migrated) { acc, kb -> stored[kb]?.let { acc.set(kb, it) } ?: acc }
                 KeySlides.reconcile(base, storedLegacyFlags(prefs, base.legacy()), cornerSymbolInput)
             }
             return copy(keySlides = slides).withLegacyFromSlides()
@@ -857,7 +860,8 @@ data class KeyboardInputPreferences(
             .withLegacyFromSlides()
         if (settled != this) return settled.save(context)
         SettingsPreferences.getPrefsPublic(context).edit()
-            .also { editor -> SlideKeyboard.entries.forEach { editor.putString(it.prefKey, keySlides[it].name) } }
+            .also { editor -> SlideKeyboard.entries.forEach { editor.putString(it.prefKey, keySlides[it].encode()) } }
+            .putBoolean(KeySlides.SETS_KEY, true)
             .putString("space_hold_action", spaceHold.name)
             // 「移动光标」是哪个键盘的键上滑动记在 key_slide_*；这里只存长按空格那一层（SPACE / NONE）
             .putString("cursor_gesture_mode", (if (cursorGesture == CursorGestureMode.KEYBOARD)

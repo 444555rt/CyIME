@@ -111,26 +111,25 @@ object SetupMore {
 
     /**
      * 选了 [glide] 之后各键盘的「键上滑动」：和 SetupGuide.applyMore、设置页「英文滑行」「中文滑行」同一个写法
-     * （[com.kingzcheung.xime.ui.keyboard.toggleKeySlide]）：开 = 英文键盘 / 中文字母键盘选滑行；关 = 正在用滑行的那个键盘回到角标
-     * （角标符号关着就是「关」）。别的键盘不动。
+     * （[com.kingzcheung.xime.ui.keyboard.toggleKeySlide]）：开 = 英文键盘 / 中文字母键盘开滑行（冲突的跟着关）；关 = 正在用滑行的
+     * 那个键盘拿掉滑行，一样不剩就回角标（角标符号关着就是「关」）。别的键盘不动。
      */
     fun slidesAfter(slides: KeySlides, glide: GlideChoice, cornerSymbolInput: Boolean): KeySlides {
-        val rest = if (cornerSymbolInput) KeySlide.CORNER else KeySlide.OFF
         fun KeySlides.toggle(keyboard: SlideKeyboard, on: Boolean): KeySlides = when {
             on -> this.with(keyboard, KeySlide.GLIDE)
-            this[keyboard] == KeySlide.GLIDE -> this.with(keyboard, rest)
+            KeySlide.GLIDE in this[keyboard] -> (this[keyboard] - KeySlide.GLIDE).let { left ->
+                this.set(keyboard, if (left.isEmpty()) keyboard.fallback(cornerSymbolInput) else left)
+            }
             else -> this
         }
         return slides.toggle(SlideKeyboard.OTHER_LETTERS, glide.english).toggle(SlideKeyboard.CHINESE_LETTERS, glide.chinese)
     }
 
     /**
-     * 角标方式在哪个键盘上管用：键上滑动选「角标」的键盘（合并键选「滑出键上的字」时上下滑也是角标），
-     * 同键盘上的 forSlideKeyboard 判断（cornersOnLongPress 为假）。别的键盘角标固定长按弹出，角标方式管不到。
+     * 角标方式在哪个键盘上管用：键上滑动开着「角标」的键盘，同键盘上的 forSlideKeyboard 判断（cornersOnLongPress 为假）。
+     * 别的键盘角标固定长按弹出，角标方式管不到。
      */
-    fun cornerKeyboards(slides: KeySlides): List<SlideKeyboard> = SlideKeyboard.entries.filter {
-        slides[it] == KeySlide.CORNER || it == SlideKeyboard.MERGED && slides[it] == KeySlide.KEY_LETTERS
-    }
+    fun cornerKeyboards(slides: KeySlides): List<SlideKeyboard> = SlideKeyboard.entries.filter { KeySlide.CORNER in slides[it] }
 
     /** 选完这一页以后，还有没有哪个键盘照「角标输入方式」输入角标。 */
     fun cornerTakesEffect(facts: SetupMoreFacts, answers: SetupMoreChoices): Boolean =

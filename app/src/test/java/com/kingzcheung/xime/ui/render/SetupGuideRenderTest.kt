@@ -351,15 +351,15 @@ class SetupGuideRenderTest {
         rule.onNodeWithTag("setup-more-corner-long-press").assertDoesNotExist()
         // 每类键盘的键上滑动都不是角标：角标方式不问，写明角标都改长按。
         facts = SetupMoreFacts(moreNow, candidateRightKey = com.kingzcheung.xime.settings.CandidateRightKey.HIDE,
-            keySlides = KeySlides(chineseLetters = KeySlide.HANDWRITING, merged = KeySlide.STROKE, t9 = KeySlide.GLIDE,
+            keySlides = KeySlides.single(chineseLetters = KeySlide.HANDWRITING, merged = KeySlide.STROKE, t9 = KeySlide.GLIDE,
                 otherLetters = KeySlide.CURSOR))
         rule.waitForIdle()
         rule.onNodeWithTag("setup-more-cancel:true").assertExists()
         rule.onNodeWithTag("setup-more-cancel-classic").assertDoesNotExist()
         rule.onNodeWithTag("setup-more-corner:SWIPE").assertDoesNotExist()
         rule.onNodeWithTag("setup-more-corner-long-press").assertExists()
-        // 键盘手写只占中文字母键盘，别的键盘还用角标：照常问（12-13 起不再全局锁成长按）。
-        facts = SetupMoreFacts(moreNow, keySlides = KeySlides(chineseLetters = KeySlide.HANDWRITING))
+        // 键盘手写只占中文字母键盘，别的键盘还用角标：照常问（不再全局锁成长按）。
+        facts = SetupMoreFacts(moreNow, keySlides = KeySlides.single(chineseLetters = KeySlide.HANDWRITING))
         rule.waitForIdle()
         rule.onNodeWithTag("setup-more-corner:SWIPE").assertExists()
         facts = SetupMoreFacts(moreNow)

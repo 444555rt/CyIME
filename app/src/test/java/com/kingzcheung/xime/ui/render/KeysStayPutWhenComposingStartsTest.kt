@@ -22,7 +22,8 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
-import com.kingzcheung.xime.ui.keyboard.withKeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
@@ -58,7 +59,8 @@ class KeysStayPutWhenComposingStartsTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         KeysConfigHelper.loadConfig(app); KeyboardThemes.initFromConfig(app); AppFonts.initialize(app)
         val cases = listOf("rime_ice" to SlideKeyboard.CHINESE_LETTERS, "pinyin_14jian" to SlideKeyboard.MERGED, "t9_pinyin" to SlideKeyboard.T9)
-            .flatMap { (schema, keyboard) -> keyboard.options.map { Triple(schema, keyboard, it) } }
+            // 每个键盘能开的每一种组合都过一遍（含角标+光标+笔画一起开、一样不开）。
+            .flatMap { (schema, keyboard) -> combos(keyboard).map { Triple(schema, keyboard, it) } }
         val viewModel = spy(KeyboardViewModel(app))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onAssociationSelect = {})
         doReturn(mock<T9InputController>()).whenever(viewModel).bindT9Controller(callbacks)
@@ -84,7 +86,7 @@ class KeysStayPutWhenComposingStartsTest {
             candidateComments = words.map { "" }, inputText = code, preeditText = code, isComposing = true, engineRevision = revision)
         val offenders = mutableListOf<String>()
         cases.forEachIndexed { i, (schema, keyboard, slide) ->
-            KeyboardInputPreferences.read(app).withKeySlide(keyboard, slide).save(app)
+            KeyboardInputPreferences.read(app).let { it.copy(keySlides = it.keySlides.set(keyboard, slide)) }.withLegacyFromSlides().save(app)
             snapshot.value = associations.copy(engineRevision = 100L * i)
             keys = 0; case.intValue = i; rule.waitForIdle()
             val shown = keys
@@ -94,12 +96,14 @@ class KeysStayPutWhenComposingStartsTest {
             step(composing("n", listOf("你", "那"), 100L * i + 1)); step(associations.copy(engineRevision = 100L * i + 2))
             val first = step(composing("n", listOf("你", "那", "呢"), 100L * i + 3))
             val commit = step(associations.copy(associationCandidates = listOf("是", "有", "我"), engineRevision = 100L * i + 4))
-            if (first > 0 || commit > 0) offenders += "$schema ${slide.label}：词首重组 $first 次按键，上屏 $commit 次"
+            if (first > 0 || commit > 0) offenders += "$schema ${slide.joinToString("+") { it.short }.ifEmpty { "关" }}：词首重组 $first 次按键，上屏 $commit 次"
         }
         assertTrue("字母键跟着组词开始、结束重组：\n" + offenders.joinToString("\n"), offenders.isEmpty())
     }
 
     private companion object {
+        fun combos(keyboard: SlideKeyboard): List<Set<KeySlide>> =
+            keyboard.features.fold(listOf(emptySet<KeySlide>())) { acc, s -> acc + acc.map { it + s } }.filter(keyboard::legal)
         val KEY = Regex("""ui\.keyboard\.\w*KeyButton \(""")
     }
 }

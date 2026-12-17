@@ -70,9 +70,10 @@ internal fun AuxCodeSettingsContent(back: () -> Unit) {
     val hasShapeTable = keyboardPrefs.doublePinyinAuxCode
     val hasDirectSource = hasShapeTable || stroke
     val hasGuidedSource = hasShapeTable || stroke || tone
-    // 12-13：键盘滑动筛笔画是各中文键盘「键上滑动」里的一项；这里列出哪些键盘选了它，开关一次改三个中文键盘。
+    // 12-13：键盘滑动筛笔画是各中文键盘「键上滑动」里的一项；这里列出哪些键盘开着它，开关一次改三个中文键盘。
+    // 12-17 起能和角标、光标、手写一起开：开它不再把角标换掉，只关掉和它冲突的滑行、选字母、拂动。
     val strokeKeyboards = listOf(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED, com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9)
-    val strokeOn = strokeKeyboards.filter { keyboardPrefs.keySlides[it] == com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE }
+    val strokeOn = strokeKeyboards.filter { com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE in keyboardPrefs.keySlides[it] }
 
     KeyboardSettingsScaffold("辅助码", back, preview = true, modifier = Modifier.testTag("aux-code-settings")) { modifier ->
         Column(modifier.settingsVerticalScroll().padding(horizontal = 16.dp).padding(bottom = 88.dp),
@@ -133,7 +134,7 @@ internal fun AuxCodeSettingsContent(back: () -> Unit) {
                 SettingsToggleItem(Icons.TwoTone.Gesture, "键盘滑动筛笔画",
                     "打拼音时在键盘上划横、竖、撇、点、折筛字。" + (if (strokeOn.isEmpty()) "现在没有键盘选它"
                         else "现在用它的：" + strokeOn.joinToString("、") { it.title.substringBefore('（') }) +
-                        "；开它会让中文字母键盘、合并键、九键的滑动都换成笔画，单独某个键盘在「按键与手势 › 键上滑动」选",
+                        "；开它会给 26 键、14 键、九键都加上笔画（角标、光标照旧，滑行、选字母、拂动会关掉），单独某个键盘在「按键与手势 › 键上滑动」选",
                     checked = strokeOn.isNotEmpty(),
                     onCheckedChange = { on ->
                         strokeKeyboards.fold(keyboardPrefs) { acc, kb -> acc.toggleKeySlide(kb, com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE, on) }.save(context)

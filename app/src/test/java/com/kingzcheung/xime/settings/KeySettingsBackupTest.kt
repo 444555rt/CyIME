@@ -217,7 +217,7 @@ class KeySettingsBackupTest {
         assertTrue(restored.longPressScalesAll)
         assertEquals(62f, restored.symbolSwipeDp, 1e-4f)
         // 12-13：恢复的是每类键盘的「键上滑动」选择。
-        assertEquals(com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE, restored.keySlides.chineseLetters)
+        assertTrue(com.kingzcheung.xime.ui.keyboard.KeySlide.STROKE in restored.keySlides.chineseLetters)
         assertTrue(restored.strokeAssistSlideActive)
         // reverse=true 时 upperDirection="up"，c.up=copy 应显示在上方角标
         assertEquals("复制" to null, LetterSwipeBindings.cornerLabels(restored.chineseLetterSwipes, "c", restored.reverseSymbolSwipe))

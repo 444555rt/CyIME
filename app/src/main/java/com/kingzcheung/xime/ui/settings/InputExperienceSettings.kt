@@ -24,7 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
-import com.kingzcheung.xime.ui.keyboard.withKeySlide
 import com.kingzcheung.xime.ui.keyboard.cursorDistanceMillimeters
 import com.kingzcheung.xime.ui.keyboard.normalizeCursorSwipeLines
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
@@ -388,7 +387,7 @@ internal fun InputExperienceSettings(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("键盘面板滑动光标", style = MaterialTheme.typography.titleSmall)
-                            Text("所有键盘的「键上滑动」都选「移动光标」：在键盘上左右滑移光标，按住 Shift 滑是选中；关掉时这些键盘回到角标。只想某个键盘移光标，在上面那一行单独选", style = MaterialTheme.typography.bodySmall)
+                            Text("每个键盘都加上「移动光标」：左右滑移光标，按住 Shift 滑是选中，上下滑角标照旧；和它冲突的滑行、选字母、拂动、手写会关掉，关这个开关不会自动开回来。只想某个键盘移光标，在上面那一行单独选", style = MaterialTheme.typography.bodySmall)
                             if (lock != null) SettingsLockNote(lock)
                         }
                         Switch(checked = on, enabled = lock == null, colors = settingsSwitchColors(),
@@ -616,8 +615,8 @@ internal fun symbolLongPressLabel(seconds: Float): String =
     String.format(java.util.Locale.ROOT, "%.2f", normalizeSymbolLongPressSeconds(seconds)).trimEnd('0').trimEnd('.')
 
 /**
- * 「按键与手势」页顶部的「键上滑动」：每类键盘一个单选（他 12-08「我的键盘滑动只能有一种功能」；12-13「不同语言、不同键盘被一起锁住是 bug」）。
- * 一个键盘只做选中的那一种，空闲和打拼音时一样；选这一行不改别的键盘，也没有任何锁。键盘怎么归类见 [com.kingzcheung.xime.ui.keyboard.SlideKeyboard.of]。
+ * 「按键与手势」页顶部的「键上滑动」：每类键盘一行，点开是图例卡，不冲突的可以同时开（他 12-17，见 [KeySlideModeToggles]）。
+ * 选这一行不改别的键盘，也没有任何锁。键盘怎么归类见 [com.kingzcheung.xime.ui.keyboard.SlideKeyboard.of]。
  */
 @Composable
 internal fun KeySlideModeSection() {
@@ -626,7 +625,7 @@ internal fun KeySlideModeSection() {
     val currentPrefs = rememberKeyboardInputPreferences()
     LaunchedEffect(currentPrefs) { settings = currentPrefs }
     SettingsSection(title = "键上滑动") {
-        Text("每个键盘只做一种滑动，选哪种这个键盘就只做哪种；没选角标的键盘，角标改为长按弹出。各键盘分开选，互不影响。",
+        Text("每个键盘可以同时开几种不冲突的滑动：上下滑归角标、左右横扫归光标、打拼音时划笔画。没开角标的键盘，角标改为长按弹出。",
             Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
@@ -654,38 +653,6 @@ internal fun KeySlideModeSection() {
                 onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = com.kingzcheung.xime.ui.keyboard.normalizeLetterSwipeDistance(it)) },
                 onValueChangeFinished = { settings.save(context) }, valueRange = 12f..72f, steps = 29)
         }
-    }
-}
-
-/** 四类键盘各一行；新手页等别处也可以直接放这一组。 */
-@Composable
-internal fun KeySlideModeToggles(
-    settings: KeyboardInputPreferences,
-    onChange: (KeyboardInputPreferences) -> Unit,
-) {
-    Column(Modifier.testTag("key-slide-mode")) {
-        KeySlideKeyboardRow("中文字母键盘滑动", com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS, settings, onChange)
-        HorizontalDivider()
-        KeySlideKeyboardRow("合并键键盘滑动", com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED, settings, onChange)
-        HorizontalDivider()
-        KeySlideKeyboardRow("九键滑动", com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, settings, onChange)
-        HorizontalDivider()
-        KeySlideKeyboardRow("英文及其他语言键盘滑动", com.kingzcheung.xime.ui.keyboard.SlideKeyboard.OTHER_LETTERS, settings, onChange)
-    }
-}
-
-/** 一类键盘的单选：标题下一行说清选中这一项后滑动做什么（[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.describe]）。 */
-@Composable
-private fun KeySlideKeyboardRow(
-    title: String,
-    keyboard: com.kingzcheung.xime.ui.keyboard.SlideKeyboard,
-    settings: KeyboardInputPreferences,
-    onChange: (KeyboardInputPreferences) -> Unit,
-) {
-    val selected = settings.keySlides[keyboard]
-    SettingsChoiceRow(title, keyboard.title + "：" + keyboard.describe(selected)) {
-        SettingsSegmented(keyboard.options, selected, { it.short }, "key-slide-${keyboard.name.lowercase()}",
-            key = { it.name.lowercase() }) { onChange(settings.withKeySlide(keyboard, it)) }
     }
 }
 

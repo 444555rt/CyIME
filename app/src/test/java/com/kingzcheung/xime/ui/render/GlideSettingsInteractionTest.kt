@@ -63,7 +63,7 @@ class GlideSettingsInteractionTest {
     @Test fun gesturesOfferNoSecondGlideSwitch() {
         setup()
         rule.setContent { MaterialTheme { KeySlideModeToggles(KeyboardInputPreferences()) {} } }
-        for (title in listOf("中文字母键盘滑动", "合并键键盘滑动", "九键滑动", "英文及其他语言键盘滑动")) rule.onNodeWithText(title).assertExists()
+        for (title in listOf("中文 26 键", "14 键、17/18 键", "中文九键", "英文及其他语言")) rule.onNodeWithText(title).assertExists()
         rule.onAllNodesWithText("滑行输入").assertCountEquals(0)
         capture("gesture-switches")
     }

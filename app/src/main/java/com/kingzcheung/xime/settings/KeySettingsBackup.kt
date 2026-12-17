@@ -42,7 +42,6 @@ internal object KeySettingsBackup {
     private val cursorGestureModes: Set<String> by lazy { CursorGestureMode.entries.map { it.name }.toSet() }
     private val spaceHoldActions: Set<String> by lazy { SpaceHoldAction.entries.map { it.name }.toSet() }
     private val keySlideModes: Set<String> by lazy { KeySlideMode.entries.map { it.name }.toSet() }
-    private val keySlides: Set<String> by lazy { com.kingzcheung.xime.ui.keyboard.KeySlide.entries.map { it.name }.toSet() }
     private val keySlidePrefKeys: Set<String> by lazy { com.kingzcheung.xime.ui.keyboard.SlideKeyboard.entries.map { it.prefKey }.toSet() }
 
     private val types: Map<String, String> = buildMap {
@@ -92,6 +91,8 @@ internal object KeySettingsBackup {
             "t9_flick_letters",
             KeyboardInputPreferences.STROKE_ASSIST_SLIDE_KEY,
             KeyboardInputPreferences.LONG_PRESS_SCALES_ALL_KEY,
+            // 12-17 键上滑动能多选：key_slide_* 已是多选存法的标记，跟着备份走（没有它的旧备份按 1.16.12 单选换算）。
+            com.kingzcheung.xime.ui.keyboard.KeySlides.SETS_KEY,
         )).forEach { put(it, "b") }
         listOf(
             KeyboardInputPreferences.SYMBOL_SWIPE_DP_KEY,
@@ -250,7 +251,7 @@ internal object KeySettingsBackup {
                     "space_hold_action" -> if (strictEnumsAndRanges) require(raw in spaceHoldActions) { "长按空格动作无效：$raw" }
                     KeyboardInputPreferences.KEY_SLIDE_MODE_KEY ->
                         if (strictEnumsAndRanges) require(raw in keySlideModes) { "键盘滑动模式无效：$raw" }
-                    in keySlidePrefKeys -> if (strictEnumsAndRanges) require(raw in keySlides) { "键上滑动选择无效：$raw" }
+                    in keySlidePrefKeys -> if (strictEnumsAndRanges) require(com.kingzcheung.xime.ui.keyboard.decodeSlideSet(raw) != null) { "键上滑动选择无效：$raw" }
                     EnglishLongPress.PREF_KEY ->
                         if (strictEnumsAndRanges) require(EnglishLongPress.isValidStored(raw)) { "英文长按分类无效：$raw" }
                         else require(raw.length <= 256) { "按键设置内容过长：$key" }

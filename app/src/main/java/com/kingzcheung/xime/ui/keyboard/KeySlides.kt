@@ -6,30 +6,42 @@ import com.kingzcheung.xime.settings.LayoutTraits
 import com.kingzcheung.xime.settings.TapCode
 
 /**
- * 键上滑动按键盘选（他 12-08「我的键盘滑动只能有一种功能」；12-13「五选一思路没问题，但不同语言、不同键盘被一起锁住是 bug」）：
- * 每一类键盘各有一个选择，这个键盘的字母/数字键滑动就只做这一件事，空闲和打拼音时都一样；别的键盘不受影响，没有任何锁。
+ * 键上滑动按键盘选，不冲突的可以同时开（他 12-17：「五选一的目的就是防止冲突，但不冲突的也误伤了。
+ * 把所有排列组合、所有冲突都列出来，不冲突的都可以自由选择」）。
  *
+ * 每个功能占的手势和时机（冲突就是同一个时机抢同一种手势，见 [SlideKeyboard.compatible]）：
+ * - 角标：上下滑，任何时候。
+ * - 光标：左右横扫（[keyboardSwipeHorizontal]，过 [KEYBOARD_SWIPE_CURSOR_START_DP]），任何时候。
+ * - 笔画：任意方向短划，只在打拼音时（KeyboardView 的 strokeSlideOn）；那时角标改长按（KeyButton 的 liveStrokeSlide）。
+ * - 手写：任意形状，只在没打拼音时起笔（[KeyboardInk.canStart]）。
+ * - 滑行：一笔划过几个键，任何时候。
+ * - 选字母：合并键左右短滑出左右字母；九键上下左右拂出字母。都是打字本身，任何时候。
+ * 能同时开的只有：角标+光标、角标+笔画、光标+笔画、笔画+手写、合并键的角标+选字母；其余都冲突。
+ *
+ * 12-13 他「不同语言、不同键盘被一起锁住是纯纯的 bug」：仍是每类键盘各一组选择，键盘之间互不影响。
  * 键盘按「键上长什么」分（[SlideKeyboard.of]，从 [LayoutTraits] 推，不看布局名字）：新建布局自动归到其中一类。
  * 注音、假名九键、笔画键盘、手写板、数字和符号页不在这里：它们没有这个选择，滑行、笔画筛选、键盘手写永远不会出现在上面。
  *
- * 存法：每类键盘一个字符串（[SlideKeyboard.prefKey]）。旧开关（glide_typing_v2、glide_typing_chinese、t9_glide_typing、
- * t9_flick_letters、fourteen_letter_swipe、stroke_assist_slide、keyboard_handwriting、cursor_gesture_mode=KEYBOARD）
- * 只用来升级和恢复旧备份：save() 只删不写（12-14 查重复，以前跟着再存一份，每次读写来回换算）。
- * 存储里读到旧键（旧备份、旧版本写的），读的时候按「新打开的那个说了算」换算进来一次（[reconcile]），下次 save() 删掉。
- * 程序里改键上滑动只走 [withKeySlide] / [toggleKeySlide]。
+ * 存法：每类键盘一个字符串（[SlideKeyboard.prefKey]），几样用「+」连（CORNER+CURSOR），全关写 OFF；
+ * 只开一样时和 1.16.12 写的一样。[SETS_KEY] 记「已经是能多选的存法」：没有它而 key_slide_* 有值的是 1.16.12 存的，
+ * 读的时候按 [upgradeSingle] 换算一次（1.16.12 把「整键盘光标」「笔画」当成占满所有方向，角标被挪去长按，见 README 12-17）。
+ * 旧开关（glide_typing_v2、glide_typing_chinese、t9_glide_typing、t9_flick_letters、fourteen_letter_swipe、stroke_assist_slide、
+ * keyboard_handwriting、cursor_gesture_mode=KEYBOARD）只用来升级和恢复旧备份：save() 只删不写。
+ * 程序里改键上滑动只走 [withKeySlide] / [toggleKeySlide] / [KeySlides.toggle]。
  */
-/** [short]：设置页分段按钮里的字（六格放得下）。 */
+/** [short]：设置页图例卡下面的名字。 */
 enum class KeySlide(val label: String, val short: String) {
     /** 上下滑出键上的上下角标（角标方式「滑动 / 滑动+气泡 / 长按」照旧在角标那组选）。 */
     CORNER("角标", "角标"),
-    /** 合并键：左右滑出左右字母、上下滑出角标；九键：上下左右滑出字母（原「拂动」）。 */
+    /** 合并键：左右滑出左右字母；九键：上下左右滑出字母（原「拂动」）。 */
     KEY_LETTERS("滑出键上的字", "选字母"),
     GLIDE("滑行", "滑行"),
-    /** 打拼音时在键上划横竖撇点折筛字；空闲时滑动不做事。 */
+    /** 打拼音时在键上划横竖撇点折筛字；没在打字时不接手。 */
     STROKE("笔画筛选", "笔画"),
     HANDWRITING("键盘手写", "手写"),
-    /** 在键盘上左右滑移光标（原「键盘面板滑动光标」），按住 Shift 滑是选中。 */
+    /** 在键盘上左右横扫移光标（原「键盘面板滑动光标」），按住 Shift 滑是选中。 */
     CURSOR("移动光标", "光标"),
+    /** 全都不开（设置页「关」那张卡；存成 OFF）。不会出现在一个键盘的那组选择里。 */
     OFF("关", "关");
 
     companion object {
@@ -37,32 +49,89 @@ enum class KeySlide(val label: String, val short: String) {
     }
 }
 
-enum class SlideKeyboard(val title: String, val prefKey: String, val options: List<KeySlide>) {
-    CHINESE_LETTERS("中文字母键盘（26 键、自建单字母）", "key_slide_chinese_letters",
-        listOf(KeySlide.CORNER, KeySlide.GLIDE, KeySlide.STROKE, KeySlide.HANDWRITING, KeySlide.CURSOR, KeySlide.OFF)),
-    MERGED("合并键键盘（14 键、17/18 键、自建十八键）", "key_slide_merged",
-        listOf(KeySlide.KEY_LETTERS, KeySlide.CORNER, KeySlide.STROKE, KeySlide.HANDWRITING, KeySlide.CURSOR, KeySlide.OFF)),
-    T9("中文九键", "key_slide_t9",
-        listOf(KeySlide.CORNER, KeySlide.KEY_LETTERS, KeySlide.GLIDE, KeySlide.STROKE, KeySlide.CURSOR, KeySlide.OFF)),
-    OTHER_LETTERS("英文及其他语言字母键盘", "key_slide_other_letters",
-        listOf(KeySlide.CORNER, KeySlide.GLIDE, KeySlide.CURSOR, KeySlide.OFF));
+/** 一个键盘开着的那组：OFF 不在里面，空 = 关。按 [KeySlide] 的先后存。 */
+typealias SlideSet = Set<KeySlide>
 
-    /** 这个键盘上选这一项，滑动具体做什么（设置页每个选项下面的一行）。 */
-    fun describe(slide: KeySlide): String = when (slide) {
-        KeySlide.CORNER -> "上下滑出键上的上下角标"
-        KeySlide.KEY_LETTERS -> if (this == T9) "上下左右滑出键上的字母，长按出数字" else "左右滑出左右两个字母，上下滑出角标"
-        KeySlide.GLIDE -> when (this) {
-            T9 -> "一笔划过几个数字键出词（九键滑行），长按出数字"
-            OTHER_LETTERS -> "一笔划过字母出英文单词"
-            else -> "一笔划过字母出词"
+/** 存成字符串：CORNER+CURSOR；空写 OFF。 */
+fun SlideSet.encode(): String = if (isEmpty()) KeySlide.OFF.name
+    else KeySlide.entries.filter { it in this }.joinToString("+") { it.name }
+
+/** 读存着的字符串；认不出（别的版本写的乱值）返回 null。 */
+fun decodeSlideSet(raw: String?): SlideSet? {
+    if (raw.isNullOrBlank()) return null
+    val parts = raw.split('+').map { KeySlide.fromName(it.trim()) ?: return null }
+    return parts.filter { it != KeySlide.OFF }.toSet()
+}
+
+enum class SlideKeyboard(val title: String, val prefKey: String, val options: List<KeySlide>) {
+    CHINESE_LETTERS("中文 26 键（及自建单字母）", "key_slide_chinese_letters",
+        listOf(KeySlide.CORNER, KeySlide.CURSOR, KeySlide.STROKE, KeySlide.HANDWRITING, KeySlide.GLIDE, KeySlide.OFF)),
+    MERGED("14 键、17/18 键（合并键）", "key_slide_merged",
+        listOf(KeySlide.CORNER, KeySlide.KEY_LETTERS, KeySlide.CURSOR, KeySlide.STROKE, KeySlide.HANDWRITING, KeySlide.OFF)),
+    T9("中文九键", "key_slide_t9",
+        listOf(KeySlide.CORNER, KeySlide.CURSOR, KeySlide.STROKE, KeySlide.KEY_LETTERS, KeySlide.GLIDE, KeySlide.OFF)),
+    OTHER_LETTERS("英文及其他语言", "key_slide_other_letters",
+        listOf(KeySlide.CORNER, KeySlide.CURSOR, KeySlide.GLIDE, KeySlide.OFF));
+
+    /** 这个键盘上能选的功能（不含「关」）。 */
+    val features: List<KeySlide> get() = options.filter { it != KeySlide.OFF }
+
+    /**
+     * 两样能不能在这个键盘上同时开（他 12-17 要的冲突表，README key-slide-coexist-1217 第五节）。
+     * 不冲突：角标+光标（上下 / 左右）、笔画+手写（打拼音时 / 没打拼音时）、合并键角标+选字母（上下 / 左右）；
+     * 角标+笔画、光标+笔画只在打拼音时重叠，那时归笔画（1.16.11 角标+笔画就是这样）。其余都冲突。
+     */
+    fun compatible(a: KeySlide, b: KeySlide): Boolean {
+        if (a == b) return true
+        val pair = setOf(a, b)
+        return pair in ALWAYS_COMPATIBLE || this == MERGED && pair == setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS)
+    }
+
+    /** [current] 里和 [slide] 冲突的那几样（设置页卡片下面写「和谁冲突」，开它时关掉这几样）。 */
+    fun conflicts(current: SlideSet, slide: KeySlide): List<KeySlide> =
+        if (slide == KeySlide.OFF) current.toList() else features.filter { it in current && !compatible(it, slide) }
+
+    /** 一组选择里每两样都不冲突、都是这个键盘有的。 */
+    fun legal(set: SlideSet): Boolean = set.all { it in features } && set.all { a -> set.all { b -> compatible(a, b) } }
+
+    /** 某样关掉后这个键盘一样都不剩时回到哪：角标（合并键是角标+选字母），「上下滑输入符号」关着时合并键只留选字母、其余是关。 */
+    fun fallback(cornerOn: Boolean): SlideSet = when {
+        this == MERGED -> if (cornerOn) setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS) else setOf(KeySlide.KEY_LETTERS)
+        cornerOn -> setOf(KeySlide.CORNER)
+        else -> emptySet()
+    }
+
+    /** 这个键盘开着这一组时，各种手势做什么（设置页卡片下面那块总结，一行一件事）。 */
+    fun describe(set: SlideSet): List<String> {
+        if (set.isEmpty()) return listOf("键上滑动不做事，滑到哪个键松手就按哪个键", "角标长按输入")
+        val lines = mutableListOf<String>()
+        val nineFlick = this == T9 && KeySlide.KEY_LETTERS in set
+        when {
+            KeySlide.GLIDE in set -> lines += when (this) {
+                T9 -> "一笔划过几个数字键出词，长按出数字"
+                OTHER_LETTERS -> "一笔划过字母出英文单词"
+                else -> "一笔划过字母出词"
+            }
+            KeySlide.HANDWRITING in set -> lines += "没打拼音时在键上写字出字，点按照常打字母"
+            nineFlick -> lines += "上下左右滑出键上的字母，长按出数字"
         }
-        KeySlide.STROKE -> "打拼音时在键上划横竖撇点折筛候选字；没在打字时滑动不做事"
-        KeySlide.HANDWRITING -> "在键上直接写字，点按照常打字母；正在打拼音时先上屏或删掉再写"
-        KeySlide.CURSOR -> "在键盘上左右滑移光标，按住 Shift 滑是选中"
-        KeySlide.OFF -> "键上滑动不做事"
-    } + if (slide == KeySlide.CORNER || slide == KeySlide.KEY_LETTERS && this == MERGED) "" else "；角标改为长按弹出"
+        if (KeySlide.CORNER in set) lines += "上下滑出角标"
+        if (this == MERGED && KeySlide.KEY_LETTERS in set) lines += "左右滑出左右两个字母"
+        if (KeySlide.CURSOR in set) lines += "左右横扫移光标，按住 Shift 横扫是选中"
+        if (KeySlide.STROKE in set) lines += "打拼音时在键上划横竖撇点折筛字" +
+            (if (KeySlide.CORNER in set) "，这时角标长按" else "")
+        if (KeySlide.CORNER !in set) lines += "角标长按输入"
+        return lines
+    }
 
     companion object {
+        private val ALWAYS_COMPATIBLE = setOf(
+            setOf(KeySlide.CORNER, KeySlide.CURSOR),
+            setOf(KeySlide.CORNER, KeySlide.STROKE),
+            setOf(KeySlide.CURSOR, KeySlide.STROKE),
+            setOf(KeySlide.STROKE, KeySlide.HANDWRITING),
+        )
+
         /**
          * 屏幕上这一刻显示的是哪类键盘：只有字母主键盘和九键算；数字、符号页、笔画键盘、注音、假名、手写板返回 null。
          * [mainLetterPage] 是不是字母/九键主键盘页（不是数字页、符号页）。
@@ -85,97 +154,154 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
     }
 }
 
-/** 四类键盘各自的选择。 */
+/** 四类键盘各自开着的那一组。 */
 data class KeySlides(
-    val chineseLetters: KeySlide = KeySlide.CORNER,
-    val merged: KeySlide = KeySlide.KEY_LETTERS,
-    val t9: KeySlide = KeySlide.CORNER,
-    val otherLetters: KeySlide = KeySlide.CORNER,
+    val chineseLetters: SlideSet = setOf(KeySlide.CORNER),
+    val merged: SlideSet = setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS),
+    val t9: SlideSet = setOf(KeySlide.CORNER),
+    val otherLetters: SlideSet = setOf(KeySlide.CORNER),
 ) {
-    operator fun get(keyboard: SlideKeyboard): KeySlide = when (keyboard) {
+    operator fun get(keyboard: SlideKeyboard): SlideSet = when (keyboard) {
         SlideKeyboard.CHINESE_LETTERS -> chineseLetters
         SlideKeyboard.MERGED -> merged
         SlideKeyboard.T9 -> t9
         SlideKeyboard.OTHER_LETTERS -> otherLetters
     }
 
-    /** 选一项只改这个键盘；这个键盘没有的选项不收。 */
-    fun with(keyboard: SlideKeyboard, slide: KeySlide): KeySlides {
-        if (slide !in keyboard.options) return this
+    /** 整组换掉（只收这个键盘有的、互不冲突的；不合法的不收）。 */
+    fun set(keyboard: SlideKeyboard, slides: SlideSet): KeySlides {
+        val clean = slides - KeySlide.OFF
+        if (!keyboard.legal(clean)) return this
         return when (keyboard) {
-            SlideKeyboard.CHINESE_LETTERS -> copy(chineseLetters = slide)
-            SlideKeyboard.MERGED -> copy(merged = slide)
-            SlideKeyboard.T9 -> copy(t9 = slide)
-            SlideKeyboard.OTHER_LETTERS -> copy(otherLetters = slide)
+            SlideKeyboard.CHINESE_LETTERS -> copy(chineseLetters = clean)
+            SlideKeyboard.MERGED -> copy(merged = clean)
+            SlideKeyboard.T9 -> copy(t9 = clean)
+            SlideKeyboard.OTHER_LETTERS -> copy(otherLetters = clean)
         }
     }
 
-    fun any(slide: KeySlide): Boolean = SlideKeyboard.entries.any { this[it] == slide }
+    /** 开一样：和它冲突的那几样关掉（[SlideKeyboard.conflicts]）；OFF = 全关。这个键盘没有的不收。只改这个键盘。 */
+    fun with(keyboard: SlideKeyboard, slide: KeySlide): KeySlides {
+        if (slide !in keyboard.options) return this
+        if (slide == KeySlide.OFF) return set(keyboard, emptySet())
+        val current = this[keyboard]
+        return set(keyboard, current - keyboard.conflicts(current, slide).toSet() + slide)
+    }
+
+    /** 关一样（可以关到一样不剩 = 关）。 */
+    fun without(keyboard: SlideKeyboard, slide: KeySlide): KeySlides = set(keyboard, this[keyboard] - slide)
+
+    /** 设置页点一张卡：开着就关，关着就开（冲突的跟着关）。 */
+    fun toggle(keyboard: SlideKeyboard, slide: KeySlide): KeySlides =
+        if (slide != KeySlide.OFF && slide in this[keyboard]) without(keyboard, slide) else with(keyboard, slide)
+
+    fun any(slide: KeySlide): Boolean = SlideKeyboard.entries.any { slide in this[it] }
 
     /** 按这些选择算出来的旧开关（设置页读「任一键盘开着」、和存储里的旧键比对时用）。 */
     fun legacy(): LegacySlideFlags = LegacySlideFlags(
-        englishGlide = otherLetters == KeySlide.GLIDE,
-        chineseGlide = chineseLetters == KeySlide.GLIDE,
-        t9Glide = t9 == KeySlide.GLIDE,
-        t9Flick = t9 == KeySlide.KEY_LETTERS,
-        mergedLetters = merged == KeySlide.KEY_LETTERS,
+        englishGlide = KeySlide.GLIDE in otherLetters,
+        chineseGlide = KeySlide.GLIDE in chineseLetters,
+        t9Glide = KeySlide.GLIDE in t9,
+        t9Flick = KeySlide.KEY_LETTERS in t9,
+        mergedLetters = KeySlide.KEY_LETTERS in merged,
         stroke = any(KeySlide.STROKE),
         handwriting = any(KeySlide.HANDWRITING),
         cursor = any(KeySlide.CURSOR),
     )
 
     companion object {
+        /** 记「key_slide_* 已经是能多选的存法」（12-17）。没有它时 key_slide_* 里的是 1.16.12 的单选，读时换算一次。 */
+        const val SETS_KEY = "key_slide_sets"
+
         /**
-         * 没存过（1.16.11 及以前升上来）：每个键盘取 1.16.11 在它上面实际起作用的那一种，升级后手感不变。
-         * 1.16.11 的先后：整个键盘移光标 > 滑行 > 键盘手写 > 拂动/左右选字母 > 笔画辅助 > 角标。
+         * 只开一样的写法（1.16.12 的单选，测试和旧备份用）：合并键的「选字母」在 1.16.12 带着上下滑角标，这里照样带上；
+         * 「关」是空。
+         */
+        fun single(
+            chineseLetters: KeySlide = KeySlide.CORNER,
+            merged: KeySlide = KeySlide.KEY_LETTERS,
+            t9: KeySlide = KeySlide.CORNER,
+            otherLetters: KeySlide = KeySlide.CORNER,
+        ): KeySlides = KeySlides(
+            chineseLetters = setOf(chineseLetters) - KeySlide.OFF,
+            merged = if (merged == KeySlide.KEY_LETTERS) setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS) else setOf(merged) - KeySlide.OFF,
+            t9 = setOf(t9) - KeySlide.OFF,
+            otherLetters = setOf(otherLetters) - KeySlide.OFF,
+        )
+
+        /**
+         * 1.16.12 存的单选换成能多选的（只做一次，见 [SETS_KEY]）：1.16.12 把整键盘光标、笔画当成占满所有方向，
+         * 选了它们的键盘角标被挪去长按；这些人几乎都是从 1.16.11 迁过来的，1.16.11 上角标照样上下滑出（群友 12-17 反馈）。
+         * 所以「上下滑输入符号」开着时，光标、笔画都加回角标；合并键「选字母」本来就带角标，照写出来。其余原样。
+         */
+        fun upgradeSingle(keyboard: SlideKeyboard, stored: KeySlide, cornerOn: Boolean): SlideSet = when (stored) {
+            KeySlide.OFF -> emptySet()
+            KeySlide.KEY_LETTERS -> if (keyboard == SlideKeyboard.MERGED) setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS) else setOf(stored)
+            KeySlide.CURSOR, KeySlide.STROKE -> if (cornerOn) setOf(KeySlide.CORNER, stored) else setOf(stored)
+            else -> setOf(stored)
+        }
+
+        /**
+         * 没存过（1.16.11 及以前升上来）：每个键盘取 1.16.11 在它上面实际起作用的那几样，升级后手感不变。
+         * 1.16.11：整个键盘移光标开着时滑行、手写、拂动、左右选字母、笔画都让位，但角标照样上下滑出（光标只认横向）；
+         * 笔画只在打拼音时接手，平时角标照样上下滑出；手写只在没打拼音时起笔，和笔画能一起开。
          */
         fun migrate(flags: LegacySlideFlags, cornerOn: Boolean): KeySlides {
-            val rest = if (cornerOn) KeySlide.CORNER else KeySlide.OFF
-            fun pick(vararg candidates: Pair<Boolean, KeySlide>): KeySlide = candidates.firstOrNull { it.first }?.second ?: rest
+            val corner = if (cornerOn) setOf(KeySlide.CORNER) else emptySet()
+            val cursor = corner + KeySlide.CURSOR
+            val stroke = corner + KeySlide.STROKE
             return KeySlides(
-                chineseLetters = pick(flags.cursor to KeySlide.CURSOR, flags.chineseGlide to KeySlide.GLIDE,
-                    flags.handwriting to KeySlide.HANDWRITING, flags.stroke to KeySlide.STROKE),
-                merged = pick(flags.cursor to KeySlide.CURSOR, flags.mergedLetters to KeySlide.KEY_LETTERS,
-                    flags.stroke to KeySlide.STROKE),
-                t9 = pick(flags.cursor to KeySlide.CURSOR, flags.t9Glide to KeySlide.GLIDE,
-                    flags.t9Flick to KeySlide.KEY_LETTERS, flags.stroke to KeySlide.STROKE),
-                otherLetters = pick(flags.cursor to KeySlide.CURSOR, flags.englishGlide to KeySlide.GLIDE),
+                chineseLetters = when {
+                    flags.cursor -> cursor
+                    flags.chineseGlide -> setOf(KeySlide.GLIDE)
+                    flags.handwriting -> if (flags.stroke) setOf(KeySlide.HANDWRITING, KeySlide.STROKE) else setOf(KeySlide.HANDWRITING)
+                    flags.stroke -> stroke
+                    else -> corner
+                },
+                merged = when {
+                    flags.cursor -> cursor
+                    flags.mergedLetters -> corner + KeySlide.KEY_LETTERS
+                    flags.stroke -> stroke
+                    else -> corner
+                },
+                t9 = when {
+                    flags.cursor -> cursor
+                    flags.t9Glide -> setOf(KeySlide.GLIDE)
+                    flags.t9Flick -> setOf(KeySlide.KEY_LETTERS)
+                    flags.stroke -> stroke
+                    else -> corner
+                },
+                otherLetters = when {
+                    flags.cursor -> cursor
+                    flags.englishGlide -> setOf(KeySlide.GLIDE)
+                    else -> corner
+                },
             )
         }
 
         /**
-         * 存着的选择和旧键对不上：说明有地方只改了旧键（工具栏快捷开关、新手页、备份恢复、旧版本）。
-         * 新打开的那个说了算，只改它能管到的键盘；某个键盘正在用的功能被关掉，这个键盘回到角标（角标关着就是「关」）。
+         * 存着的选择和旧键对不上：说明有地方只改了旧键（旧版本、恢复的旧备份）。新打开的那个说了算，只改它能管到的键盘：
+         * 新关掉的从正在用它的键盘里拿掉（一样不剩就回 [SlideKeyboard.fallback]）；新打开的加进能用它的键盘（冲突的跟着关）。
          */
         fun reconcile(stored: KeySlides, flags: LegacySlideFlags, cornerOn: Boolean): KeySlides {
             val written = stored.legacy()
             if (written == flags) return stored
-            val rest = if (cornerOn) KeySlide.CORNER else KeySlide.OFF
             var next = stored
             fun turnedOn(now: Boolean, before: Boolean) = now && !before
             fun turnedOff(now: Boolean, before: Boolean) = !now && before
-            // 关掉的先处理：正在用它的键盘回到角标。
-            SlideKeyboard.entries.forEach { kb ->
-                val off = when (next[kb]) {
-                    KeySlide.GLIDE -> when (kb) {
-                        SlideKeyboard.CHINESE_LETTERS -> turnedOff(flags.chineseGlide, written.chineseGlide)
-                        SlideKeyboard.T9 -> turnedOff(flags.t9Glide, written.t9Glide)
-                        SlideKeyboard.OTHER_LETTERS -> turnedOff(flags.englishGlide, written.englishGlide)
-                        SlideKeyboard.MERGED -> false
-                    }
-                    KeySlide.KEY_LETTERS -> when (kb) {
-                        SlideKeyboard.MERGED -> turnedOff(flags.mergedLetters, written.mergedLetters)
-                        SlideKeyboard.T9 -> turnedOff(flags.t9Flick, written.t9Flick)
-                        else -> false
-                    }
-                    KeySlide.STROKE -> turnedOff(flags.stroke, written.stroke)
-                    KeySlide.HANDWRITING -> turnedOff(flags.handwriting, written.handwriting)
-                    KeySlide.CURSOR -> turnedOff(flags.cursor, written.cursor)
-                    else -> false
-                }
-                if (off) next = next.with(kb, rest)
+            fun drop(kb: SlideKeyboard, slide: KeySlide) {
+                if (slide !in next[kb]) return
+                val left = next[kb] - slide
+                next = next.set(kb, if (left.isEmpty()) kb.fallback(cornerOn) else left)
             }
-            // 新打开的：只给能做这件事的键盘。
+            if (turnedOff(flags.chineseGlide, written.chineseGlide)) drop(SlideKeyboard.CHINESE_LETTERS, KeySlide.GLIDE)
+            if (turnedOff(flags.t9Glide, written.t9Glide)) drop(SlideKeyboard.T9, KeySlide.GLIDE)
+            if (turnedOff(flags.englishGlide, written.englishGlide)) drop(SlideKeyboard.OTHER_LETTERS, KeySlide.GLIDE)
+            if (turnedOff(flags.mergedLetters, written.mergedLetters)) drop(SlideKeyboard.MERGED, KeySlide.KEY_LETTERS)
+            if (turnedOff(flags.t9Flick, written.t9Flick)) drop(SlideKeyboard.T9, KeySlide.KEY_LETTERS)
+            if (turnedOff(flags.stroke, written.stroke)) SlideKeyboard.entries.forEach { drop(it, KeySlide.STROKE) }
+            if (turnedOff(flags.handwriting, written.handwriting)) SlideKeyboard.entries.forEach { drop(it, KeySlide.HANDWRITING) }
+            if (turnedOff(flags.cursor, written.cursor)) SlideKeyboard.entries.forEach { drop(it, KeySlide.CURSOR) }
             if (turnedOn(flags.chineseGlide, written.chineseGlide)) next = next.with(SlideKeyboard.CHINESE_LETTERS, KeySlide.GLIDE)
             if (turnedOn(flags.englishGlide, written.englishGlide)) next = next.with(SlideKeyboard.OTHER_LETTERS, KeySlide.GLIDE)
             if (turnedOn(flags.t9Glide, written.t9Glide)) next = next.with(SlideKeyboard.T9, KeySlide.GLIDE)
@@ -219,8 +345,8 @@ internal val KeyboardInputPreferences.legacySlideFlags: LegacySlideFlags get() =
 /** 把旧开关写成和 [KeyboardInputPreferences.keySlides] 一致（存盘、设置页读「任一键盘开着」时用）。 */
 internal fun KeyboardInputPreferences.withLegacyFromSlides(): KeyboardInputPreferences {
     val l = keySlides.legacy()
-    // 长按空格移光标（cursorGesture=SPACE）和某个键盘选「移动光标」（KEYBOARD）共用一个枚举：转成 KEYBOARD 时把空格那一项记在
-    // spaceHold 里，没选移动光标的键盘照旧长按空格移光标（[forSlideKeyboard] 的 keepCursorSpace）。
+    // 长按空格移光标（cursorGesture=SPACE）和某个键盘开「移动光标」（KEYBOARD）共用一个枚举：转成 KEYBOARD 时把空格那一项记在
+    // spaceHold 里，没开移动光标的键盘照旧长按空格移光标（[forSlideKeyboard] 的 keepCursorSpace）。
     val hold = if (l.cursor && cursorGesture == CursorGestureMode.SPACE) SpaceHoldAction.CURSOR else spaceHold
     return copy(
         spaceHold = hold,
@@ -240,44 +366,52 @@ internal fun KeyboardInputPreferences.withLegacyFromSlides(): KeyboardInputPrefe
     )
 }
 
-/** 设置页：给某类键盘选一项，旧开关跟着写好。 */
+/** 设置页、新手页：给某类键盘开一样（冲突的跟着关；OFF = 全关），旧开关跟着写好。 */
 fun KeyboardInputPreferences.withKeySlide(keyboard: SlideKeyboard, slide: KeySlide): KeyboardInputPreferences =
     copy(keySlides = keySlides.with(keyboard, slide)).withLegacyFromSlides()
 
+/** 设置页点一张图例卡：开着就关、关着就开（[KeySlides.toggle]）。 */
+fun KeyboardInputPreferences.toggleKeySlideCard(keyboard: SlideKeyboard, slide: KeySlide): KeyboardInputPreferences =
+    copy(keySlides = keySlides.toggle(keyboard, slide)).withLegacyFromSlides()
+
 /**
- * 设置页里旧式的单项开关（「九键拂动」「中文滑行」……）：开 = 这个键盘选它；关 = 这个键盘正在用它时退回默认
- * （合并键退回「滑出键上的字」，其余退回角标，角标关着就是「关」）。只改 [keyboard] 这一类。
+ * 别处的单项开关（「九键拂动」「中文滑行」「笔画筛选」「键盘面板滑动光标」……）：开 = 这个键盘加上它（冲突的关掉）；
+ * 关 = 从这个键盘拿掉，一样不剩时回 [SlideKeyboard.fallback]。只改 [keyboard] 这一类。
  */
-fun KeyboardInputPreferences.toggleKeySlide(keyboard: SlideKeyboard, slide: KeySlide, on: Boolean): KeyboardInputPreferences = when {
-    on -> withKeySlide(keyboard, slide)
-    keySlides[keyboard] != slide -> this
-    keyboard == SlideKeyboard.MERGED && slide != KeySlide.KEY_LETTERS -> withKeySlide(keyboard, KeySlide.KEY_LETTERS)
-    else -> withKeySlide(keyboard, if (cornerSymbolInput) KeySlide.CORNER else KeySlide.OFF)
+fun KeyboardInputPreferences.toggleKeySlide(keyboard: SlideKeyboard, slide: KeySlide, on: Boolean): KeyboardInputPreferences {
+    if (on) return withKeySlide(keyboard, slide)
+    val current = keySlides[keyboard]
+    if (slide !in current) return this
+    val left = current - slide
+    return copy(keySlides = keySlides.set(keyboard, if (left.isEmpty()) keyboard.fallback(cornerSymbolInput) else left))
+        .withLegacyFromSlides()
 }
 
 /**
- * 键盘上用的那一份：只留 [keyboard] 这类键盘选的那一种，其余滑动开关全关；不是 [KeySlide.CORNER]（合并键的「滑出键上的字」也算角标在）
- * 时角标改为长按弹出（[KeyboardInputPreferences.cornersOnLongPress]）。null（数字、符号页、注音、假名……）时所有键上滑动功能都关，
- * 角标照存着的方式。按键代码只读这一份，所以一个键盘上同一时间只会有一种滑动，换键盘自动换规则，键盘之间不会互相锁。
+ * 键盘上用的那一份：只留 [keyboard] 这类键盘开着的那几样，其余滑动开关全关。没开角标的键盘角标改为长按弹出
+ * （[KeyboardInputPreferences.cornersOnLongPress]）；开着角标又开着笔画时，角标只在打拼音时让给笔画（KeyButton 读
+ * LocalStrokeAssistSlideActive），平时照样上下滑；开着角标又开着光标时上下滑归角标、左右横扫归光标（KeyboardView 的
+ * keyboardSwipeCursor 只认横向）。null（数字、符号页、注音、假名……）时所有键上滑动功能都关，角标照存着的方式。
+ * 按键代码只读这一份，所以换键盘自动换规则，键盘之间不会互相锁。
  */
 fun KeyboardInputPreferences.forSlideKeyboard(keyboard: SlideKeyboard?): KeyboardInputPreferences {
-    val slide = keyboard?.let { keySlides[it] }
+    val slides = keyboard?.let { keySlides[it] }
+    fun on(slide: KeySlide) = slides != null && slide in slides
     val keepCursorSpace = if (cursorGesture == CursorGestureMode.KEYBOARD)
         (if (spaceHold == SpaceHoldAction.CURSOR) CursorGestureMode.SPACE else CursorGestureMode.NONE) else cursorGesture
-    // 「关」而角标也关着（「上下滑输入符号」关的老用户升级后各键盘迁成「关」，KeySlides.migrate）：没有角标要挪去长按。
-    // 当成长按会把打字键算作滑动被接管（KeyButton 的 nonCornerSlide）：「滑到哪个键就按哪个键」（他 11-14）没了，
-    // 给字母设的上下滑动作（撤销、复制）也被收进长按，和 1.16.11 不一样（12-15 设置页线程查出，ceb9c64 起）。
-    val cornerOwns = slide == null || slide == KeySlide.CORNER || slide == KeySlide.KEY_LETTERS && keyboard == SlideKeyboard.MERGED ||
-        slide == KeySlide.OFF && !cornerSymbolInput
+    // 全关而角标也关着（「上下滑输入符号」关的老用户）：没有角标要挪去长按。当成长按会把打字键算作滑动被接管
+    // （KeyButton 的 nonCornerSlide）：「滑到哪个键就按哪个键」（他 11-14）没了，给字母设的上下滑动作（撤销、复制）
+    // 也被收进长按，和 1.16.11 不一样（12-15 设置页线程查出，ceb9c64 起）。
+    val cornerOwns = slides == null || KeySlide.CORNER in slides || slides.isEmpty() && !cornerSymbolInput
     return copy(
-        glideTyping = slide == KeySlide.GLIDE && keyboard == SlideKeyboard.OTHER_LETTERS,
-        chineseGlideTyping = slide == KeySlide.GLIDE && keyboard == SlideKeyboard.CHINESE_LETTERS,
-        t9GlideTyping = slide == KeySlide.GLIDE && keyboard == SlideKeyboard.T9,
-        t9FlickLetters = slide == KeySlide.KEY_LETTERS && keyboard == SlideKeyboard.T9,
-        fourteenLetterSwipe = slide == KeySlide.KEY_LETTERS && keyboard == SlideKeyboard.MERGED,
-        strokeAssistSlide = slide == KeySlide.STROKE,
-        keyboardHandwriting = slide == KeySlide.HANDWRITING,
-        cursorGesture = if (slide == KeySlide.CURSOR) CursorGestureMode.KEYBOARD else keepCursorSpace,
+        glideTyping = on(KeySlide.GLIDE) && keyboard == SlideKeyboard.OTHER_LETTERS,
+        chineseGlideTyping = on(KeySlide.GLIDE) && keyboard == SlideKeyboard.CHINESE_LETTERS,
+        t9GlideTyping = on(KeySlide.GLIDE) && keyboard == SlideKeyboard.T9,
+        t9FlickLetters = on(KeySlide.KEY_LETTERS) && keyboard == SlideKeyboard.T9,
+        fourteenLetterSwipe = on(KeySlide.KEY_LETTERS) && keyboard == SlideKeyboard.MERGED,
+        strokeAssistSlide = on(KeySlide.STROKE),
+        keyboardHandwriting = on(KeySlide.HANDWRITING),
+        cursorGesture = if (on(KeySlide.CURSOR)) CursorGestureMode.KEYBOARD else keepCursorSpace,
         cornersOnLongPress = !cornerOwns,
         keySlideMode = null,
     )

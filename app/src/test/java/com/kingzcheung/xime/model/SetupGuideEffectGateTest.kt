@@ -10,10 +10,12 @@ import com.kingzcheung.xime.ui.keyboard.CandidateEdgeRules
 import com.kingzcheung.xime.ui.keyboard.CornerInputChoice
 import com.kingzcheung.xime.ui.keyboard.CursorChoices
 import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlides
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
+import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
 import com.kingzcheung.xime.ui.keyboard.withKeySlide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,7 +76,7 @@ class SetupGuideEffectGateTest {
                 SettingsPreferences.isCandidateSwipeExpand(it), SettingsPreferences.isCandidateCloseOnRight(it)) })
         MoreQuestion.SPACE_HOLD -> Probe<com.kingzcheung.xime.ui.keyboard.SpaceHoldAction>({ CursorChoices.spaceHoldChoices }, { c, v -> c.copy(spaceHold = v) }, { it.spaceHold },
             // 键盘上读的是各键盘那一份（forSlideKeyboard）：选了「移动光标」键上滑动的键盘，空格长按让给滑动；其余键盘都要照选的做。
-            { val k = keys(); SlideKeyboard.entries.filter { k.keySlides[it] != KeySlide.CURSOR }
+            { val k = keys(); SlideKeyboard.entries.filter { KeySlide.CURSOR !in k.keySlides[it] }
                 .map { k.forSlideKeyboard(it).effectiveSpaceHold }.toSet().ifEmpty { setOf(k.effectiveSpaceHold) } },
             { setOf(it) })
         // 键盘每次按退格现读（ImeKeyRouter）。
@@ -107,11 +109,13 @@ class SetupGuideEffectGateTest {
         // 只改旧开关的写法（工具栏、旧备份）：save() 按「新打开的说了算」换算进各键盘。
         "键盘手写开" to { keys().copy(keyboardHandwriting = true).save(context) },
         "中英文滑行开" to { keys().copy(glideTyping = true, chineseGlideTyping = true).save(context) },
-        "中文字母键盘手写、其余键盘都不用角标" to { keys().withKeySlide(SlideKeyboard.CHINESE_LETTERS, KeySlide.HANDWRITING)
-            .withKeySlide(SlideKeyboard.MERGED, KeySlide.STROKE).withKeySlide(SlideKeyboard.T9, KeySlide.GLIDE)
-            .withKeySlide(SlideKeyboard.OTHER_LETTERS, KeySlide.CURSOR).save(context) },
-        "只有中文字母键盘用角标" to { keys().withKeySlide(SlideKeyboard.MERGED, KeySlide.STROKE)
-            .withKeySlide(SlideKeyboard.T9, KeySlide.GLIDE).withKeySlide(SlideKeyboard.OTHER_LETTERS, KeySlide.GLIDE).save(context) },
+        // 每个键盘只开一样（KeySlides.single）：这样「不用角标」是真没开角标，不是和别的一起开着。
+        "中文字母键盘手写、其余键盘都不用角标" to { keys().copy(keySlides = KeySlides.single(chineseLetters = KeySlide.HANDWRITING,
+            merged = KeySlide.STROKE, t9 = KeySlide.GLIDE, otherLetters = KeySlide.CURSOR)).withLegacyFromSlides().save(context) },
+        "只有中文字母键盘用角标" to { keys().copy(keySlides = KeySlides.single(merged = KeySlide.STROKE,
+            t9 = KeySlide.GLIDE, otherLetters = KeySlide.GLIDE)).withLegacyFromSlides().save(context) },
+        "角标、光标、笔画一起开" to { keys().withKeySlide(SlideKeyboard.CHINESE_LETTERS, KeySlide.CURSOR)
+            .withKeySlide(SlideKeyboard.CHINESE_LETTERS, KeySlide.STROKE).withKeySlide(SlideKeyboard.MERGED, KeySlide.STROKE).save(context) },
         "长按空格=语音" to { CursorChoices.withSpaceHold(keys(), com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE).save(context) },
     )
 
@@ -191,11 +195,11 @@ class SetupGuideEffectGateTest {
 
     /**
      * 滑行和设置页「英文滑行」「中文滑行」同一个写法（toggleKeySlide）：只改英文键盘、中文字母键盘，
-     * 合并键、九键的键上滑动不动（12-13 起每类键盘各选一种，不再互相锁）。
+     * 合并键、九键的键上滑动不动（每类键盘各管各的，不再互相锁）。
      */
     @Test fun glideWritesLikeSettingsPage() {
-        keys().withKeySlide(SlideKeyboard.CHINESE_LETTERS, KeySlide.HANDWRITING).withKeySlide(SlideKeyboard.MERGED, KeySlide.HANDWRITING)
-            .withKeySlide(SlideKeyboard.T9, KeySlide.KEY_LETTERS).save(context)
+        keys().copy(keySlides = KeySlides.single(chineseLetters = KeySlide.HANDWRITING, merged = KeySlide.HANDWRITING,
+            t9 = KeySlide.KEY_LETTERS)).withLegacyFromSlides().save(context)
         for (glide in listOf(GlideChoice.ENGLISH, GlideChoice.BOTH, GlideChoice.OFF, GlideChoice.CHINESE)) {
             val before = keys()
             val settingsPage = before.toggleKeySlide(SlideKeyboard.OTHER_LETTERS, KeySlide.GLIDE, glide.english)
