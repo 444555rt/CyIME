@@ -38,10 +38,9 @@ enum class LayoutFeature(
     KEYBOARD_HANDWRITING("键上滑动：键盘手写", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_KEYS)),
     /**
      * 键盘上用笔写字（12-13 他「手指打字、笔写字，不用手动切换」）：笔划过就是写字，手指照常打字、照常做这个键盘的滑动。
-     * 只要键盘有键就行（26 键、九键、14 键、笔画、注音、自建都开）：笔写字只看笔走了多远，不看键上是什么。
-     * 手写板本来就用笔写，数字键盘点数字，所以要求键送编码。认出的是汉字，所以只管中文方案。
+     * 只要键盘有键就行（中/英/日 26 键、九键、14 键、笔画、注音、自建全开）：笔写字按当前语言调度识别，不限死中文。
      */
-    PEN_KEYBOARD_INK("键盘上用笔写字", CHINESE_SCHEMES, setOf(LayoutNeed.TYPED_KEYS)),
+    PEN_KEYBOARD_INK("键盘上用笔写字", ALL_SCHEMES, setOf(LayoutNeed.TYPED_KEYS)),
     /** 按住删除键连删以后下滑撤回，放回这次连删掉的字（12-07 长按优化）。每种布局都有删除键，什么都不要求。 */
     HELD_DELETE_UNDO("按住删除连删后下滑撤回", ALL_SCHEMES, emptySet()),
     /** 长按删除候选以后键盘顶上 3 秒「撤销」（12-07 长按优化）。候选栏各布局共用。 */

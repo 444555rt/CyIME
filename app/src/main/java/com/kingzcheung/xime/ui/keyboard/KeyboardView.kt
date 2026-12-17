@@ -1512,10 +1512,12 @@ fun KeyboardView(
                 state.inputProfile.language == InputLanguage.CHINESE && underlyingPage is KeyboardPage.Main &&
                 com.kingzcheung.xime.settings.LayoutFeatures.supports(
                     com.kingzcheung.xime.settings.LayoutFeature.KEYBOARD_HANDWRITING, state.inputProfile)
-            // 键盘上用笔写字（12-13 他「手指打字、笔写字」）：任何中文键盘，笔划过就是写字，手指照常；能力表 PEN_KEYBOARD_INK。
+            // 键盘上用笔写字（支持中/英/日全键盘及英文 ASCII 模式）：笔划过就是写字，手指照常；能力表 PEN_KEYBOARD_INK。
             // 和上面手指写字共用一轮（同一份笔迹、同一个候选队列）；笔迹由键区外层画（penKeyboardInk）。
-            val penInkOn = inputPreferences.penKeyboardInk && StylusSeen.seen && !isHandwritingPage && !state.isAsciiMode &&
-                state.inputProfile.language == InputLanguage.CHINESE && underlyingPage is KeyboardPage.Main &&
+            val penInkLanguage = if (state.isAsciiMode) InputLanguage.ENGLISH else state.inputProfile.language
+            val penInkOn = inputPreferences.penKeyboardInk && StylusSeen.seen && !isHandwritingPage &&
+                underlyingPage is KeyboardPage.Main &&
+                com.kingzcheung.xime.handwriting.HandwritingLanguages.supports(penInkLanguage) &&
                 com.kingzcheung.xime.settings.LayoutFeatures.supports(
                     com.kingzcheung.xime.settings.LayoutFeature.PEN_KEYBOARD_INK, state.inputProfile)
             // 认完以后的按键（[HandwritingInputSession.press] 先认完这一笔再交过来）：同手写板，空格上屏首选，删除删候选。
@@ -1528,6 +1530,8 @@ fun KeyboardView(
                 sessionKey = state.inputSessionId,
                 canStart = { !candidateState.value.isComposing },
                 inkColor = com.kingzcheung.xime.handwriting.rememberHandwritingInk(keyboardBgColor),
+                penColor = com.kingzcheung.xime.handwriting.rememberSPenInk(keyboardBgColor),
+                language = if (penInkOn) penInkLanguage else InputLanguage.CHINESE,
                 onNewCharacter = { handwritingPending.newInk() },
                 pendingTail = { handwritingPending.tail() },
                 onRecognition = { segments ->
