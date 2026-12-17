@@ -617,6 +617,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val word = state.associationCandidates.getOrNull(index) ?: return false
         service.predictionManager.invalidatePendingPredictions()
         englishAutoSpace.disarm()
+        // 韩语音节正处于组合区时先定格，避免随后补全 commitText 把当前音节覆盖掉。
+        if (hangul.isActive) finishHangulComposition(finishSpan = true)
         // 光标前整串数字还是给短语时那一串（不只是结尾对得上：11 不能换掉 1 的短语）。
         val before = runCatching {
             service.currentInputConnection?.getTextBeforeCursor(DigitPhrases.CONTEXT_LENGTH, 0)?.toString()
@@ -675,6 +677,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (!EmailSuffixes.continues(before, text)) return false
         service.predictionManager.invalidatePendingPredictions()
         englishAutoSpace.disarm()
+        // 韩语音节正处于组合区时先定格，避免随后补全 commitText 把当前音节覆盖掉。
+        if (hangul.isActive) finishHangulComposition(finishSpan = true)
         service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList(), pendingEnglishText = "")
         if (!service.commitTextAndPredict(text, isPaste = false, allowPrediction = false).accepted) return true
         offerEmailSuffixes()
@@ -685,6 +689,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private fun selectEmailSuffix(domain: String): Boolean {
         service.predictionManager.invalidatePendingPredictions()
         englishAutoSpace.disarm()
+        // 韩语音节正处于组合区时先定格，避免随后补全 commitText 把当前音节覆盖掉。
+        if (hangul.isActive) finishHangulComposition(finishSpan = true)
         val before = runCatching {
             service.currentInputConnection?.getTextBeforeCursor(EmailSuffixes.CONTEXT_LENGTH, 0)?.toString()
         }.getOrNull()
@@ -3108,40 +3114,65 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         return paged
     }
 
-    /** 韩语两벌식组字；只在主线程（[withEditor]）里改，别处只看它在不在拼（省掉每次退格切到主线程）。 */
-    private val hangul = HangulComposer()
+    /** 韩语两벌식编辑器会话；只在主线程（[withEditor]）里改，别处只看它在不在拼（省掉每次退格切到主线程）。 */
+    private val hangul = HangulEditorSession()
+    /** 当前韩语音节是否位于宿主 InputConnection 组合区。 */
+    internal val isHangulComposingSpanActive: Boolean get() = hangul.inComposingSpan
     /** 越南语 Telex 正在打的词按下的原样字母，见 [VietnameseTelex]。 */
     private val vietnameseTelex = VietnameseTelex()
 
+    /** 主线程结束韩语音节组合；切换输入框、提交符号/粘贴、点击候选补全、光标离开时调用。 */
+    internal fun finishHangulComposition(finishSpan: Boolean = true) {
+        if (!hangul.isActive) return
+        val ic = if (service.uiState.value.inputTarget.isInternal) null else service.currentInputConnection
+        hangul.finish(ic, finishSpan = finishSpan)
+    }
+
+    internal fun onHangulSameFieldRestarted() {
+        hangul.onSameFieldRestarted()
+    }
+
+    internal fun onHangulSelectionChanged(selStart: Int, selEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        if (!hangul.inComposingSpan) return
+        val ic = if (service.uiState.value.inputTarget.isInternal) null else service.currentInputConnection
+        hangul.onSelectionChanged(ic, selStart, selEnd, candidatesStart, candidatesEnd)
+    }
+
     /**
-     * 韩语：字母交给 [HangulComposer]，输入框里光标前那个音节跟着换（替换光标前的字，不用组合区）。
-     * 光标前已经不是刚拼的那个音节（点了别处、宿主改了文字）就从这个字母重新拼；不能替换的输入框逐个字母上屏。
-     * 不是韩文字母的键结束组字、走原来的路，返回 false。
+     * 韩语：普通宿主输入框用标准 Android `setComposingText` 组合当前音节（#1062），不依赖每键同步回读；
+     * 内部 EditText、终端或拒绝组合区的输入框回退光标前替换/直接上屏。
+     * 不是韩文字母的键先定格当前音节、走原来的路，返回 false。
      */
     private suspend fun routeHangulKey(key: String, isShifted: Boolean): Boolean {
         val typed = key.singleOrNull()?.let { if (isShifted) HangulComposer.SHIFTED[it] ?: it else it }
         if (typed == null || !HangulComposer.isJamo(typed)) {
-            if (hangul.isActive) withEditor { hangul.reset() }
+            if (hangul.isActive) withEditor { finishHangulComposition(finishSpan = true) }
             return false
         }
         val next = withEditor<CandidateState?> {
             service.predictionManager.invalidatePendingPredictions()
             val current = service.candidateState.value
             val previous = hangul.composing
-            val done = hangul.input(typed)
+            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.isTerminalEditor()
+            val step = hangul.input(
+                jamo = typed,
+                ic = if (useSpan) service.currentInputConnection else null,
+                useComposingSpan = useSpan,
+                replaceBeforeCursor = service::replaceBeforeCursor,
+                commitFallback = { text ->
+                    service.commitTextAndPredict(text, isPaste = false, allowPrediction = false).accepted
+                },
+            )
+            if (step == null) {
+                service.candidateState.value = current.copy(associationCandidates = emptyList(), pendingEnglishText = "")
+                return@withEditor null
+            }
             // 正在打的词（12-14 起韩语也有补全、纠错、学选词、表情，和别的直接上屏语言同一条路）：光标前这个词的音节。
-            val word = if (previous.isNotEmpty() && service.replaceBeforeCursor(previous, done + hangul.composing)) {
+            val word = if (step.continued) {
                 val before = current.pendingEnglishText
-                (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + done + hangul.composing
+                (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + step.done + step.composing
             } else {
-                hangul.reset()
-                hangul.input(typed)
-                if (!service.commitTextAndPredict(hangul.composing, isPaste = false, allowPrediction = false).accepted) {
-                    hangul.reset()
-                    service.candidateState.value = current.copy(associationCandidates = emptyList(), pendingEnglishText = "")
-                    return@withEditor null
-                }
-                hangul.composing
+                step.composing
             }
             hangulWordState(current, word).also { service.candidateState.value = it }
         }
@@ -3177,16 +3208,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private suspend fun deleteHangulLetter(): Boolean {
         if (!hangul.isActive) return false
         val next = withEditor<Pair<Boolean, CandidateState?>> {
-            val previous = hangul.composing
-            if (previous.isEmpty()) return@withEditor false to null
-            hangul.backspace()
-            if (!service.replaceBeforeCursor(previous, hangul.composing)) {
-                hangul.reset()
-                return@withEditor false to null
-            }
+            val useSpan = !service.uiState.value.inputTarget.isInternal && !service.isTerminalEditor()
+            val result = hangul.backspace(
+                ic = if (useSpan) service.currentInputConnection else null,
+                useComposingSpan = useSpan,
+                replaceBeforeCursor = service::replaceBeforeCursor,
+            ) ?: return@withEditor false to null
+            val (previous, remaining) = result
             val current = service.candidateState.value
             val before = current.pendingEnglishText
-            val word = (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + hangul.composing
+            val word = (if (before.endsWith(previous)) before.dropLast(previous.length) else "") + remaining
             if (word.isEmpty()) {
                 englishCompletionSequence.incrementAndGet()
                 service.candidateState.value = current.copy(associationCandidates = emptyList(), pendingEnglishText = "")
@@ -3303,6 +3334,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             associationWordAt(state, index)?.takeIf { it in EmailSuffixes.DOMAINS }?.let { return selectEmailSuffix(it) }
         service.predictionManager.invalidatePendingPredictions()
         englishAutoSpace.disarm()
+        // 韩语音节正处于组合区时先定格，避免随后补全 commitText 把当前音节覆盖掉。
+        if (hangul.isActive) finishHangulComposition(finishSpan = true)
         // 邮箱后缀：上屏后不补空格，也不接着联想。
         val emailSuffix = EmailSuffixes.isSuggestionList(state.associationCandidates)
         // 英文下一词（#101）：和补全词一样跟「选词后自动加空格」。

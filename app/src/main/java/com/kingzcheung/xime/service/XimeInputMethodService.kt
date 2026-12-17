@@ -5628,6 +5628,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             else SelectedEnglishCompletion.caret(currentInputConnection)
         }
         inlineComposition.selectionReported(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        keyRouter.onHangulSelectionChanged(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         val restored = if (candidateState.value.isComposing && !uiState.value.inputTarget.isInternal &&
             !uiState.value.isVoiceMode && !isSecretEditor())
             inlineComposition.restoreLostSpan(currentInputConnection, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
@@ -6085,6 +6086,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 在清拼音之前记下：宿主换了个框接着用这段字时，新框开始输入时接回来（InlineHandoff）。
         captureInlineHandoff()
         clipboardBarObserver.stop()
+        keyRouter.finishHangulComposition(finishSpan = true)
         keyRouter.selectedEnglishCompletion.clear()
         gameShowExplicit = false
         pendingEditorPreparation = null
@@ -6356,6 +6358,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun newInputGeneration(keepVoice: Boolean = false) {
         inputReadiness.newEditorSession()
         com.kingzcheung.xime.ui.keyboard.KeyPressOrder.discardDeferredTaps()
+        keyRouter.finishHangulComposition(finishSpan = false)
         keyRouter.discardPendingCandidateCommit()
         if (!keepVoice) voiceRecognitionHandler.endInputSession()
     }
@@ -6838,6 +6841,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun continueFieldAfterRestart(attribute: EditorInfo, restarting: Boolean) {
         lastEditorIdentity = Triple(attribute.packageName, attribute.fieldId, attribute.inputType)
         beginEditorField(attribute, restarting)
+        keyRouter.onHangulSameFieldRestarted()
         englishEditorReadCapability.clear()
         uiState.value = uiState.value.copy(cursorAnchor = null, editorBounds = null)
         updateHardwareKeyboardConnection()
@@ -7694,6 +7698,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return TextCommitResult.ACCEPTED_INTERNAL
         }
         val connection = currentInputConnection ?: return TextCommitResult.NO_CONNECTION
+        // 正在组合韩语音节时直接上屏符号/表情/粘贴，先定格当前音节避免被 commitText 覆盖。
+        if (keyRouter.isHangulComposingSpanActive) keyRouter.finishHangulComposition(finishSpan = true)
         // 数字后面先上的半角 . ,：接着上屏的不是数字就先改成全角 。，；同一个键再点一次只改不加（11-25）。
         if (isPaste) digitSeparatorGuess.reset()
         else if (digitSeparatorGuess.beforeCommit(connection, delivered, android.os.SystemClock.uptimeMillis()))

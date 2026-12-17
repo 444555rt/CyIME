@@ -788,6 +788,8 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     internal fun switchSchema(schemaId: String, stayInHandwriting: Boolean = true, quiet: Boolean = false,
                               fromPending: Boolean = false) {
         if (service.editorInputPolicy.locksNativeInput) return
+        // 切方案/语言前先定格正在组合的韩语音节，避免组合区遗留到新语言里。
+        service.keyRouter.finishHangulComposition(finishSpan = true)
         // 等着换的方案还没好，用户又点了别的：不等了，「正在准备」跟着去掉。
         if (!fromPending && pendingSchema != null && pendingSchema != schemaId) clearPending()
         if (schemaId == com.kingzcheung.xime.settings.InputModes.ENGLISH) {
