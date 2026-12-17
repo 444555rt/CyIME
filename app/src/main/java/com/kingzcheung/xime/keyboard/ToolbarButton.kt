@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.keyboard
 
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.Assignment
 import androidx.compose.material.icons.twotone.EmojiEmotions
@@ -66,7 +67,7 @@ enum class ToolbarButton(
     // 键盘上按当前状态显示“繁体”或“简体”（见 [stateLabel]）；图标随状态换「简」或「繁」（TraditionalGlyphIcons.kt、ToolbarButtonIcon）。
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
     // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），其他布局自动隐藏。
-    GLIDE("glide", "滑行输入", GlideTypingIcon),
+    GLIDE("glide", "滑行输入", Icons.Outlined.Gesture),
     T9_FLICK("t9_flick", "拂动选字母", Icons.TwoTone.SwipeRight),
     FOURTEEN_SWIPE("fourteen_swipe", "左右滑选字母", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),

@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.material.icons.twotone.Gesture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,7 @@ private val LayoutInputCategory.icon: androidx.compose.ui.graphics.vector.ImageV
     get() = when (this) {
         LayoutInputCategory.Qwerty -> Icons.TwoTone.Keyboard
         LayoutInputCategory.Nine -> Icons.TwoTone.Dialpad
-        LayoutInputCategory.Glide -> com.kingzcheung.xime.keyboard.GlideTypingIcon
+        LayoutInputCategory.Glide -> Icons.TwoTone.Gesture
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
