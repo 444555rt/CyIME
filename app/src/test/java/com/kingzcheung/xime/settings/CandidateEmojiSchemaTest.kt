@@ -61,6 +61,8 @@ class CandidateEmojiSchemaTest {
         val plainOnes = rows.values.flatten().map { it.replace("\uFE0F", "") }
             .filter { "\u200D" !in it && it.codePoints().noneMatch { c -> c in 0x1F3FB..0x1F3FF } }
         assertTrue(plainOnes.all { (group[it] ?: 99) <= 10 })
+        // 常用叫法（app/data/emoji_colloquial_zh.tsv）：打「黑脸」「滑稽」第一个跟 🌚。
+        assertTrue(rows.getValue("黑脸").first() == "\uD83C\uDF1A" && rows.getValue("滑稽").first() == "\uD83C\uDF1A")
         // 表情面板搜索用的全表不受影响。
         assertTrue(File(root, "emoji.txt").readLines().any { it.startsWith("悬浮\t") })
     }

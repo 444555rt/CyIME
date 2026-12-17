@@ -185,6 +185,9 @@ val prepareChineseDictionaries by tasks.registering {
     // Unicode 表情使用频率（2019 排名，分档）：候选里只出常用表情，见下面 cyime_emoji.txt。
     val emojiFrequency = file("data/emoji_frequency_unicode.tsv")
     inputs.file(emojiFrequency)
+    // 表情的常用叫法（黑脸 🌚、滑稽 🌚），和表情面板搜索共用。
+    val emojiColloquial = file("data/emoji_colloquial_zh.tsv")
+    inputs.file(emojiColloquial)
     outputs.dir(chineseRoot)
     doLast {
         val archive = File(rootProject.projectDir, ".gradle/chinese-data/$chineseRevision.zip")
@@ -261,14 +264,25 @@ val prepareChineseDictionaries by tasks.registering {
             return listOf(plain, untoned, neutral, neutral.replace("\uD83D\uDC68", "\uD83D\uDC69"),
                 neutral.replace("\uD83E\uDDD1", "\uD83D\uDC69")).firstNotNullOfOrNull { usageGroup[it] }
         }
-        var commonRows = 0
-        File(root, "opencc/cyime_emoji.txt").writeText(emojiTable.readLines().mapNotNull { line ->
+        fun isCommon(emoji: String) = usage(emoji)?.let { it <= 10 } == true
+        val candidateEmoji = LinkedHashMap<String, List<String>>()
+        emojiTable.readLines().forEach { line ->
             val tab = line.indexOf('\t')
-            if (tab < 0) return@mapNotNull null
-            val values = line.substring(tab + 1).split(' ')
-            val common = values.drop(1).filter { emoji -> usage(emoji)?.let { it <= 10 } == true }
-            if (common.isEmpty()) null else line.substring(0, tab + 1) + (values.take(1) + common).joinToString(" ")
-        }.also { commonRows = it.size }.joinToString("\n", postfix = "\n"))
+            if (tab < 0) return@forEach
+            val common = line.substring(tab + 1).split(' ').drop(1).filter(::isCommon)
+            if (common.isNotEmpty()) candidateEmoji[line.substring(0, tab)] = common
+        }
+        // 常用叫法（12-17 群友要打「黑脸」出 🌚；雾凇表只把 🌚 挂在 新月、朔月 后面）：这个叫法的表情排在这个词最前面，
+        // 照样过使用频率门槛。
+        emojiColloquial.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val (word, emoji) = line.split('\t')
+            check(isCommon(emoji)) { "Colloquial emoji $emoji is not a common one" }
+            candidateEmoji[word] = listOf(emoji) + candidateEmoji[word].orEmpty().filter { it != emoji }
+        }
+        val commonRows = candidateEmoji.size
+        File(root, "opencc/cyime_emoji.txt").writeText(candidateEmoji.entries.joinToString("\n", postfix = "\n") { (word, emoji) ->
+            "$word\t$word ${emoji.joinToString(" ")}"
+        })
         check(commonRows in 1500..4000) { "Common emoji table changed: $commonRows rows" }
         fun reweight(name: String, table: File) {
             val estimated = java.util.zip.GZIPInputStream(table.inputStream()).bufferedReader().useLines { lines ->
