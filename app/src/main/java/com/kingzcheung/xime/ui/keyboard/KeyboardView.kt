@@ -1841,9 +1841,9 @@ fun KeyboardView(
             val railExpanded = if (expandedDataMode) {
                 if (singleCharFilter) {
                     cs.expandedCandidates.withIndex()
-                        .mapNotNull { (i, c) -> if (c.text.isSingleCharacter() && (!strokeActive || strokeTable!!.matches(c.text, strokeCode))) i to c else null }
+                        .mapNotNull { (i, c) -> if (!c.expandedOnly && c.text.isSingleCharacter() && (!strokeActive || strokeTable!!.matches(c.text, strokeCode))) i to c else null }
                 } else {
-                    cs.expandedCandidates.withIndex().filter { !strokeActive || strokeTable!!.matches(it.value.text, strokeCode) }.map { it.index to it.value }
+                    cs.expandedCandidates.withIndex().filter { !it.value.expandedOnly && (!strokeActive || strokeTable!!.matches(it.value.text, strokeCode)) }.map { it.index to it.value }
                 }
             } else {
                 emptyList()
@@ -1888,7 +1888,7 @@ fun KeyboardView(
                 CandidateGlossary.swapHeld(shiftModeNow == com.kingzcheung.xime.viewmodel.ShiftMode.HELD)
             val candidateBarState = remember(
                 cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText, cs.isComposing,
-                cs.associationCandidates, cs.pendingEnglishText, cs.englishFirstCompletionPending, cs.isShowingRecentClipboard, cs.hasNextPage,
+                cs.associationCandidates, cs.pendingEnglishText, cs.englishFirstCompletionPending, cs.isShowingRecentClipboard, cs.hasNextPage, cs.hasExpandedExtras,
                 cs.calculatorCandidates, handwritingCandidates, handwritingComments, showHandwritingCandidates,
                 railExpanded, expandedDataMode, isHandwritingPage, cs.smsVerificationCode, cs.clipboardImage, cs.clipboardExtractedCount,
                 cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
@@ -1977,7 +1977,8 @@ fun KeyboardView(
                             visibleAssociations
                         },
                         isShowingRecentClipboard = cs.isShowingRecentClipboard,
-                        hasNextPage = cs.hasNextPage,
+                        hasNextPage = cs.hasNextPage || (cs.candidates.isNotEmpty() &&
+                            (cs.hasExpandedExtras || (expandedDataMode && cs.expandedCandidates.any { it.expandedOnly }))),
                         isCalculatorActive = calculator,
                         smsVerificationCode = cs.smsVerificationCode,
                         clipboardImage = cs.clipboardImage,
@@ -2472,8 +2473,9 @@ fun KeyboardView(
                                 else -> comment
                             }, gi)
                     }.let { entries ->
-                        // Exclude only the exact rendered prefix; preserve native selection indices.
-                        remainingCandidates(entries, visibleBarCandidates)
+                        // Exclude only the exact rendered bar prefix while keeping expanded-only extras the bar skipped.
+                        val expandedOnlyIndices = allExpanded.indices.filterTo(HashSet()) { allExpanded[it].expandedOnly }
+                        remainingCandidates(entries, visibleBarCandidates, expandedOnlyIndices)
                     }
                 }
                 var lastExpandedFrame by remember(candidatePageOpening, state.inputSessionId, singleCharFilter, strokeCode) {

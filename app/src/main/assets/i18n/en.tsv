@@ -3928,7 +3928,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 所有键盘共用	Applies to all keyboards
 打 @ 后给出 gmail.com 等常用后缀	After @, suggest common domains like gmail.com
 打 xita、pi、alpha 时给出 θ、π、α	Typing xita, pi or alpha offers θ, π, α
-打“时间”“日期”“星期”时给出当前时间	Typing “时间”, “日期” or “星期” suggests the current time or date
+打“时间”“日期”“星期”时给出当前时间，首栏最多一个、最早排第三，其余格式在展开页	Typing “时间”, “日期” or “星期” suggests the current time or date (one in the bar, third at earliest; more formats when expanded)
 打了声母后 Shift 键变成 ing	After an initial, Shift becomes ing
 打字时点标点，先上屏首选再接标点	Tapping punctuation while typing enters the top candidate first
 打字时自动学习，可导入导出。	Learned as you type; can be imported and exported.

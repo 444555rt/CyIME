@@ -212,11 +212,11 @@ private fun ChineseOutputSection() {
             skipped = true)
         HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.Schedule, "时间日期候选",
-            "打“时间”“日期”“星期”时给出当前时间",
+            "打“时间”“日期”“星期”时给出当前时间，首栏最多一个、最早排第三，其余格式在展开页",
             checked = input.datetimeCandidates, onCheckedChange = { input.copy(datetimeCandidates = it).save(context) },
             costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.DATETIME)
         val now = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date()) }
-        CandidateExtraLegend("datetime-candidates-legend", "shijian", listOf("时间"), now, input.datetimeCandidates)
+        CandidateExtraLegend("datetime-candidates-legend", "shijian", listOf("时间", "事件"), now, input.datetimeCandidates)
         HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.EmojiEmotions, "候选里显示表情",
             "给出对应的表情，最多一个、最早排第三，长按换肤色",

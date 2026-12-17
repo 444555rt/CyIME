@@ -186,14 +186,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         val pendingEnglish = service.candidateState.value.pendingEnglishText
 
-        val (filteredTexts, filteredComments) = if (isAsciiMode) {
-            val filtered = candidatesWithComments.filterNot { candidate ->
-                candidate.text.any { it.code in 0x4E00..0x9FFF }
-            }
-            filtered.map { it.text } to filtered.map { it.comment }
-        } else {
-            candidatesWithComments.map { it.text } to candidatesWithComments.map { it.comment }
-        }
+        val bar = filterBarCandidates(candidatesWithComments.toList(), pluginActions, isAsciiMode)
+        val filteredTexts = bar.texts
+        val filteredComments = bar.comments
 
         val isT9Schema = isT9Schema(service.uiState.value.currentSchemaId)
         // T9 候选词过滤：根据左侧选择历史过滤不匹配的候选词
@@ -243,6 +238,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 mergedComments.add(inj.snapshot.comment)
                 mergedActions.add(CandidateAction.plugin(inj.snapshot.text, true))
             }
+            val t9KeepBarActions = service.t9PartialSegments.isEmpty() &&
+                t9FilteredTexts.size == bar.texts.size && baseCands.size == bar.actions.size
             for ((idx, cand) in baseCands.withIndex()) {
                 byAnchor[idx]?.forEach { inj ->
                     mergedCands.add(inj.snapshot.text)
@@ -251,7 +248,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 }
                 mergedCands.add(cand)
                 mergedComments.add(baseComments.getOrElse(idx) { "" })
-                mergedActions.add(CandidateAction.engine(idx))
+                mergedActions.add(if (t9KeepBarActions) bar.actions[idx] else CandidateAction.engine(idx))
             }
             byAnchor[null]?.filterNot { it.panelCommit }?.forEach { inj ->
                 mergedCands.add(inj.snapshot.text)
@@ -314,8 +311,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             isShowingRecentClipboard = false,
             hasNextPage = hasNextPage,
             hasPrevPage = hasPrevPage,
-            // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
-            candidateActions = if (isT9Schema) t9CandidateActions else pluginActions
+            hasExpandedExtras = bar.hasExpandedExtras,
+            // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；过滤仅展开项后保留真实引擎序号）
+            candidateActions = if (isT9Schema) t9CandidateActions else bar.actions
         )
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
@@ -407,14 +405,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         val pendingEnglish = service.candidateState.value.pendingEnglishText
 
-        val (filteredTexts, filteredComments) = if (isAsciiMode) {
-            val filtered = candidatesWithComments.filterNot { candidate ->
-                candidate.text.any { it.code in 0x4E00..0x9FFF }
-            }
-            filtered.map { it.text } to filtered.map { it.comment }
-        } else {
-            candidatesWithComments.map { it.text } to candidatesWithComments.map { it.comment }
-        }
+        val bar = filterBarCandidates(candidatesWithComments.toList(), pluginActions, isAsciiMode)
+        val filteredTexts = bar.texts
+        val filteredComments = bar.comments
 
         // 非 T9 方案（如双拼）使用原始输入文本显示，
         // 避免显示 rime speller 展开后的编码（如双拼 i → ch）
@@ -472,8 +465,12 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             isShowingRecentClipboard = false,
             hasNextPage = result.hasNextPage,
             hasPrevPage = result.hasPrevPage,
-            // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
-            candidateActions = if (isT9Schema) emptyList() else pluginActions
+            hasExpandedExtras = bar.hasExpandedExtras,
+            // 候选词变换映射（过滤仅展开项后保留真实引擎序号；T9 无分段且未裁切时同样保留）
+            candidateActions = if (isT9Schema) {
+                if (service.t9PartialSegments.isEmpty() && t9FilteredTexts.size == bar.texts.size &&
+                    displayCandidates.size == bar.actions.size) bar.actions else emptyList()
+            } else bar.actions
         )
         service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         scheduleWordsFixes(result.inputText, isAsciiMode, result.hasPrevPage)
@@ -859,4 +856,37 @@ internal class T9DigitPreeditLog(private val now: () -> Long = { android.os.Syst
         com.kingzcheung.xime.util.FileLogger.w("T9Display", "digit preedit: input_len=$inputLength " +
             "digits_left=$digits candidates=$candidates top_spelling_letters=$topSpellingLetters borrowed=$borrowed")
     }
+}
+
+internal data class FilteredBarCandidates(
+    val texts: List<String>,
+    val comments: List<String>,
+    val actions: List<CandidateAction>,
+    val hasExpandedExtras: Boolean,
+)
+
+/** 候选栏顶条过滤：剔除标记为仅展开页显示的同类多余候选（如第 2 个起的时间/日期格式）与西文模式汉字，同时保留真实引擎序号映射。 */
+internal fun filterBarCandidates(
+    candidates: List<com.kingzcheung.xime.rime.RimeCandidate>,
+    pluginActions: List<CandidateAction>,
+    isAsciiMode: Boolean,
+): FilteredBarCandidates {
+    val hasExpandedExtras = candidates.any { it.expandedOnly }
+    val keptIndices = ArrayList<Int>(candidates.size)
+    for (i in candidates.indices) {
+        val candidate = candidates[i]
+        if (candidate.expandedOnly) continue
+        if (isAsciiMode && candidate.text.any { it.code in 0x4E00..0x9FFF }) continue
+        keptIndices.add(i)
+    }
+    val texts = keptIndices.map { candidates[it].text }
+    val comments = keptIndices.map { candidates[it].comment }
+    val actions = when {
+        pluginActions.isNotEmpty() -> keptIndices.map { idx ->
+            pluginActions.getOrElse(idx) { CandidateAction.engine(idx) }
+        }
+        hasExpandedExtras -> keptIndices.map { idx -> CandidateAction.engine(idx) }
+        else -> emptyList()
+    }
+    return FilteredBarCandidates(texts, comments, actions, hasExpandedExtras)
 }

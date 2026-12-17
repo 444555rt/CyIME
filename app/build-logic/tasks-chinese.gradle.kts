@@ -116,14 +116,14 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.property("cyimeTerms", 4)
     inputs.property("taiwanTraditional", 1)
     inputs.property("rareCharacters", 6)
-    inputs.property("datetimeHints", 2)
+    inputs.property("datetimeHints", 3)
     inputs.property("symbolNames", 1)
     inputs.property("chemicalFormulas", 1)
     inputs.property("greekLetters", 1)
     inputs.property("unicodeCodes", 2)
     inputs.property("doublePinyinSentences", 3)
     inputs.property("doublePinyinCandidatePolicy", 1)
-    inputs.property("shortcutOrder", 1)
+    inputs.property("shortcutOrder", 2)
     inputs.property("englishWordsDictionary", 2)
     inputs.file(file("src/main/assets/english_contractions.txt"))
     val extWeights = file("data/rime_ice_ext_weights.tsv.gz")
@@ -431,16 +431,19 @@ val prepareChineseDictionaries by tasks.registering {
         rareOrder.copyTo(File(root, "lua/cyime_rare_order.lua"), overwrite = true)
         // 打希腊字母名出希腊字母（xita → θ），Rime 选项 cyime_greek_letters 打开才插入；设置默认关。
         greekLetters.copyTo(File(root, "lua/cyime_greek_letters.lua"), overwrite = true)
-        // 时间日期快捷码（sj rq xq dt nl）不再占满第一屏：第一个格式第 2 位，其余在后面 3 个词之后，简拼词照常出。
+        // 时间日期快捷码（sj rq xq dt nl）不再占满第一屏：保前 2 个词，第一个格式第 3 位，其余格式仅在展开页显示。
         shortcutOrder.copyTo(File(root, "lua/cyime_shortcut_order.lua"), overwrite = true)
         val dateLua = File(root, "lua/date_translator.lua")
+        val emptyCand = "local cand = Candidate('', seg.start, seg._end, text, '')"
         val timestampYield = "yield_cand(seg, string.format('%d', current_time))"
         val dateEntry = "function M.func(input, seg, env)"
         val dateSource = dateLua.readText()
-        check(dateSource.split(timestampYield).size == 2 && dateSource.split(dateEntry).size == 2) {
+        check(dateSource.split(emptyCand).size == 2 && dateSource.split(timestampYield).size == 2 && dateSource.split(dateEntry).size == 2) {
             "Upstream date translator changed"
         }
-        dateLua.writeText(dateSource.replace(dateEntry, "$dateEntry\n    if env.engine.context:get_option('_cyime_datetime_off') then return end")
+        dateLua.writeText(dateSource
+            .replace(emptyCand, "local cand = Candidate('cyime_datetime', seg.start, seg._end, text, '')")
+            .replace(dateEntry, "$dateEntry\n    if env.engine.context:get_option('_cyime_datetime_off') then return end")
             .replace(timestampYield, """
             local stamp = Candidate('timestamp', seg.start, seg._end, string.format('%d', current_time), '时间戳')
             stamp.quality = 100
