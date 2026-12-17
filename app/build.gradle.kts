@@ -236,12 +236,24 @@ android {
 
     // 打包配置
     packaging {
+        dex {
+            // minSdk 28 默认将 classes*.dex 不压缩存入 APK（约 16.3 MiB），开启压缩后轻量版与完整版均立减约 10–11 MB。
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
             // tasks-native.gradle.kts extracts this same 1.28.0 runtime for C++ consumers.
             // The Java OCR binding contributes an identical copy plus onnxruntime4j_jni.
             pickFirsts.add("**/libonnxruntime.so")
             pickFirsts.add("**/libc++_shared.so")
+        }
+        resources {
+            // 剔除未使用的 Apache Commons Beider-Morse 语音规则表与协程调试元数据。
+            excludes += setOf(
+                "org/apache/commons/codec/language/bm/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
         }
     }
     // 九键长句重排已停用（t9_pinyin.schema.yaml），两种包都不再带这个模型；源文件只留给电脑回放对照。
