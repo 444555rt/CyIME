@@ -5499,3 +5499,5 @@ Qwen3 下载 {0}%	Qwen3 downloading {0}%
 Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and captions
 把录音转文字和字幕再听一遍、改掉错字，中英文和专有名词更准。比较慢，平时语音输入不用它。	Listens to recordings and captions again and fixes mistakes, better with mixed Chinese-English and names. Too slow for voice typing, which doesn't use it.
 本机保存的长录音与音视频转写文本及缓存音轨	Text and audio of your transcriptions on this device
+内置预设	Built-in presets
+我的预设	My presets
