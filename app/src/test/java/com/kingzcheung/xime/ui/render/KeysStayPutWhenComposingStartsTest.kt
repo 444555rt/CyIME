@@ -25,7 +25,8 @@ import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.KeySlide
 import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
 import com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
-import com.kingzcheung.xime.ui.keyboard.CornerInputChoice
+import com.kingzcheung.xime.ui.keyboard.CornerMode
+import com.kingzcheung.xime.ui.keyboard.withCornerMode
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -48,8 +49,8 @@ import org.robolectric.annotation.GraphicsMode
  * 12-15 平板 20261622：键上滑动选「笔画筛选」时，每个键都读「在不在组词」，这两下各把 26 个字母键重组两遍
  * （约 4900 个界面函数，普通字母 383 个），上屏那一帧经常超过 33 ms。这里把每种布局 × 每种键上滑动都走一遍，
  * 数真正重跑了几次按键，不按某个开关写。
- * 12-18 起「角标与长按」的「长按」写进角标卡：没勾角标、上下滑又空着的键盘走原来「长按」的路（symbolInputMode=LONG_PRESS），
- * 每个键盘另加一例「三选一选了长按」（四个键盘都不勾角标），并数一数这条路真的走到了。
+ * 12-18 起每个键盘有自己的角标输入方式（CornerMode）：每个键盘的每种组合按「滑动输入」过一遍，另加开着输入角标时
+ * 另外三种方式各一例，并数一数「滑动＋长按」那条路（symbolInputMode=LONG_PRESS）真的走到了。
  */
 @OptIn(InternalComposeTracingApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -64,9 +65,9 @@ class KeysStayPutWhenComposingStartsTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         KeysConfigHelper.loadConfig(app); KeyboardThemes.initFromConfig(app); AppFonts.initialize(app)
         val cases = listOf("rime_ice" to SlideKeyboard.CHINESE_LETTERS, "pinyin_14jian" to SlideKeyboard.MERGED, "t9_pinyin" to SlideKeyboard.T9)
-            // 每个键盘能开的每一种组合都过一遍（含角标+光标+笔画一起开、一样不开），再加一例「长按」（四个键盘都不勾角标）。
-            .flatMap { (schema, keyboard) -> combos(keyboard).map { Case(schema, keyboard, it, false) } +
-                Case(schema, keyboard, keyboard.fallback(true), true) }
+            // 每个键盘能开的每一种组合都过一遍（含全开得下的、一样不开），再加另外三种角标方式各一例。
+            .flatMap { (schema, keyboard) -> combos(keyboard).map { Case(schema, keyboard, it, CornerMode.SWIPE) } +
+                CornerMode.entries.filter { it != CornerMode.SWIPE }.map { Case(schema, keyboard, setOf(KeySlide.CORNER), it) } }
         val viewModel = spy(KeyboardViewModel(app))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onAssociationSelect = {})
         doReturn(mock<T9InputController>()).whenever(viewModel).bindT9Controller(callbacks)
@@ -92,11 +93,10 @@ class KeysStayPutWhenComposingStartsTest {
             candidateComments = words.map { "" }, inputText = code, preeditText = code, isComposing = true, engineRevision = revision)
         val offenders = mutableListOf<String>()
         var oldLongPressRoutes = 0
-        // 每例都从同一份起点改：「长按」那例存下的四个键盘都不勾角标，不能带到下一例（否则下一例勾的角标又被当成「长按」去掉）。
+        // 每例都从同一份起点改，上一例的选择不带到下一例。
         val start = KeyboardInputPreferences.read(app)
-        cases.forEachIndexed { i, (schema, keyboard, slide, longPress) ->
-            val prefs = start.copy(keySlides = start.keySlides.set(keyboard, slide))
-                .let { if (longPress) CornerInputChoice.LONG_PRESS.applyTo(it) else it.withLegacyFromSlides() }
+        cases.forEachIndexed { i, (schema, keyboard, slide, mode) ->
+            val prefs = start.copy(keySlides = start.keySlides.set(keyboard, slide)).withCornerMode(keyboard, mode).withLegacyFromSlides()
             prefs.save(app)
             val view = prefs.forSlideKeyboard(keyboard)
             if (view.symbolInputMode == SymbolInputMode.LONG_PRESS && !view.cornersOnLongPress) oldLongPressRoutes++
@@ -109,14 +109,14 @@ class KeysStayPutWhenComposingStartsTest {
             step(composing("n", listOf("你", "那"), 100L * i + 1)); step(associations.copy(engineRevision = 100L * i + 2))
             val first = step(composing("n", listOf("你", "那", "呢"), 100L * i + 3))
             val commit = step(associations.copy(associationCandidates = listOf("是", "有", "我"), engineRevision = 100L * i + 4))
-            if (first > 0 || commit > 0) offenders += "$schema ${slide.joinToString("+") { it.short }.ifEmpty { "关" }}" +
-                (if (longPress) "（长按）" else "") + "：词首重组 $first 次按键，上屏 $commit 次"
+            if (first > 0 || commit > 0) offenders += "$schema ${slide.joinToString("+") { it.label }.ifEmpty { "关" }}" +
+                "（${mode.label}）：词首重组 $first 次按键，上屏 $commit 次"
         }
-        assertTrue("没走到原来「长按」那条路：$oldLongPressRoutes", oldLongPressRoutes >= 3)
+        assertTrue("没走到「滑动＋长按」那条路：$oldLongPressRoutes", oldLongPressRoutes >= 3)
         assertTrue("字母键跟着组词开始、结束重组：\n" + offenders.joinToString("\n"), offenders.isEmpty())
     }
 
-    private data class Case(val schema: String, val keyboard: SlideKeyboard, val slide: Set<KeySlide>, val longPress: Boolean)
+    private data class Case(val schema: String, val keyboard: SlideKeyboard, val slide: Set<KeySlide>, val mode: CornerMode)
 
     private companion object {
         fun combos(keyboard: SlideKeyboard): List<Set<KeySlide>> =

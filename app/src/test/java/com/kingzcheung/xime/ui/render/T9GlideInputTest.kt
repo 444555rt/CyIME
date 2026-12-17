@@ -238,7 +238,7 @@ class T9GlideInputTest {
             org.junit.Assert.assertTrue(prefs.t9GlideTyping)
             org.junit.Assert.assertFalse(prefs.chineseGlideTyping)
             // 只改九键这一行，没有锁。
-            org.junit.Assert.assertEquals(setOf(KeySlide.GLIDE), prefs.keySlides.t9)
+            org.junit.Assert.assertEquals(setOf(KeySlide.CORNER, KeySlide.GLIDE), prefs.keySlides.t9)
             org.junit.Assert.assertEquals(setOf(KeySlide.CORNER), prefs.keySlides.chineseLetters)
         }
     }

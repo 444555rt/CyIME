@@ -28,12 +28,12 @@ sealed interface KeyOutcome {
     data class Feature(val name: String) : KeyOutcome
 }
 
-/** 设置页一行写的字：没有写「无」，弹一排写「弹出 X Y」。 */
+/** 设置页一行写的字：没有写「无」（滑到别的键松手按那个键也是「无」，这个方向没绑角标），弹一排写「弹出 X Y」。 */
 fun KeyOutcome.label(): String = when (this) {
     KeyOutcome.None -> "无"
+    is KeyOutcome.Feature -> if (name == SLIDE_TAP) "无" else name
     is KeyOutcome.Commit -> text
     is KeyOutcome.Popup -> "弹出 " + items.joinToString(" ")
-    is KeyOutcome.Feature -> name
 }
 
 data class KeyGesturePlan(
@@ -98,8 +98,8 @@ internal fun keySwipeRoute(
 
 /** [feature] 名字：设置页「上滑 → 滑行」这一类写什么。 */
 private fun SlideSet.verticalFeature(keyboard: SlideKeyboard, composing: Boolean): String? = when {
-    KeySlide.GLIDE in this -> KeySlide.GLIDE.short
-    KeySlide.HANDWRITING in this && !composing -> KeySlide.HANDWRITING.short
+    KeySlide.GLIDE in this -> KeySlide.GLIDE.label
+    KeySlide.HANDWRITING in this && !composing -> KeySlide.HANDWRITING.label
     keyboard == SlideKeyboard.T9 && KeySlide.KEY_LETTERS in this -> null
     else -> null
 }
@@ -141,6 +141,12 @@ fun KeyboardInputPreferences.planKeyGestures(
     val bubbleShown = key.bubble.isNotEmpty() && (kp.letterLongPressMenu || localLetterGlide || t9Glide)
     val bubble = if (bubbleShown) key.bubble else emptyList()
     val bubbleDefault = key.bubbleDefault ?: bubble.firstOrNull()
+    // 「无」不吞按键（KeyButton 的 slideTaps，12-18）：没有动作的上下方向滑出键松手按手指下的键。
+    // 合并键开着左右选字母时整个键走自由方向（freeDirection），不走「滑到哪个键」。
+    val slideTaps = !flick && !mergedLetters && !localLetterGlide && !kp.t9GlideTyping &&
+        (kp.vacantSlideTaps || !corners && !route.nonCornerSlide && kp.cursorGesture != CursorGestureMode.KEYBOARD)
+    fun KeyOutcome.orSlideTap(): KeyOutcome = if (slideTaps && this == KeyOutcome.None) KeyOutcome.Feature(SLIDE_TAP) else this
+    fun KeyGesturePlan.withSlideTaps(): KeyGesturePlan = copy(up = up.orSlideTap(), down = down.orSlideTap())
 
     if (flick) {
         val (left, up, right, down) = (key.flick + List(4) { null }).take(4)
@@ -162,7 +168,7 @@ fun KeyboardInputPreferences.planKeyGestures(
 
     if (route.nonCornerSlide) {
         val swipe = when {
-            strokeTakes -> KeyOutcome.Feature(KeySlide.STROKE.short)
+            strokeTakes -> KeyOutcome.Feature(KeySlide.STROKE.label)
             feature != null -> KeyOutcome.Feature(feature)
             else -> KeyOutcome.None
         }
@@ -180,16 +186,14 @@ fun KeyboardInputPreferences.planKeyGestures(
             else -> KeyOutcome.None
         }
         return KeyGesturePlan(tap, swipe, swipe, longPress, pairLeft, pairRight,
-            drawnUpper = upper.takeIf { corners }, drawnLower = lower.takeIf { corners })
+            drawnUpper = upper.takeIf { corners }, drawnLower = lower.takeIf { corners }).withSlideTaps()
     }
 
     if (!corners) {
-        // 「上下滑输入符号」关着：上下滑不出角标；没开光标时滑到哪个键松手就按哪个键（KeyButton 的 slideTaps）。
+        // 「输入角标」关着：上下滑、长按都不出角标；滑到哪个键松手就按哪个键（KeyButton 的 slideTaps）。
         // 合并键开着左右选字母时键上有左右手势，不走「滑到哪个键」。
-        val slideTap = kp.cursorGesture != CursorGestureMode.KEYBOARD && !mergedLetters
-        val swipe = if (slideTap) KeyOutcome.Feature(SLIDE_TAP) else KeyOutcome.None
         val longPress = if (bubble.isNotEmpty()) KeyOutcome.Popup(bubble, bubbleDefault ?: bubble.first()) else KeyOutcome.None
-        return KeyGesturePlan(tap, swipe, swipe, longPress, pairLeft, pairRight)
+        return KeyGesturePlan(tap, KeyOutcome.None, KeyOutcome.None, longPress, pairLeft, pairRight).withSlideTaps()
     }
 
     // 上下滑归角标：上方角标走「下滑」那一格（没反转时），下方角标走「上滑」那一格。
@@ -213,12 +217,12 @@ fun KeyboardInputPreferences.planKeyGestures(
             else -> KeyOutcome.Popup(items, items.first())
         }
     }
-    val up = if (strokeTakes) KeyOutcome.Feature(KeySlide.STROKE.short) else if (reverseSymbolSwipe) topSlot else bottomSlot
-    val down = if (strokeTakes) KeyOutcome.Feature(KeySlide.STROKE.short) else if (reverseSymbolSwipe) bottomSlot else topSlot
-    return KeyGesturePlan(tap, up, down, longPress, pairLeft, pairRight, drawnUpper = upper, drawnLower = lower)
+    val up = if (strokeTakes) KeyOutcome.Feature(KeySlide.STROKE.label) else if (reverseSymbolSwipe) topSlot else bottomSlot
+    val down = if (strokeTakes) KeyOutcome.Feature(KeySlide.STROKE.label) else if (reverseSymbolSwipe) bottomSlot else topSlot
+    return KeyGesturePlan(tap, up, down, longPress, pairLeft, pairRight, drawnUpper = upper, drawnLower = lower).withSlideTaps()
 }
 
-/** 「上下滑输入符号」关着、没开光标时：滑到哪个键松手就按哪个键。 */
+/** 这个方向没有动作、滑出键松手按手指下的键（设置页写「无」）。 */
 const val SLIDE_TAP = "按松手处的键"
 
 /**

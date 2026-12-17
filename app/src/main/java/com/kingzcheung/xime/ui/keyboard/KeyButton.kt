@@ -483,9 +483,15 @@ fun SwipeableKeyButton(
     // 角标提示关着时键上不画角标，滑动时照样提示要输入的符号（用户 11-14：长按有提示，上下滑没有）。
     val upHint = swipeText?.takeIf { it.isNotEmpty() && !upCornerOff } ?: upSymbol?.takeIf { keyOnSwipe != null }
     val downHint = swipeDownText?.takeIf { it.isNotEmpty() && !downCornerOff } ?: downSymbol?.takeIf { keyOnSwipeDown != null }
-    // 滑到哪个键按哪个键（用户 11-14，像三星键盘）：滑行和「上下滑输入符号」都关着、整个键盘滑动移光标也关着时才有。
-    val slideTaps = !cornerSymbols && !nonCornerSlide && !reserveDragForGlide && !LocalLetterGlide.current &&
-        LocalT9GlideKeys.current == null && inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD && ctrlTargets != null
+    // 滑到哪个键按哪个键（用户 11-14，像三星键盘）：这个键盘「输入角标」关着、没开滑行和左右滑移动光标时四面都算。
+    // 12-18「无」不吞按键：四类键盘的打字键上，没有动作的那个方向（仅长按的上下、滑动＋长按的另一个方向、没有某个角标的键）
+    // 滑出去松手也按手指下的键；四面都算的只有输入角标关着、或「仅长按」时（原来选「关」的手感），开着光标时左右归光标。
+    val cursorOwnsSides = inputPreferences.cursorGesture == CursorGestureMode.KEYBOARD
+    val slideTapsAll = !cornerSymbols && !nonCornerSlide && !cursorOwnsSides
+    val slideTapsVacant = inputPreferences.vacantSlideTaps && isTypingKey && flick == null
+    val slideTaps = (slideTapsAll || slideTapsVacant) && !reserveDragForGlide && !LocalLetterGlide.current &&
+        LocalT9GlideKeys.current == null && ctrlTargets != null
+    val slideTapSides = !cursorOwnsSides && (!cornerSymbols || inputPreferences.cornersOnLongPress)
     // 这个键在键盘坐标里的左上角（和 Shift 拖动用的 dragBounds 同一坐标），手指在键里的位置加上它就是键盘坐标。
     val slideOrigin = remember { floatArrayOf(0f, 0f) }
     val menuKeyboard = LocalLongPressMenuKeyboard.current
@@ -666,13 +672,15 @@ fun SwipeableKeyButton(
         flick != null || letterGroup?.length != 1 || inputActions.onLetterSwipeAction == null) gestureActions
         else gestureActions.withLetterSwipes(letterGroup.lowercase(), bindings, inputActions.onLetterSwipeAction)
     val currentActions by rememberUpdatedState(effectiveActions.let { actions ->
-        // 没有任何方向手势的键：滑出去以后交给键盘找手指下的键，松手按那个键。
-        if (!slideTaps || ctrlTargets == null || actions.onUp != null || actions.onDown != null || actions.onLeft != null ||
-            actions.onRight != null || actions.freeDirection || actions.blockUpSwipe || actions.blockDownSwipe) actions
+        // 没有动作的方向滑出去以后交给键盘找手指下的键，松手按那个键（有动作的方向照旧出它的东西，见 slideTaps）。
+        val sides = slideTapSides && actions.onLeft == null && actions.onRight == null
+        if (!slideTaps || ctrlTargets == null || actions.freeDirection ||
+            actions.onUp != null && actions.onDown != null && !sides) actions
         else actions.copy(
             slideOver = { p -> ctrlTargets.slideOver(Offset(slideOrigin[0] + p.x, slideOrigin[1] + p.y)) },
             slideRelease = { ctrlTargets.slideRelease() },
             slideCancel = { ctrlTargets.slideCancel() },
+            slideSides = sides,
         )
     })
     // 门禁测试拿键上实际挂的手势和设置页算的比对（KeyGesturePlanGateTest）；平时是 null，不做事。

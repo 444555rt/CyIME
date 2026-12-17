@@ -46,32 +46,34 @@ class KeySlidesTest {
         assertNull(SlideKeyboard.of(InputLanguage.CHINESE, false, false, qwerty))
     }
 
-    /** 他 12-17 看过的冲突表：能同时开的 5 对，其余 12 对冲突。改这张表要先改 README 和图，再改这里。 */
+    /**
+     * 12-18 他批的规格：「输入角标」和哪样都不冲突（上下滑被占着时角标临时只长按）；其余只有光标+笔画、笔画+手写能同时开。
+     */
     @Test fun conflictTableIsTheOneHeApproved() {
-        val ok = setOf(setOf(C, U), setOf(C, S), setOf(U, S), setOf(S, H))
+        val ok = setOf(setOf(U, S), setOf(S, H))
         for (kb in SlideKeyboard.entries) for (a in kb.features) for (b in kb.features) if (a != b) {
-            val expected = setOf(a, b) in ok || kb == SlideKeyboard.MERGED && setOf(a, b) == setOf(C, L)
+            val expected = a == C || b == C || setOf(a, b) in ok
             assertEquals("$kb $a+$b", expected, kb.compatible(a, b))
         }
-        // 九键的选字母（拂动）占四个方向，和角标冲突；合并键的选字母只占左右，和角标不冲突。
-        assertFalse(SlideKeyboard.T9.compatible(C, L))
-        assertTrue(SlideKeyboard.MERGED.compatible(C, L))
+        assertTrue(SlideKeyboard.T9.compatible(C, L))
+        assertTrue(SlideKeyboard.CHINESE_LETTERS.compatible(C, G))
+        assertFalse(SlideKeyboard.CHINESE_LETTERS.compatible(G, U))
     }
 
-    /** 每类键盘能选的组合数（含全关）：26 键 11、合并键 12、九键 10、英文 5（图「每类键盘能怎么组合」）。 */
+    /** 每类键盘能选的组合数（含全关）：别的几样合法的组合 × 输入角标开/关。26 键 14、合并键 14、九键 12、英文 6。 */
     @Test fun everyKeyboardOffersExactlyTheListedCombinations() {
         fun combos(kb: SlideKeyboard): List<Set<KeySlide>> {
             val f = kb.features
             return (0 until (1 shl f.size)).map { mask -> f.filterIndexed { i, _ -> mask and (1 shl i) != 0 }.toSet() }
                 .filter { kb.legal(it) }
         }
-        assertEquals(11, combos(SlideKeyboard.CHINESE_LETTERS).size)
-        assertEquals(12, combos(SlideKeyboard.MERGED).size)
-        assertEquals(10, combos(SlideKeyboard.T9).size)
-        assertEquals(5, combos(SlideKeyboard.OTHER_LETTERS).size)
+        assertEquals(14, combos(SlideKeyboard.CHINESE_LETTERS).size)
+        assertEquals(14, combos(SlideKeyboard.MERGED).size)
+        assertEquals(12, combos(SlideKeyboard.T9).size)
+        assertEquals(6, combos(SlideKeyboard.OTHER_LETTERS).size)
         assertTrue(setOf(C, U, S) in combos(SlideKeyboard.CHINESE_LETTERS))
         assertTrue(setOf(S, H) in combos(SlideKeyboard.MERGED))
-        assertFalse(combos(SlideKeyboard.CHINESE_LETTERS).any { G in it && it.size > 1 })
+        assertFalse(combos(SlideKeyboard.CHINESE_LETTERS).any { G in it && (it - C).size > 1 })
     }
 
     @Test fun turningOneOnTurnsOffOnlyWhatClashes() {
@@ -80,17 +82,18 @@ class KeySlidesTest {
         assertEquals(setOf(C, U), s.chineseLetters)
         s = s.with(SlideKeyboard.CHINESE_LETTERS, S)
         assertEquals(setOf(C, U, S), s.chineseLetters)
-        // 手写和角标、光标冲突，和笔画不冲突。
+        // 手写和光标冲突，和笔画、角标不冲突。
         s = s.with(SlideKeyboard.CHINESE_LETTERS, H)
-        assertEquals(setOf(S, H), s.chineseLetters)
-        // 滑行和谁都冲突。
-        assertEquals(setOf(G), s.with(SlideKeyboard.CHINESE_LETTERS, G).chineseLetters)
-        // 「关」全关；点开着的卡是关掉它。
+        assertEquals(setOf(C, S, H), s.chineseLetters)
+        // 滑行和角标以外的都冲突。
+        assertEquals(setOf(C, G), s.with(SlideKeyboard.CHINESE_LETTERS, G).chineseLetters)
+        // 「关」全关；点开着的开关是关掉它。
         assertEquals(emptySet<KeySlide>(), s.with(SlideKeyboard.CHINESE_LETTERS, KeySlide.OFF).chineseLetters)
-        assertEquals(setOf(H), s.toggle(SlideKeyboard.CHINESE_LETTERS, S).chineseLetters)
+        assertEquals(setOf(C, H), s.toggle(SlideKeyboard.CHINESE_LETTERS, S).chineseLetters)
+        assertEquals(setOf(S, H), s.toggle(SlideKeyboard.CHINESE_LETTERS, C).chineseLetters)
         // 这个键盘没有的不收；不合法的整组不收。
         assertEquals(s, s.with(SlideKeyboard.OTHER_LETTERS, S))
-        assertEquals(s, s.set(SlideKeyboard.CHINESE_LETTERS, setOf(G, C)))
+        assertEquals(s, s.set(SlideKeyboard.CHINESE_LETTERS, setOf(G, U)))
         // 合并键：光标和选字母冲突，和角标不冲突。
         assertEquals(setOf(C, U), KeySlides().with(SlideKeyboard.MERGED, U).merged)
     }
@@ -106,10 +109,16 @@ class KeySlidesTest {
         // 别的键盘不受影响：英文键盘照旧只有角标。
         val english = prefs.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS)
         assertFalse(english.cornersOnLongPress || english.strokeAssistSlide || english.cursorGesture == CursorGestureMode.KEYBOARD)
-        // 笔画 + 手写：两个都开，角标长按。
-        val ink = KeyboardInputPreferences(keySlides = KeySlides(chineseLetters = setOf(S, H))).withLegacyFromSlides()
+        // 角标 + 笔画 + 手写：都开；上下滑被手写占着，角标临时只长按（存着的方式不改）。
+        val inkPrefs = KeyboardInputPreferences(keySlides = KeySlides(chineseLetters = setOf(C, S, H))).withLegacyFromSlides()
+        val ink = inkPrefs.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS)
+        assertTrue(ink.strokeAssistSlide && ink.keyboardHandwriting && ink.cornerSymbolInput)
+        assertEquals(CornerMode.LONG_ONLY, inkPrefs.effectiveCornerMode(SlideKeyboard.CHINESE_LETTERS))
+        assertEquals(CornerMode.SWIPE, inkPrefs.cornerModes.chineseLetters)
+        // 不开输入角标：这个键盘一个角标都没有。
+        val noCorner = KeyboardInputPreferences(keySlides = KeySlides(chineseLetters = setOf(S, H))).withLegacyFromSlides()
             .forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS)
-        assertTrue(ink.strokeAssistSlide && ink.keyboardHandwriting && ink.cornersOnLongPress)
+        assertFalse(noCorner.cornerSymbolInput || noCorner.cornersOnLongPress)
         val none = prefs.forSlideKeyboard(null)
         assertFalse(none.strokeAssistSlide || none.chineseGlideTyping || none.keyboardHandwriting || none.t9FlickLetters)
         assertFalse(none.cornersOnLongPress)
@@ -119,9 +128,13 @@ class KeySlidesTest {
         val view = KeyboardInputPreferences().forSlideKeyboard(SlideKeyboard.MERGED)
         assertTrue(view.fourteenLetterSwipe)
         assertFalse(view.cornersOnLongPress)
-        // 只留选字母、关掉角标：上下滑不出角标，角标长按。
+        // 只留选字母、关掉输入角标：没有角标（滑动、长按都不出）。
         val lettersOnly = KeyboardInputPreferences(keySlides = KeySlides(merged = setOf(L))).forSlideKeyboard(SlideKeyboard.MERGED)
-        assertTrue(lettersOnly.fourteenLetterSwipe && lettersOnly.cornersOnLongPress)
+        assertTrue(lettersOnly.fourteenLetterSwipe)
+        assertFalse(lettersOnly.cornerSymbolInput || lettersOnly.cornersOnLongPress)
+        // 选字母 + 角标「仅长按」：左右选字母，角标长按出。
+        val longOnly = KeyboardInputPreferences().withCornerMode(SlideKeyboard.MERGED, CornerMode.LONG_ONLY).forSlideKeyboard(SlideKeyboard.MERGED)
+        assertTrue(longOnly.fourteenLetterSwipe && longOnly.cornersOnLongPress)
     }
 
     @Test fun choosingOnOneKeyboardLeavesTheOthersAlone() {
@@ -231,12 +244,11 @@ class KeySlidesTest {
         val on = base.toggleKeySlide(SlideKeyboard.MERGED, S, true)
         assertEquals(setOf(H, S), on.keySlides.merged)
         assertEquals(setOf(C), on.keySlides.chineseLetters)
-        // 关：拿掉它；一样不剩时合并键退回角标 + 选字母，其余退回角标；没开着就不动。
+        // 关：拿掉它；一样不剩就是都关（12-18 起不再自动补回角标）；没开着就不动。
         assertEquals(setOf(H), on.toggleKeySlide(SlideKeyboard.MERGED, S, false).keySlides.merged)
-        assertEquals(setOf(C, L), base.toggleKeySlide(SlideKeyboard.MERGED, H, false).keySlides.merged)
+        assertEquals(emptySet<KeySlide>(), base.toggleKeySlide(SlideKeyboard.MERGED, H, false).keySlides.merged)
         assertEquals(on, on.toggleKeySlide(SlideKeyboard.T9, G, false))
-        assertEquals(emptySet<KeySlide>(), base.copy(cornerSymbolInput = false).withKeySlide(SlideKeyboard.T9, G)
-            .toggleKeySlide(SlideKeyboard.T9, G, false).keySlides.t9)
+        assertEquals(setOf(C), base.withKeySlide(SlideKeyboard.T9, G).toggleKeySlide(SlideKeyboard.T9, G, false).keySlides.t9)
     }
 
     /**
@@ -257,8 +269,9 @@ class KeySlidesTest {
                 view.fourteenLetterSwipe || view.strokeAssistSlide || view.keyboardHandwriting)
             assertTrue(view.cursorGesture != CursorGestureMode.KEYBOARD)
         }
-        // 角标开着却选了「关」：角标照旧改长按（键上滑动不做事）。
-        val cornersOn = KeyboardInputPreferences(keySlides = KeySlides(t9 = emptySet())).withLegacyFromSlides()
+        // 总开关开着、只有九键选了「关」：迁成输入角标开 + 仅长按，长按照旧弹角标。
+        val cornersOn = KeyboardInputPreferences(keySlides = KeySlides(t9 = emptySet())).migrateCornerModes(setsStored = true)
+        assertEquals(CornerMode.LONG_ONLY, cornersOn.cornerModes.t9)
         assertTrue(cornersOn.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
     }
 }

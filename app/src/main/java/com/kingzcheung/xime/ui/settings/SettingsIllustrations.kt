@@ -186,20 +186,6 @@ internal fun SettingsKeyFace(
     }
 }
 
-/** 选择卡片里的迷你按键：[SettingsKeyFace] 的 44×50 一格。 */
-@Composable
-private fun MiniKey(main: String, top: String?, bottom: String?, highlight: Color? = null) =
-    SettingsKeyFace(main, top, bottom, Modifier.size(width = 44.dp, height = 50.dp), highlight = highlight)
-
-@Composable
-private fun GestureLine(gesture: String, symbol: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(gesture, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text("→", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(symbol, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
 @Composable
 private fun CandidateStrip(withComments: Boolean, narrow: Boolean = false) {
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -428,29 +414,6 @@ private fun LegendChip(lead: String, words: String, highlight: Boolean = false) 
 @Composable
 private fun LegendNote(text: String) {
     Text(text, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1)
-}
-
-/**
- * 角标输入方式三选一的卡：选了 [choice] 以后示例真键（中文 26 键 w；自定义按键页传那一套的键）按下、上滑、下滑、长按
- * 各出什么。四行由 [planKeyGestures] 算，和键盘同一个函数（他 12-18：以前写死的「a / @ / 1」把 @ 画在右上，和真键盘反着）。
- * 键上不显示的角标画淡（[upHint]/[downHint] 只管显示，手势照样能输入，所以四行照写）。
- */
-@Composable
-internal fun CornerInputIllustration(
-    choice: com.kingzcheung.xime.ui.keyboard.CornerInputChoice,
-    settings: com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences,
-    upHint: Boolean = true,
-    downHint: Boolean = true,
-    /** 自定义按键页传这一套里的真键（键名、上方、下方角标）；14 键那一套是两个字母的键。 */
-    sample: Triple<String, String, String>? = null,
-) {
-    val keyboard = if (sample != null && sample.first.length == 2) com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED
-        else com.kingzcheung.xime.ui.keyboard.SlideKeyboard.CHINESE_LETTERS
-    val real = rememberKeyGestureSample(keyboard)
-    val key = if (sample == null) real else real.copy(label = sample.first, tap = sample.first.lowercase().take(1),
-        upper = sample.second.ifEmpty { null }, lower = sample.third.ifEmpty { null })
-    val plan = choice.applyTo(settings).planKeyGestures(keyboard, key)
-    KeyGesturePlanCard(key, plan, tag = "corner-plan:${choice.name}", upperShown = upHint, lowerShown = downHint)
 }
 
 /** 长按空格三选一：移动光标、连续空格、按住说话。 */

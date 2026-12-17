@@ -54,42 +54,9 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeySlide
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.planKeyGestures
-import com.kingzcheung.xime.ui.keyboard.toggleKeySlideCard
+import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 
-/**
- * 「按键与手势 › 键上滑动」（他 12-17：不冲突的都可以自由选择；样式沿用原来的图例卡 [IllustratedChoiceCard]，
- * 结构是 12-15 他定的「每类键盘一行，点开在同页展开」）。
- *
- * 每类键盘一行：左边小键盘图、名字、现在开着哪几样；点开是这个键盘能用的几张图例卡（迷你键 + 「手势 → 结果」），可以多选。
- * 和已选的冲突的卡变淡，下面写跟谁冲突；点它就开它，冲突的那几张跟着关（[com.kingzcheung.xime.ui.keyboard.KeySlides.toggle]）。
- * 「关」= 一样都不开。每张卡画示例真键（26 键 w、九键 2、14 键 qw）点了它以后按下、上滑、下滑、长按各出什么，
- * 和键盘同一个函数算（[com.kingzcheung.xime.ui.keyboard.planKeyGestures]），不写说明句（他 12-18）。
- * 搜索名沿用 12-13 的「中文字母键盘滑动」等四个（[searchKey]），设置搜索不用改。
- * 角标卡就是「角标与长按」那三选一和总开关存的地方（12-18）：不勾 = 这个键盘角标长按；「上下滑输入符号」关着时角标卡变淡、点不动。
- */
-@Composable
-internal fun KeySlideModeToggles(
-    settings: KeyboardInputPreferences,
-    onChange: (KeyboardInputPreferences) -> Unit,
-) {
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.testTag("key-slide-mode")) {
-        SlideKeyboard.entries.forEachIndexed { index, keyboard ->
-            if (index > 0) HorizontalDivider()
-            KeySlideKeyboardRow(keyboard, settings, expanded = open == keyboard.name,
-                onExpand = { open = if (open == keyboard.name) null else keyboard.name }, onChange = onChange)
-        }
-    }
-}
-
-/** 设置搜索落点：沿用 12-13 的四个名字。 */
-internal fun SlideKeyboard.searchKey(): String = when (this) {
-    SlideKeyboard.CHINESE_LETTERS -> "中文字母键盘滑动"
-    SlideKeyboard.MERGED -> "合并键键盘滑动"
-    SlideKeyboard.T9 -> "九键滑动"
-    SlideKeyboard.OTHER_LETTERS -> "英文及其他语言键盘滑动"
-}
-
+/** 「按键与手势」的键盘小图、名字、别的页上一次管所有键盘的开关（新页面见 [KeyGestureSettingsSections]）。 */
 /** 行上的名字（短，不带括号）。 */
 internal fun SlideKeyboard.rowTitle(): String = when (this) {
     SlideKeyboard.CHINESE_LETTERS -> "中文 26 键"
@@ -98,79 +65,30 @@ internal fun SlideKeyboard.rowTitle(): String = when (this) {
     SlideKeyboard.OTHER_LETTERS -> "英文及其他语言"
 }
 
-/** 行上「现在开着哪几样」：按卡片顺序用 · 连，全关写「关」。 */
-internal fun SlideKeyboard.summary(settings: KeyboardInputPreferences): String {
-    val on = settings.keySlides[this]
-    return if (on.isEmpty()) KeySlide.OFF.short else features.filter { it in on }.joinToString(" · ") { it.short }
-}
+/**
+ * 别的页上「打拼音时划笔画」「左右滑移动光标」这类一次管所有键盘的开关（12-18 一件事一个名字）：
+ * 开关开着 = 能开它的键盘都开着；拨开 = 都加上（冲突的跟着关，[toggleKeySlide]），拨关 = 都拿掉。
+ * 说明只写现在哪几个键盘开着，分键盘去「按键与手势 › 键上手势」选。
+ */
+internal fun KeyboardInputPreferences.keySlideKeyboards(slide: KeySlide): List<SlideKeyboard> =
+    SlideKeyboard.entries.filter { slide in it.features && slide in keySlides[it] }
 
-@Composable
-private fun KeySlideKeyboardRow(
-    keyboard: SlideKeyboard,
-    settings: KeyboardInputPreferences,
-    expanded: Boolean,
-    onExpand: () -> Unit,
-    onChange: (KeyboardInputPreferences) -> Unit,
-) {
-    val tag = keyboard.name.lowercase()
-    Column(Modifier.settingsSearchAnchor(keyboard.searchKey())) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onExpand).testTag("key-slide-row-$tag")
-            .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            KeyboardThumb(keyboard)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(keyboard.rowTitle(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface)
-                Text(keyboard.summary(settings), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("key-slide-summary-$tag"))
-            }
-            Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!expanded) return@Column
-        val on = settings.keySlides[keyboard]
-        val sample = rememberKeyGestureSample(keyboard)
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            keyboard.options.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().choiceCardRowHeight(236.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { slide ->
-                        val selected = if (slide == KeySlide.OFF) on.isEmpty() else slide in on
-                        val clash = if (selected || slide == KeySlide.OFF) emptyList() else keyboard.conflicts(on, slide)
-                        // 「上下滑输入符号」关着：四个键盘都没有角标，角标卡点不动，打开总开关才回来（12-18）。
-                        val cornerOff = slide == KeySlide.CORNER && !settings.cornerSymbolInput
-                        // 卡上四行画「点了这张卡以后」这个键出什么（选着的就是现在）：和键盘同一个函数算（planKeyGestures）。
-                        val after = if (selected || cornerOff) settings else settings.toggleKeySlideCard(keyboard, slide)
-                        Column(Modifier.weight(1f).fillMaxHeight().alpha(if (clash.isEmpty() && !cornerOff) 1f else 0.5f)) {
-                            Box(Modifier.weight(1f)) {
-                                IllustratedChoiceCard(slide.short, selected,
-                                    onClick = { if (!cornerOff) onChange(settings.toggleKeySlideCard(keyboard, slide)) },
-                                    enabled = !cornerOff,
-                                    modifier = Modifier.fillMaxSize(), tag = "key-slide-$tag:${slide.name}", illustrationPadding = 3.dp) {
-                                    KeyGesturePlanCard(sample, after.planKeyGestures(keyboard, sample),
-                                        extraGestures(keyboard, after.keySlides[keyboard]), tag = "key-slide-plan-$tag:${slide.name}")
-                                }
-                                if (selected) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(12.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary)
-                                }
-                            }
-                            Text(if (cornerOff) "「上下滑输入符号」关着"
-                                else if (clash.isEmpty()) "" else "和" + clash.joinToString("、") { it.short } + "冲突",
-                                Modifier.fillMaxWidth().height(28.dp).padding(top = 2.dp), fontSize = 11.sp, lineHeight = 13.sp,
-                                color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, maxLines = 2)
-                        }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
+internal fun KeyboardInputPreferences.keySlideOnAll(slide: KeySlide): Boolean =
+    SlideKeyboard.entries.filter { slide in it.features }.all { slide in keySlides[it] }
 
-/** 行左边的小键盘图：九键画 3×3，其余画两排字母键。 */
+internal fun KeyboardInputPreferences.withKeySlideOnAll(slide: KeySlide, on: Boolean): KeyboardInputPreferences =
+    SlideKeyboard.entries.filter { slide in it.features }.fold(this) { acc, kb -> acc.toggleKeySlide(kb, slide, on) }
+
+/** 「已开：中文 26 键、中文九键。开关管所有键盘，分键盘在「按键与手势 › 键上手势」选」；跳转名见 [KEY_SLIDE_JUMP]。 */
+internal fun KeyboardInputPreferences.keySlideAllSubtitle(slide: KeySlide): String =
+    "已开：" + keySlideKeyboards(slide).joinToString("、") { it.rowTitle() }.ifEmpty { "无" } +
+        "。开关管所有键盘，分键盘在「$KEY_SLIDE_JUMP」选"
+
+internal const val KEY_SLIDE_JUMP = "按键与手势 › 键上手势"
+
+/** 键盘小图：九键画 3×3，其余画两排字母键。 */
 @Composable
-private fun KeyboardThumb(keyboard: SlideKeyboard) {
+internal fun KeyboardThumb(keyboard: SlideKeyboard) {
     val board = MaterialTheme.colorScheme.surfaceVariant
     val key = MaterialTheme.colorScheme.surface
     val (cols, rows) = when (keyboard) {

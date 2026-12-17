@@ -33,9 +33,9 @@ enum class LayoutFeature(
     /** 中文滑行输入（字母键上划过一串字母出词）。 */
     CHINESE_GLIDE("中文滑行输入", PINYIN_FAMILY + InputScheme.EXTERNAL, setOf(LayoutNeed.ONE_KEY_PER_LETTER)),
     /** 键上滑动选了「笔画筛选」：打拼音时在键上划横竖撇点折筛字（12-13 按键盘选，见 ui/keyboard/KeySlides）。 */
-    KEY_SLIDE_STROKE("键上滑动：笔画筛选", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_OR_DIGIT_KEYS)),
+    KEY_SLIDE_STROKE("打拼音时划笔画", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_OR_DIGIT_KEYS)),
     /** 键上滑动选了「键盘手写」：在字母键上直接写字（12-13 起合并键也能，GitHub 1044）。 */
-    KEYBOARD_HANDWRITING("键上滑动：键盘手写", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_KEYS)),
+    KEYBOARD_HANDWRITING("键上手写", PINYIN_FAMILY, setOf(LayoutNeed.LETTER_KEYS)),
     /**
      * 键盘上用笔写字（12-13 他「手指打字、笔写字，不用手动切换」）：笔划过就是写字，手指照常打字、照常做这个键盘的滑动。
      * 只要键盘有键就行（中/英/日 26 键、九键、14 键、笔画、注音、自建全开）：笔写字按当前语言调度识别，不限死中文。

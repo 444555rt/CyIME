@@ -13,17 +13,12 @@ import org.junit.Test
 class InputGesturePresetsTest {
     private val base = KeyboardInputPreferences(cursorGesture = CursorGestureMode.SPACE)
 
-    @Test fun `corner input choice reads old values the way the keyboard behaves`() {
+    @Test fun `corner input choice reads the chinese 26-key corner mode`() {
         assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base))
-        assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(base.copy(letterLongPressMenu = true)))
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS)))
-        // 12-18：旧存的 LONG_PRESS 读进来四个键盘都不勾角标（settleCorners），还是「长按」；
-        // 选滑动时把角标卡都取消（或都选「关」）还是滑动，「关」的手感不变。
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS).settleCorners()))
-        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base.copy(keySlides = base.keySlides.withoutCorner())))
-        // 加锁以前两个都开着：长按总是出角标、气泡出不来，按实际效果算「长按输入」。
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(
-            base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true).settleCorners()))
+        val kb = SlideKeyboard.CHINESE_LETTERS
+        assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(base.withCornerMode(kb, CornerMode.SWIPE_BUBBLE)))
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.withCornerMode(kb, CornerMode.SWIPE_LONG)))
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.withCornerMode(kb, CornerMode.LONG_ONLY)))
     }
 
     @Test fun `every corner input choice is recognised after applying it and keeps unrelated settings`() {
@@ -33,19 +28,21 @@ class InputGesturePresetsTest {
                 assertEquals(choice, CornerInputChoice.of(applied))
                 assertEquals(start.reverseSymbolSwipe, applied.reverseSymbolSwipe)
                 assertEquals(start.keyTextScale, applied.keyTextScale, 0f)
+                assertEquals(start.keySlides, applied.keySlides)
+                for (kb in SlideKeyboard.entries) assertEquals("$choice $kb", choice.cornerMode, applied.cornerModes[kb])
             }
         }
-        val swipe = CornerInputChoice.SWIPE.applyTo(base)
+        val swipe = CornerInputChoice.SWIPE.applyTo(base).forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS)
         assertEquals(SymbolInputMode.SWIPE_UP, swipe.symbolInputMode)
         assertFalse(swipe.letterLongPressMenu)
-        val bubble = CornerInputChoice.SWIPE_BUBBLE.applyTo(base)
+        val bubble = CornerInputChoice.SWIPE_BUBBLE.applyTo(base).forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS)
         assertEquals(SymbolInputMode.SWIPE_UP, bubble.symbolInputMode)
         assertTrue(bubble.letterLongPressMenu)
-        // 选长按：字母气泡关掉（长按被角标占了）；不再顺带打开九键拂动，九键滑动是九键自己那一行的选择（12-13）。
+        // 选长按：字母气泡不弹（长按被角标占了）；不顺带打开九键拂动（12-13）。
         val longPress = CornerInputChoice.LONG_PRESS.applyTo(base.copy(letterLongPressMenu = true))
-        assertEquals(SymbolInputMode.LONG_PRESS, longPress.symbolInputMode)
+        assertEquals(SymbolInputMode.LONG_PRESS, longPress.forSlideKeyboard(SlideKeyboard.T9).symbolInputMode)
         assertFalse(longPress.t9FlickLetters)
-        assertFalse(longPress.letterLongPressMenu)
+        assertFalse(longPress.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).letterLongPressMenu)
     }
 
     @Test fun `key label case choice maps the two old switches`() {
@@ -140,7 +137,7 @@ class InputGesturePresetsTest {
 
     @Test fun `choosing long press corners leaves nine key slide alone`() {
         assertEquals(base.t9FlickLetters, InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.LONG_PRESS).t9FlickLetters)
-        assertEquals(SymbolInputMode.LONG_PRESS, InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.LONG_PRESS).symbolInputMode)
+        assertEquals(CornerModes.all(CornerMode.SWIPE_LONG), InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.LONG_PRESS).cornerModes)
     }
 
     @Test fun `keyboard top style reads the two old switches the way the keyboard draws`() {

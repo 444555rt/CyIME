@@ -217,7 +217,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         // 12-07：原来九键、笔画各一个同名开关（笔画那个 11-17 照九键加的），两种键盘用的是同一个 0 键位置，
                         // 合成一个，九键和笔画一起生效（各种布局默认都有，不一个一个加）。存的仍是两个值，键盘读法不变。
                         SettingsToggleItem(Icons.AutoMirrored.TwoTone.KeyboardReturn, "去掉 0 键，回车加高",
-                            "九键和笔画都生效。" + t9MergeZeroSubtitle(settings.cornerSymbolInput, settings.reverseSymbolSwipe),
+                            "九键和笔画都生效。" + t9MergeZeroSubtitle(com.kingzcheung.xime.ui.keyboard.KeySlide.CORNER in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9], settings.reverseSymbolSwipe),
                             checked = settings.t9MergeZeroIntoEnter || settings.strokeMergeZeroIntoEnter, onCheckedChange = {
                                 settings = settings.copy(t9MergeZeroIntoEnter = it, strokeMergeZeroIntoEnter = it); settings.save(context)
                             })
@@ -238,9 +238,9 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         StrokeGlyphPreeditToggle()
                     })
                     SettingsSection(title = "九键手势", content = {
-                        // 12-13：就是「按键与手势 › 九键滑动」选「选字母」；九键滑动只能选一种，开它就换掉九键原来那一种，别的键盘不变。
+                        // 12-13：就是「按键与手势 › 键上手势」里九键的「拂动选字母」，只改九键（12-18 输入角标照留，上下滑被占时角标只长按）。
                         SettingsToggleItem(Icons.TwoTone.OpenWith, "拂动选字母",
-                            "滑动选字母，长按输入数字；九键滑动只能选一种，开它会换掉九键的角标、滑行或笔画",
+                            "上下左右滑出这个键的字母，数字改为长按；和九键滑行、左右滑移动光标不能同时开，开它会关掉它们",
                             checked = com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9], onCheckedChange = {
                                 settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.T9, com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, it)
                                 settings.save(context)
@@ -268,14 +268,14 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         }
                     })
                     SettingsSection(title = "双字母键", content = {
-                        SettingsToggleItem(Icons.TwoTone.SwapHoriz, "左右滑动选字母",
-                            "双字母键左滑输入左边的字母，右滑输入右边的，上下滑照常出角标；合并键滑动只能选一种，开它会换掉笔画、手写或光标",
+                        SettingsToggleItem(Icons.TwoTone.SwapHoriz, "左右滑选字母",
+                            "双字母键左滑输入左边的字母，右滑输入右边的，上下滑照常出角标；和打拼音时划笔画、键上手写、左右滑移动光标不能同时开",
                             checked = com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS in settings.keySlides[com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED], onCheckedChange = {
                                 settings = settings.toggleKeySlide(com.kingzcheung.xime.ui.keyboard.SlideKeyboard.MERGED, com.kingzcheung.xime.ui.keyboard.KeySlide.KEY_LETTERS, it)
                                 settings.save(context)
                             })
-                        SettingsJumpText("每个键盘的滑动选哪一种、选字母与拂动距离、角标与动作滑动距离在「按键与手势 › 键上滑动」。",
-                            jumps = listOf("按键与手势 › 键上滑动"),
+                        SettingsJumpText("每个键盘开哪几种键上手势、角标怎么输入、选字母与拂动距离在「按键与手势 › 键上手势」。",
+                            jumps = listOf("按键与手势 › 键上手势"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))

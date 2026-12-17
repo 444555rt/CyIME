@@ -52,37 +52,43 @@ class KeyGesturePagesRenderTest {
             node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }
         }
 
-    @Test fun bothPagesDrawTheRealKeyAndThePlannedLines() {
+    /** 12-18 新结构：卡上三行、试一下的列表都由 planKeyGestures 算，和键盘同一个函数（他：不手写结果）。 */
+    @Test fun gesturePageDrawsTheRealKeyAndThePlannedLines() {
         KeysConfigHelper.loadConfig(rule.activity)
         AppFonts.initialize(rule.activity)
         val prefs = KeyboardInputPreferences()
         prefs.save(rule.activity)
-        var page by mutableStateOf(0)
         rule.setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (page == 0) KeySlideModeToggles(prefs) {}
-                        else InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS), "角标与长按")
-                    }
+                    Column(Modifier.verticalScroll(rememberScrollState())) { KeyGestureSettingsSections() }
                 }
             }
         }
-        rule.onNodeWithTag("key-slide-row-chinese_letters").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         val sample = keyGestureSample(SlideKeyboard.CHINESE_LETTERS)
         assertEquals("w", sample.label)
         val plan = prefs.planKeyGestures(SlideKeyboard.CHINESE_LETTERS, sample)
-        val corner = texts("key-slide-plan-chinese_letters:CORNER")
-        // 键面：w、上方、下方，然后四行「按下 w」「↑上滑 下方」「↓下滑 上方」「长按 无」。
-        assertEquals(listOf("w", sample.upper, sample.lower, "按下", "w", "↑上滑", plan.up.label(), "↓下滑", plan.down.label(),
-            "长按", plan.longPress.label()), corner.take(11))
-        assertEquals(sample.lower, plan.up.label())
-        assertEquals(sample.upper, plan.down.label())
-        shot("key-slide-page")
-        rule.runOnIdle { page = 1 }
+        // 「滑动输入」卡：键面 w、上方、下方，然后三行「↑上滑」「↓下滑」「长按」（没有的写「无」）。
+        val card = texts("corner-mode-plan-chinese_letters:SWIPE")
+        assertEquals(listOf("w", sample.upper, sample.lower, "↑上滑", plan.up.label(), "↓下滑", plan.down.label(),
+            "长按", plan.longPress.label()), card.take(9))
+        assertEquals("无", plan.longPress.label())
+        // 「仅长按」卡：上下滑都写「无」，长按弹出两格。
+        val longOnly = prefs.withCornerMode(SlideKeyboard.CHINESE_LETTERS, CornerMode.LONG_ONLY)
+            .planKeyGestures(SlideKeyboard.CHINESE_LETTERS, sample)
+        assertEquals("无", longOnly.up.label())
+        assertEquals("无", longOnly.down.label())
+        assertEquals(longOnly.longPress.label(), texts("corner-mode-plan-chinese_letters:LONG_ONLY").last())
+        // 试一下的列表和卡同一套。
+        val tryList = texts("try-key-list")
+        assertEquals(listOf("点按", plan.tap.label(), "↑上滑", plan.up.label(), "↓下滑", plan.down.label()), tryList.take(6))
+        shot("key-gesture-page")
+        // 换到九键：键上手势换成九键那几项。
+        rule.onNodeWithTag("gesture-keyboard:T9").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
-        rule.onNodeWithTag("key-gesture-plan-table").assertExists()
-        shot("corner-page")
+        rule.onNodeWithTag("key-gesture-t9:KEY_LETTERS").assertExists()
+        rule.onNodeWithText("拂动选字母").assertExists()
+        shot("key-gesture-page-t9")
     }
 }

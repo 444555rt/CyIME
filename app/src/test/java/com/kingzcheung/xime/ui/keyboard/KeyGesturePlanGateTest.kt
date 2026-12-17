@@ -39,8 +39,10 @@ import org.robolectric.annotation.Config
 /**
  * 门禁（他 12-18「看任意一个设置页就能准确预测按下、上滑、下滑、长按分别出什么」）：
  * 设置页四行字都从 [planKeyGestures] 来；这里在真键盘上（同 KeyboardView 那样先 [forSlideKeyboard]）把同一个键实际挂的手势
- * 拿出来（[LocalKeyActionsProbe]）逐个触发，和 [planKeyGestures] 算的比：每个键盘 × 能选的每一组键上滑动 × 角标方式 ×
- * 反转 × 总开关。上下滑交给滑行、手写、笔画的，键上不挂（外层接走），这里算「不出字」。
+ * 拿出来（[LocalKeyActionsProbe]）逐个触发，和 [planKeyGestures] 算的比：每个键盘 × 能同时开的每一组键上手势 ×
+ * 四种角标方式（加「仅长按」保留气泡的老用户）× 同向/反向 × 打拼音与否。上下滑交给滑行、手写、笔画的，键上不挂
+ * （外层接走），这里算「不出字」；「无」的方向挂着滑到别的键松手按那个键（SLIDE_TAP）。键本身不看打没打拼音
+ * （KeysStayPutWhenComposingStartsTest），打拼音时笔画在外层接走所有滑动：那时页面上的滑动写笔画、长按和键上一样。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h800dp-xhdpi")
@@ -102,13 +104,12 @@ class KeyGesturePlanGateTest {
     }
 
     /** 存着的一份（设置页那份）：照设置页改法写好再交给键盘。 */
-    private fun stored(keyboard: SlideKeyboard, set: SlideSet, mode: SymbolInputMode, bubble: Boolean, reverse: Boolean,
-        corners: Boolean): KeyboardInputPreferences = KeyboardInputPreferences(
-            keySlides = KeySlides().set(keyboard, set), symbolInputMode = mode, letterLongPressMenu = bubble,
-            reverseSymbolSwipe = reverse, cornerSymbolInput = corners).withLegacyFromSlides()
+    private fun stored(keyboard: SlideKeyboard, set: SlideSet, mode: CornerMode, longOnlyBubble: Boolean, reverse: Boolean) =
+        KeyboardInputPreferences(keySlides = KeySlides().set(keyboard, set), longOnlyBubble = longOnlyBubble,
+            reverseSymbolSwipe = reverse).withCornerMode(keyboard, mode).withLegacyFromSlides()
 
     /** 键盘这一刻挂着的手势触发一遍，换成和 [KeyGesturePlan] 一样的写法。 */
-    private fun observe(actions: KeyGestureActions): Triple<KeyOutcome, KeyOutcome, KeyOutcome> {
+    private fun observe(actions: KeyGestureActions): List<KeyOutcome?> {
         fun fire(block: () -> Unit): KeyOutcome {
             typed.clear()
             rule.runOnIdle(block)
@@ -125,7 +126,9 @@ class KeyGesturePlanGateTest {
             actions.onLongPress != null -> fire { actions.onLongPress!!.invoke() }
             else -> KeyOutcome.None
         }
-        return Triple(swipe(actions.onUp, actions.upText), swipe(actions.onDown, actions.downText), longPress)
+        fun side(handler: (() -> Unit)?): KeyOutcome? = handler?.let { h -> fire { h() } }
+        return listOf(swipe(actions.onUp, actions.upText), swipe(actions.onDown, actions.downText), longPress,
+            side(actions.onLeft), side(actions.onRight))
     }
 
     /** 交给外层功能（滑行、手写、笔画）的，键上不挂：算「不出字」。弹出的一排比内容不比先后。 */
@@ -135,11 +138,11 @@ class KeyGesturePlanGateTest {
         else -> this
     }
 
+    /** 这个键盘能同时开的每一组（含全关）。 */
     private fun legalSets(keyboard: SlideKeyboard): List<SlideSet> {
-        val singles = keyboard.features.map { setOf(it) }
-        val pairs = keyboard.features.flatMap { a -> keyboard.features.map { b -> setOf(a, b) } }
-            .filter { it.size == 2 && keyboard.legal(it) }.distinct()
-        return listOf(emptySet<KeySlide>()) + singles + pairs
+        val f = keyboard.features
+        return (0 until (1 shl f.size)).map { bits -> f.filterIndexed { i, _ -> bits and (1 shl i) != 0 }.toSet() }
+            .filter { keyboard.legal(it) }
     }
 
     /** 键面上实际画着的上方（比中线高）、下方（比中线低）角标，同 CornerHintGestureTest。 */
@@ -156,29 +159,44 @@ class KeyGesturePlanGateTest {
     private fun check(keyboard: SlideKeyboard, probeKey: String, showRender: (KeyboardInputPreferences) -> Unit): Int {
         var cases = 0
         val failures = mutableListOf<String>()
-        for (set in legalSets(keyboard)) for (mode in SymbolInputMode.entries) for (bubble in listOf(false, true))
-            for (reverse in listOf(false, true)) for (corners in listOf(true, false)) {
-                if (mode == SymbolInputMode.LONG_PRESS && bubble) continue
-                val stored = stored(keyboard, set, mode, bubble, reverse, corners)
-                probed.clear()
-                rule.runOnIdle { ink = if (KeySlide.HANDWRITING in set) pen else null }
-                showRender(stored.forSlideKeyboard(keyboard))
-                val actions = probed.entries.firstOrNull { it.key.equals(probeKey, ignoreCase = true) }?.value
-                    ?: error("$probeKey 没挂上手势：${probed.keys}")
-                val plan = stored.planKeyGestures(keyboard, keyGestureSample(keyboard))
-                val (up, down, long) = observe(actions)
-                val case = "${keyboard.title} ${set.joinToString("+") { it.short }.ifEmpty { "关" }} $mode 气泡$bubble 反转$reverse 总开关$corners"
-                if (plan.up.normal() != up.normal()) failures += "$case 上滑：页面 ${plan.up.label()}，键盘 ${up.label()}"
-                if (plan.down.normal() != down.normal()) failures += "$case 下滑：页面 ${plan.down.label()}，键盘 ${down.label()}"
-                if (plan.longPress.normal() != long.normal()) failures += "$case 长按：页面 ${plan.longPress.label()}，键盘 ${long.label()}"
-                // 预览键上画的角标位置和真键一样：上方角标在上半（右上），下方角标在下半（左下）。
-                if (keyboard != SlideKeyboard.T9) {
-                    val drawn = drawnCorners("qwerty-key:$probeKey", probeKey)
-                    if (drawn != (plan.drawnUpper to plan.drawnLower))
-                        failures += "$case 键面：页面 上${plan.drawnUpper} 下${plan.drawnLower}，键盘 上${drawn.first} 下${drawn.second}"
+        val modes = CornerMode.entries.map { it to false } + (CornerMode.LONG_ONLY to true)
+        for (set in legalSets(keyboard)) for ((mode, longOnlyBubble) in modes) for (reverse in listOf(false, true)) {
+            val stored = stored(keyboard, set, mode, longOnlyBubble, reverse)
+            probed.clear()
+            rule.runOnIdle { ink = if (KeySlide.HANDWRITING in set) pen else null }
+            showRender(stored.forSlideKeyboard(keyboard))
+            val actions = probed.entries.firstOrNull { it.key.equals(probeKey, ignoreCase = true) }?.value
+                ?: error("$probeKey 没挂上手势：${probed.keys}")
+            val (up, down, long, left, right) = observe(actions)
+            val name = "${keyboard.title} ${set.joinToString("+") { it.label }.ifEmpty { "全关" }} ${mode.label}" +
+                (if (longOnlyBubble) "(留气泡)" else "") + if (reverse) " 同向" else " 反向"
+            for (composing in listOf(false, true)) {
+                val plan = stored.planKeyGestures(keyboard, keyGestureSample(keyboard), composing)
+                val case = name + if (composing) " 打拼音" else ""
+                val strokeTakes = composing && plan.up == KeyOutcome.Feature(KeySlide.STROKE.label)
+                if (strokeTakes) {
+                    // 打拼音时笔画在外层接走所有滑动（KeyboardView 的 strokeSlideOn），键上挂的不用比；两边都写笔画。
+                    if (plan.down != plan.up) failures += "$case 下滑：页面 ${plan.down.label()}，笔画应接走"
+                } else {
+                    if (plan.up.normal() != up!!.normal()) failures += "$case 上滑：页面 ${plan.up.label()}，键盘 ${up.label()}"
+                    if (plan.down.normal() != down!!.normal()) failures += "$case 下滑：页面 ${plan.down.label()}，键盘 ${down.label()}"
+                }
+                if (plan.longPress.normal() != long!!.normal()) failures += "$case 长按：页面 ${plan.longPress.label()}，键盘 ${long.label()}"
+                // 14 键左右滑选字母（九键拂动走 freeDirection，上下滑那两格已比过）。
+                if (keyboard == SlideKeyboard.MERGED) {
+                    if (plan.left?.normal() != left?.normal()) failures += "$case 左滑：页面 ${plan.left?.label()}，键盘 ${left?.label()}"
+                    if (plan.right?.normal() != right?.normal()) failures += "$case 右滑：页面 ${plan.right?.label()}，键盘 ${right?.label()}"
                 }
                 cases++
             }
+            // 预览键上画的角标位置和真键一样：上方角标在上半（右上），下方角标在下半（左下）。
+            if (keyboard != SlideKeyboard.T9) {
+                val plan = stored.planKeyGestures(keyboard, keyGestureSample(keyboard))
+                val drawn = drawnCorners("qwerty-key:$probeKey", probeKey)
+                if (drawn != (plan.drawnUpper to plan.drawnLower))
+                    failures += "$name 键面：页面 上${plan.drawnUpper} 下${plan.drawnLower}，键盘 上${drawn.first} 下${drawn.second}"
+            }
+        }
         assertTrue("页面和键盘对不上（${failures.size} 处）：\n" + failures.joinToString("\n"), failures.isEmpty())
         return cases
     }
@@ -190,7 +208,7 @@ class KeyGesturePlanGateTest {
             rule.runOnIdle { schema = "rime_ice"; ascii = false; prefs = p }
             rule.waitForIdle()
         }
-        assertTrue(cases > 50)
+        assertTrue(cases > 100)
     }
 
     @Test fun englishLettersPagesMatchTheKeyboard() {

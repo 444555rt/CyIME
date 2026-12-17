@@ -395,21 +395,20 @@ class CornerLongPressTimingTest {
         checkNineGlideMenu(prefs)
     }
 
-    /** 九键键上滑动不含角标（如单独选移动光标、笔画筛选或关）把角标挪到长按时，1 键必须与 2～9 一致支持长按出 1，不能只留 1 键下滑。 */
+    /** 九键角标「仅长按」（老用户选过「关」或只开光标、笔画）时，1 键必须与 2～9 一致支持长按出 1，不能只留 1 键下滑。 */
     @Test fun nineKeyOneMatchesTwoThroughNineWhenCornersMoveToLongPressOrBubbleMenu() {
         val nonCorner = KeyboardInputPreferences(
             symbolInputMode = SymbolInputMode.SWIPE_UP,
             symbolLongPressSeconds = delaySeconds,
-            keySlides = KeySlides.single(t9 = KeySlide.CURSOR),
-        ).withLegacyFromSlides().forSlideKeyboard(SlideKeyboard.T9)
+            keySlides = KeySlides(t9 = setOf(KeySlide.CORNER, KeySlide.CURSOR)),
+        ).withLegacyFromSlides().withCornerMode(SlideKeyboard.T9, CornerMode.LONG_ONLY).forSlideKeyboard(SlideKeyboard.T9)
         checkNine(nonCorner)
 
         // 「滑动＋字母气泡」下 2～9 键长按气泡松手出数字，1 键长按松手也必须出 1。
         committed.clear()
         val bubble = KeyboardInputPreferences(
             symbolInputMode = SymbolInputMode.SWIPE_UP,
-            letterLongPressMenu = true,
-        ).forSlideKeyboard(SlideKeyboard.T9)
+        ).withCornerMode(SlideKeyboard.T9, CornerMode.SWIPE_BUBBLE).forSlideKeyboard(SlideKeyboard.T9)
         showNine(bubble)
         val oneKey = rule.onAllNodesWithText("分词", ignoreCase = true, useUnmergedTree = true).onFirst()
         rule.mainClock.autoAdvance = false

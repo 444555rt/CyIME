@@ -67,8 +67,8 @@ enum class ToolbarButton(
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
     // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），其他布局自动隐藏。
     GLIDE("glide", "滑行输入", GlideTypingIcon),
-    T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
-    FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
+    T9_FLICK("t9_flick", "拂动选字母", Icons.TwoTone.SwipeRight),
+    FOURTEEN_SWIPE("fourteen_swipe", "左右滑选字母", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
     FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
     // 「输入纠错记录」：正在打时点它记下这串键和候选，再打开那一页（report/TypoReports）。

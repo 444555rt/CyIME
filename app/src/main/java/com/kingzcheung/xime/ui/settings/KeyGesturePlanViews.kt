@@ -58,6 +58,8 @@ internal fun KeyGesturePlanCard(
     /** 键上不显示的那一角画淡（「上方／下方角标提示」只管显示，照样能输入）。 */
     upperShown: Boolean = true,
     lowerShown: Boolean = true,
+    /** 「角标输入方式」的卡只写上滑、下滑、长按三行（按下都一样）。 */
+    showTap: Boolean = true,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally,
         modifier = if (tag != null) Modifier.testTag(tag) else Modifier) {
@@ -66,7 +68,7 @@ internal fun KeyGesturePlanCard(
             upperShown = upperShown, lowerShown = lowerShown)
         Spacer(Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            PlanLine("按下", plan.tap)
+            if (showTap) PlanLine("按下", plan.tap)
             PlanLine("↑上滑", plan.up)
             PlanLine("↓下滑", plan.down)
             PlanLine("长按", plan.longPress)
@@ -92,37 +94,8 @@ private fun PlanLine(gesture: String, result: String) {
 
 /** 上下左右四个方向以外这组功能还管的手势（不写成说明句，照 [KeySlide] 的名字写一行）。 */
 internal fun extraGestures(keyboard: SlideKeyboard, slides: Set<KeySlide>): List<Pair<String, String>> = buildList {
-    if (KeySlide.CURSOR in slides) add("←→横扫" to KeySlide.CURSOR.short)
-    if (KeySlide.STROKE in slides) add("拼音时划" to KeySlide.STROKE.short)
-    if (KeySlide.GLIDE in slides) add("连划几键" to KeySlide.GLIDE.short)
-    if (KeySlide.HANDWRITING in slides) add("空闲时写" to KeySlide.HANDWRITING.short)
-}
-
-/**
- * 「角标与长按」下面的一张表：四个键盘现在各自的示例键上滑、下滑、长按出什么（三选一管所有键盘，
- * 各键盘的键上滑动又不一样，一张卡说不全，所以四个都列）。
- */
-@Composable
-internal fun KeyGesturePlanTable(settings: KeyboardInputPreferences) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("key-gesture-plan-table"),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row {
-            Text("键盘", Modifier.weight(1.3f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            listOf("↑上滑", "↓下滑", "长按").forEach {
-                Text(it, Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        SlideKeyboard.entries.forEach { keyboard ->
-            val sample = rememberKeyGestureSample(keyboard)
-            val plan = settings.planKeyGestures(keyboard, sample)
-            Row(Modifier.testTag("key-gesture-plan-row-${keyboard.name.lowercase()}"), verticalAlignment = Alignment.Top) {
-                Text(keyboard.rowTitle() + " " + sample.label, Modifier.weight(1.3f), fontSize = 11.sp, lineHeight = 13.sp)
-                listOf(plan.up, plan.down, plan.longPress).forEach {
-                    Text(it.label(), Modifier.weight(1f), fontSize = 12.sp, lineHeight = 14.sp,
-                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
+    if (KeySlide.CURSOR in slides) add("←→横扫" to KeySlide.CURSOR.label)
+    if (KeySlide.STROKE in slides) add("拼音时划" to KeySlide.STROKE.label)
+    if (KeySlide.GLIDE in slides) add("连划几键" to KeySlide.GLIDE.label)
+    if (KeySlide.HANDWRITING in slides) add("空闲时写" to KeySlide.HANDWRITING.label)
 }

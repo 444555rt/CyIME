@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.service.HapticMode
 import com.kingzcheung.xime.settings.CandidateRightKey
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.keyboard.cornerSlidesOn
 import com.kingzcheung.xime.ui.keyboard.CandidateEdgeRules
 import com.kingzcheung.xime.ui.keyboard.CornerInputChoice
 import com.kingzcheung.xime.ui.keyboard.CursorChoices
@@ -18,6 +17,7 @@ import com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.toggleKeySlide
 import com.kingzcheung.xime.ui.keyboard.withLegacyFromSlides
 import com.kingzcheung.xime.ui.keyboard.withKeySlide
+import com.kingzcheung.xime.ui.keyboard.effectiveCornerMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -63,11 +63,13 @@ class SetupGuideEffectGateTest {
         MoreQuestion.GLIDE -> Probe<GlideChoice>({ SetupMore.glideChoices(it.current.glide) }, { c, v -> c.copy(glide = v) }, { it.glide },
             { val k = keys(); GlideChoice.of(k.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).englishGlideActive,
                 k.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).chineseGlideActive) })
-        // 角标方式在哪些键盘上真的照它输入：角标符号开着、这个键盘的角标没被改成长按（cornersOnLongPress）。
+        // 角标方式在哪些键盘上真的照它输入：开着输入角标、上下滑没被占着的键盘，各自存着的方式（12-18 每个键盘单独存）。
         // 一个都没有却问了这题，效果是空集合，失败。
         MoreQuestion.CORNER -> Probe<CornerInputChoice>({ CornerInputChoice.entries }, { c, v -> c.copy(corner = v) }, { it.corner },
-            { val k = keys(); if (!k.cornerSymbolInput) emptySet() else SlideKeyboard.entries.map { kb -> k.forSlideKeyboard(kb) }
-                .filterNot { it.cornersOnLongPress }.map { CornerInputChoice.of(it) }.toSet() },
+            { val k = keys(); SetupMore.cornerKeyboards(k.keySlides).map { kb -> when (k.effectiveCornerMode(kb)) {
+                com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE -> CornerInputChoice.SWIPE
+                com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_BUBBLE -> CornerInputChoice.SWIPE_BUBBLE
+                else -> CornerInputChoice.LONG_PRESS } }.toSet() },
             { setOf(it) })
         MoreQuestion.REVERSE_SWIPE -> Probe<Boolean>({ listOf(false, true) }, { c, v -> c.copy(reverseSwipe = v) }, { it.reverseSwipe },
             { keys().reverseSymbolSwipe })
@@ -105,7 +107,8 @@ class SetupGuideEffectGateTest {
         "默认" to {},
         "候选栏右侧「经典」" to { SettingsPreferences.setCandidateRightKey(context, CandidateRightKey.CLOSE) },
         "候选栏右侧「右侧收起」" to { SettingsPreferences.setCandidateRightKey(context, CandidateRightKey.HIDE) },
-        "角标符号关" to { keys().copy(cornerSymbolInput = false).save(context) },
+        "四个键盘输入角标都关" to { keys().let { k -> k.copy(keySlides = SlideKeyboard.entries.fold(k.keySlides) { acc, kb ->
+            acc.without(kb, KeySlide.CORNER) }).withLegacyFromSlides() }.save(context) },
         // 只改旧开关的写法（工具栏、旧备份）：save() 按「新打开的说了算」换算进各键盘。
         "键盘手写开" to { keys().copy(keyboardHandwriting = true).save(context) },
         "中英文滑行开" to { keys().copy(glideTyping = true, chineseGlideTyping = true).save(context) },
@@ -207,8 +210,7 @@ class SetupGuideEffectGateTest {
             val from = SetupGuide.readMoreChoices(context)
             SetupGuide.applyMore(context, from, from.copy(glide = glide))
             assertEquals("$glide", settingsPage, keys().keySlides)
-            // 12-18：一样不剩时回不回角标看 cornerSlidesOn（和设置页 toggleKeySlide 一样）；四个键盘都没角标时是「长按」，回落成「关」。
-            assertEquals("$glide", SetupMore.slidesAfter(before.keySlides, glide, before.cornerSlidesOn), keys().keySlides)
+            assertEquals("$glide", SetupMore.slidesAfter(before.keySlides, glide), keys().keySlides)
             assertEquals("$glide", before.keySlides.merged, keys().keySlides.merged)
             assertEquals("$glide", before.keySlides.t9, keys().keySlides.t9)
         }
