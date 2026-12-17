@@ -128,21 +128,22 @@ object SetupMore {
     }
 
     /**
-     * 角标方式在哪个键盘上管用：上下滑没给别的功能的键盘，同键盘上的 forSlideKeyboard 判断（cornersOnLongPress 为假）。
-     * 12-18 起「长按」写进角标卡（四个键盘都不勾角标）：不勾角标的键盘照原来「长按」打，选过「长按」也还能在这里换回滑动。
-     * 开着滑行、手写、九键拂动的键盘角标固定长按弹出，角标方式管不到。
+     * 角标方式在哪个键盘上管用：键上滑动勾着「角标」的键盘；现在选的是「长按」（[longPress]，四个键盘都不勾角标）时，
+     * 是上下滑没给别的功能的键盘——它们照原来「长按」打，在这里换回滑动会加回角标（12-18，选过「长按」也能换回滑动）。
+     * 选滑动时没勾角标的键盘长按弹出两格、「关」的滑动不做事，角标方式管不到（同 forSlideKeyboard 的 cornersOnLongPress）。
      */
-    fun cornerKeyboards(slides: KeySlides): List<SlideKeyboard> =
-        SlideKeyboard.entries.filter { kb -> slides[kb].all { kb.compatible(it, KeySlide.CORNER) } }
+    fun cornerKeyboards(slides: KeySlides, longPress: Boolean = false): List<SlideKeyboard> = SlideKeyboard.entries.filter { kb ->
+        KeySlide.CORNER in slides[kb] || longPress && slides[kb].all { kb.compatible(it, KeySlide.CORNER) }
+    }
 
     /** 选完这一页以后，还有没有哪个键盘照「角标输入方式」输入角标。 */
     fun cornerTakesEffect(facts: SetupMoreFacts, answers: SetupMoreChoices): Boolean =
         facts.cornerSymbolInput && cornerKeyboards(slidesAfter(facts.keySlides, answers.glide,
-            facts.cornerSymbolInput && facts.current.corner != CornerInputChoice.LONG_PRESS)).isNotEmpty()
+            facts.current.corner != CornerInputChoice.LONG_PRESS), facts.current.corner == CornerInputChoice.LONG_PRESS).isNotEmpty()
 
     /**
      * 这一页真正给人选的题：选了也不生效的题不问（12-13 他：新手页选了要真生效）。规则和设置页一样：
-     * 滑行被锁住不问滑行；角标符号关着、或每个键盘的上下滑都给了别的功能时不问角标方式；
+     * 滑行被锁住不问滑行；角标符号关着、或没有哪个键盘照角标方式输入角标（[cornerKeyboards]）时不问角标方式；
      * 候选栏是「经典」时不问左边的取消键；关着智能联想不问联想时的退格；关着语音不问标点。
      * 不问的题界面上写一句为什么（见 SetupGuideScreen 的 MoreQuestions）。
      */

@@ -161,7 +161,8 @@ private fun KeySlideKeyboardRow(
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 12.dp, vertical = 8.dp).testTag("key-slide-describe-$tag"),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                keyboard.describe(on, settings.cornerSymbolInput).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                keyboard.describe(on, settings.cornerSymbolInput,
+                    settings.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             Text("可以多选，冲突的卡变淡，点它会把冲突的那几张关掉。各键盘分开选，互不影响。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

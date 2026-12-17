@@ -25,11 +25,11 @@ enum class CornerInputChoice(val label: String) {
 
     companion object {
         /**
-         * 照角标卡读（12-18）：没有哪个键盘勾着角标就是「长按」；有的话看字母气泡开没开。
-         * 单开某个键盘的角标后这里跟着变成滑动，卡片和三选一说的一样。
+         * 「长按」的记号开着（symbolInputMode=LONG_PRESS，有它时四个键盘都不勾角标，[settleCorners]）就是「长按」；
+         * 否则看字母气泡开没开。单勾某个键盘的角标就回到滑动；选滑动时把角标卡都取消还是滑动（「关」的手感不变，12-18）。
          */
         fun of(settings: KeyboardInputPreferences): CornerInputChoice = when {
-            !settings.keySlides.any(KeySlide.CORNER) -> LONG_PRESS
+            settings.symbolInputMode == SymbolInputMode.LONG_PRESS -> LONG_PRESS
             settings.letterLongPressMenu -> SWIPE_BUBBLE
             else -> SWIPE
         }

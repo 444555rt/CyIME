@@ -290,8 +290,8 @@ data class KeyboardInputPreferences(
     val cylmLongAlternative: Boolean = false,
     val frostedGlass: FrostedGlassConfig = FrostedGlassConfig(),
     /**
-     * 12-18 起照角标卡算（[settleCorners]）：没有键盘勾角标时是 LONG_PRESS，否则 SWIPE_UP。读存着的 LONG_PRESS 会把
-     * 四个键盘的角标去掉；要改角标方式走 [withCornerLongPress]，不要直接 copy 这一项。
+     * 12-18 起是「长按」的记号（[settleCorners]）：LONG_PRESS 时四个键盘都不勾角标，没勾角标、上下滑空着的键盘长按出上角标、
+     * 下滑出下角标；读存着的 LONG_PRESS 会把四个键盘的角标去掉。要改角标方式走 [withCornerLongPress]，不要直接 copy 这一项。
      */
     val symbolInputMode: SymbolInputMode = SymbolInputMode.SWIPE_UP,
     /** 「长按输入」角标的触发时长，见 [normalizeSymbolLongPressSeconds]；只在角标为长按输入（含被 26 键滑行锁成长按）时起作用。 */
@@ -450,8 +450,8 @@ data class KeyboardInputPreferences(
     // 所以下面这些不再互相让：开着就是在起作用。能同时开的几样按方向、按打没打拼音分开（见 [SlideKeyboard.compatible]）：
     // 打拼音时笔画在外层 Initial 先接手（keyboardStrokeAssistGesture），角标上滑、光标横扫这一笔让给它。
     // 设置页读存着的那份时，意思是「至少一类键盘选了它」。
-    // 角标方式照角标卡算（12-18）：键盘上用的那份里，这个键盘没勾角标时要么 cornersOnLongPress（上下滑给了别的功能），
-    // 要么 symbolInputMode=LONG_PRESS（原来「长按」的路，forSlideKeyboard 换算）；存着的那份里 LONG_PRESS = 一个键盘都没勾。
+    // 键盘上用的那份里，这个键盘没勾角标时要么 cornersOnLongPress（长按弹两格），要么三选一是「长按」（symbolInputMode=LONG_PRESS，
+    // 长按出上角标、下滑出下角标，forSlideKeyboard）；存着的那份里 LONG_PRESS 时四个键盘都不勾角标（12-18）。
     val cornerSwipeActive: Boolean get() =
         cornerSymbolInput && symbolInputMode != SymbolInputMode.LONG_PRESS && !cornersOnLongPress
     val t9FlickLettersActive: Boolean get() = t9FlickLetters && !t9GlideTyping

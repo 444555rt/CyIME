@@ -9,6 +9,8 @@ import org.junit.Test
  * 12-18 他问新「按键与手势」页和原来的「角标与长按」是不是重复，选了「改成写进角标卡」：只剩一份设置。
  * 「角标与长按」三选一的「长按」= 四个键盘都不勾角标；「上下滑输入符号」关 = 四个键盘都不勾角标、键上不画。
  * 守的是：三选一和角标卡说的永远一样；从长按换回滑动只在不冲突的键盘上加回角标、不关别的；总开关关一次再开回到原样。
+ * 「长按」是 symbolInputMode=LONG_PRESS 这个记号（有它时四个键盘都不勾角标）：选滑动时某个键盘选「关」或别的、没勾角标，
+ * 照 1.16.12 长按弹出两格、「关」的滑动不做事；只有选了「长按」，没勾角标的键盘才长按出上角标、下滑出下角标（12-18 协调：手感不变）。
  */
 class KeySlideCornerCardsTest {
     private val C = KeySlide.CORNER; private val L = KeySlide.KEY_LETTERS; private val G = KeySlide.GLIDE
@@ -45,19 +47,21 @@ class KeySlideCornerCardsTest {
         assertFalse(only26.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).cornersOnLongPress)
         assertEquals(SymbolInputMode.SWIPE_UP, only26.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).symbolInputMode)
         assertTrue(only26.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).cornerSwipeActive)
-        // 14 键没勾角标、只开选字母（占左右）：照原来「长按」打。
-        assertFalse(only26.forSlideKeyboard(SlideKeyboard.MERGED).cornersOnLongPress)
-        assertEquals(SymbolInputMode.LONG_PRESS, only26.forSlideKeyboard(SlideKeyboard.MERGED).symbolInputMode)
+        // 已经不是「长按」：14 键没勾角标，照 1.16.12 长按弹出两格。
+        assertTrue(only26.forSlideKeyboard(SlideKeyboard.MERGED).cornersOnLongPress)
         assertFalse(only26.forSlideKeyboard(SlideKeyboard.MERGED).cornerSwipeActive)
         // 气泡开着时是「滑动＋字母气泡」。
         assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(only26.copy(letterLongPressMenu = true)))
-        // 再把它取消：一个键盘都没勾，又是「长按」。
+        // 再把它取消：一个键盘都没勾，三选一还是滑动（卡片照实不勾），每个键盘长按弹出两格；要「长按」得在三选一里选。
         val back = only26.toggleKeySlideCard(SlideKeyboard.CHINESE_LETTERS, C)
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(back))
-        assertEquals(SymbolInputMode.LONG_PRESS, back.symbolInputMode)
-        // 「关」卡也一样：四个键盘都点「关」就是「长按」。
+        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(back))
+        assertTrue(SlideKeyboard.entries.all { back.forSlideKeyboard(it).cornersOnLongPress })
+        // 「关」卡也一样：四个键盘都点「关」还是滑动，滑动不做事、长按弹出两格。
         val allOff = SlideKeyboard.entries.fold(defaults) { acc, kb -> acc.toggleKeySlideCard(kb, KeySlide.OFF) }
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(allOff))
+        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(allOff))
+        assertTrue(SlideKeyboard.entries.all { allOff.forSlideKeyboard(it).cornersOnLongPress })
+        // 在三选一里点「滑动」（已经选着）不会把「关」的键盘加回角标。
+        assertEquals(allOff.keySlides, CornerInputChoice.SWIPE.applyTo(allOff).keySlides)
     }
 
     /**
@@ -81,12 +85,13 @@ class KeySlideCornerCardsTest {
         val busy = CornerInputChoice.LONG_PRESS.applyTo(prefs(chinese = setOf(G), merged = setOf(S, H), t9 = setOf(L), other = setOf(G)))
         for (kb in SlideKeyboard.entries) assertTrue("$kb 上下滑归别的功能，长按弹两格", busy.forSlideKeyboard(kb).cornersOnLongPress)
 
-        // 滑动时勾着角标的键盘照滑动；没勾、上下滑空着的那一个照原来「长按」。
+        // 选滑动时：勾着角标的键盘照滑动；没勾的（上下滑空着也一样）照 1.16.12 长按弹出两格。
         val mixed = prefs(chinese = setOf(C), merged = setOf(L), t9 = setOf(G), other = setOf(U))
         assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(mixed))
         assertEquals(SymbolInputMode.SWIPE_UP, mixed.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).symbolInputMode)
-        assertEquals(SymbolInputMode.LONG_PRESS, mixed.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).symbolInputMode)
-        assertFalse(mixed.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).cornersOnLongPress)
+        assertFalse(mixed.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).cornersOnLongPress)
+        assertTrue(mixed.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).cornersOnLongPress)
+        assertTrue(mixed.forSlideKeyboard(SlideKeyboard.MERGED).cornersOnLongPress)
         assertTrue(mixed.forSlideKeyboard(SlideKeyboard.T9).cornersOnLongPress)
         // 数字、符号页（null）照存着的方式。
         assertEquals(SymbolInputMode.SWIPE_UP, mixed.forSlideKeyboard(null).symbolInputMode)
@@ -94,6 +99,25 @@ class KeySlideCornerCardsTest {
         val off = mixed.withCornerSymbolInput(false)
         assertEquals(off.symbolInputMode, off.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).symbolInputMode)
         assertFalse(off.forSlideKeyboard(SlideKeyboard.OTHER_LETTERS).cornersOnLongPress)
+    }
+
+    /** 某个键盘选「关」：选滑动时滑动不做事、长按弹出两格；选长按时长按出上角标、下滑出下角标。卡片两种都照实写「关」。 */
+    @Test fun `off keyboard keeps its feel under swipe and follows the old long press under long press`() {
+        val swipe = prefs(chinese = setOf(C), merged = setOf(C, L), t9 = emptySet(), other = setOf(C))
+        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(swipe))
+        val offSwipe = swipe.forSlideKeyboard(SlideKeyboard.T9)
+        assertTrue("滑动：「关」长按弹两格", offSwipe.cornersOnLongPress)
+        assertFalse(offSwipe.cornerSwipeActive)
+        assertEquals(listOf("键上滑动不做事，滑到哪个键松手就按哪个键", "角标长按输入"), SlideKeyboard.T9.describe(emptySet()))
+
+        val longPress = CornerInputChoice.LONG_PRESS.applyTo(swipe)
+        assertEquals(emptySet<KeySlide>(), longPress.keySlides.t9)
+        val offHold = longPress.forSlideKeyboard(SlideKeyboard.T9)
+        assertFalse("长按：「关」长按出上角标、下滑出下角标", offHold.cornersOnLongPress)
+        assertEquals(SymbolInputMode.LONG_PRESS, offHold.symbolInputMode)
+        assertEquals(listOf("长按出上角标，滑动出下角标"), SlideKeyboard.T9.describe(emptySet(), longPress = true))
+        // 换回滑动：「关」的键盘也加回角标（「长按」时分不出它原来是不是「关」，按不冲突就加回）。
+        assertEquals(setOf(C), CornerInputChoice.SWIPE.applyTo(longPress).keySlides.t9)
     }
 
     @Test fun `switching from long press back to swipe only adds corners where nothing conflicts`() {

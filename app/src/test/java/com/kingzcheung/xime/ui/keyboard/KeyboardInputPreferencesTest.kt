@@ -290,6 +290,31 @@ class KeyboardInputPreferencesTest {
      * 12-18 他选「改成写进角标卡」：旧版本、旧备份存的「长按」（symbol_input_mode=LONG_PRESS，角标卡还勾着）读进来
      * 换成四个键盘都不勾角标，手感照旧是长按；别的滑动一样不动。存回去再读不变。
      */
+    /**
+     * 12-18 协调：1.16.12 存的「关」（滑动方式）升级上来手感不变：滑动不做事、长按弹出两格，三选一还是滑动，
+     * 不因为一个键盘都没勾角标就被当成「长按」；新存法（key_slide_sets）和单选存法都一样，存回去再读不变。
+     */
+    @Test fun `stored off keyboards keep their feel after upgrade`() {
+        values[SlideKeyboard.CHINESE_LETTERS.prefKey] = KeySlide.OFF.name
+        values[SlideKeyboard.MERGED.prefKey] = KeySlide.OFF.name
+        values[SlideKeyboard.T9.prefKey] = KeySlide.OFF.name
+        values[SlideKeyboard.OTHER_LETTERS.prefKey] = KeySlide.OFF.name
+        for (sets in listOf(false, true)) {
+            if (sets) values[KeySlides.SETS_KEY] = true else values.remove(KeySlides.SETS_KEY)
+            val read = KeyboardInputPreferences.read(context)
+            assertEquals("$sets", KeySlides(emptySet(), emptySet(), emptySet(), emptySet()), read.keySlides)
+            assertEquals("$sets", SymbolInputMode.SWIPE_UP, read.symbolInputMode)
+            assertEquals("$sets", CornerInputChoice.SWIPE, CornerInputChoice.of(read))
+            for (kb in SlideKeyboard.entries) {
+                assertTrue("$sets $kb 长按弹两格", read.forSlideKeyboard(kb).cornersOnLongPress)
+                assertFalse("$sets $kb 滑动不出角标", read.forSlideKeyboard(kb).cornerSwipeActive)
+            }
+            read.save(context)
+            assertEquals("$sets", "OFF", values[SlideKeyboard.T9.prefKey])
+            assertEquals("$sets", read, KeyboardInputPreferences.read(context))
+        }
+    }
+
     @Test fun `stored long press corners become unticked corner cards on every keyboard`() {
         values["symbol_input_mode"] = SymbolInputMode.LONG_PRESS.name
         values[KeySlides.SETS_KEY] = true

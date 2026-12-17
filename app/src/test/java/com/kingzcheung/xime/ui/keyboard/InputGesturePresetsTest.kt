@@ -16,9 +16,11 @@ class InputGesturePresetsTest {
     @Test fun `corner input choice reads old values the way the keyboard behaves`() {
         assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base))
         assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(base.copy(letterLongPressMenu = true)))
-        // 12-18 起照角标卡读：四个键盘都没勾角标就是「长按」，旧存的 LONG_PRESS 读进来就是这样（settleCorners）。
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(keySlides = base.keySlides.withoutCorner())))
+        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS)))
+        // 12-18：旧存的 LONG_PRESS 读进来四个键盘都不勾角标（settleCorners），还是「长按」；
+        // 选滑动时把角标卡都取消（或都选「关」）还是滑动，「关」的手感不变。
         assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS).settleCorners()))
+        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base.copy(keySlides = base.keySlides.withoutCorner())))
         // 加锁以前两个都开着：长按总是出角标、气泡出不来，按实际效果算「长按输入」。
         assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(
             base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true).settleCorners()))
