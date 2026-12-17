@@ -5514,6 +5514,37 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 保存和分享	Save & share
 退出字幕	Exit captions
 
+日语输入	Japanese input
+假名直出、长音键、手写笔顺容错、查词读音	Direct kana, long vowel key, stroke-order-tolerant handwriting, lookup readings
+假名输入	Kana input
+假名输入直出	Direct kana output
+假名键与日语 26 键直接输出假名，不经过汉字转换（适合查词与纯假名场景）	Output hiragana or katakana directly without kanji conversion (great for lookup and kana-only fields)
+假名直出默认片假名	Default katakana in direct kana mode
+开启后直出片假名（アイウ），关闭时直出平假名（あいう）	Outputs katakana (アイウ) when on, hiragana (あいう) when off
+需先打开「假名输入直出」	Requires "Direct kana output" to be enabled
+在日语十二键键面上显示四个方向的假名提示	Show directional kana hints on the 12-key Japanese keypad
+日语手写	Japanese handwriting
+日语手写笔顺容错识别	Stroke-order-tolerant Japanese handwriting
+融合 2D 字形与日本新字体模板，覆盖 3400+ 汉字与假名，写错笔顺或拆笔也能认出	Fuses 2D visual shape matching and Japanese shinjitai templates for 3,400+ kanji and kana, even with wrong stroke order or split strokes
+日语手写单字查字模式	Single-character Japanese lookup mode
+停顿不自动清空画板，边写边出候选与读音，点候选上屏后清空（类似 MOJi 手写）	Keeps strokes on canvas until you tap a candidate, showing live candidates and readings as you write (like MOJi)
+日语手写显示汉字读音	Show kanji readings in Japanese handwriting
+在日语手写候选上方显示假名读音	Show kana readings above Japanese handwriting candidates
+日语词典	Japanese dictionary
+日语候选显示读音	Show readings on Japanese candidates
+在日语打字候选旁显示离线词典假名读音（遵循候选注释开关）	Show offline kana readings beside Japanese typing candidates (follows candidate comment mode)
+日语词典查词	Japanese dictionary lookup
+在词库查词页查看日语词条读音、汉字音训读、画数与联想词	View Japanese readings, on/kun kanji readings, stroke counts, and related words in Dictionary lookup
+五十音	50-on
+↩ 撤回	↩ Undo
+复制读音	Copy reading
+复制词条	Copy word
+汉字信息	Kanji info
+音读：{0}	On: {0}
+训读：{0}	Kun: {0}
+开头	Prefix
+结尾	Suffix
+已复制「{0}」	Copied "{0}"
 开\n关	Opt
 内置预设	Built-in presets
 我的预设	My presets

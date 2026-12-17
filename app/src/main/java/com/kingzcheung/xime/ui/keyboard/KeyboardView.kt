@@ -1556,23 +1556,31 @@ fun KeyboardView(
                     .collect { if (it) confirmHandwriting() }
             }
             val showHandwritingCandidates = (isHandwritingPage || keyboardInkPending) && handwritingCandidates.isNotEmpty()
-            // 中文手写候选的注释是读音（带声调），忘了读音的字写出来对一下；释义模式下也显示读音。
+            // 中文手写候选的注释是读音（带声调），日语手写候选的注释是假名读音（KANJIDIC2），忘了读音的字写出来对一下。
             val handwritingChinese = (isHandwritingPage || keyboardInkPending) && state.inputProfile.language == InputLanguage.CHINESE
+            val handwritingJapanese = (isHandwritingPage || keyboardInkPending) && state.inputProfile.language == InputLanguage.JAPANESE &&
+                com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseHandwritingReadingsEnabled(handwritingContext)
             val wubiHints = handwritingChinese && inputPreferences.handwritingWubiHints &&
                 state.inputProfile.scheme in setOf(com.kingzcheung.xime.settings.InputScheme.WUBI,
                     com.kingzcheung.xime.settings.InputScheme.WUBI_PINYIN)
-            LaunchedEffect(handwritingChinese, wubiHints) {
+            LaunchedEffect(handwritingChinese, handwritingJapanese, wubiHints) {
                 if (handwritingChinese && !wubiHints) com.kingzcheung.xime.handwriting.HanziPinyin.load(handwritingContext)
+                if (handwritingJapanese) com.kingzcheung.xime.handwriting.JapaneseKanjiReadings.load(handwritingContext)
             }
             val hanziPinyinRevision = com.kingzcheung.xime.handwriting.HanziPinyin.revision
+            val japaneseKanjiRevision = com.kingzcheung.xime.handwriting.JapaneseKanjiReadings.revision
             val handwritingComments = if (wubiHints) androidx.compose.runtime.key(state.currentSchemaId, handwritingCandidates) {
                 androidx.compose.runtime.produceState<List<String>>(emptyList()) {
                     if (handwritingCandidates.isNotEmpty()) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         com.kingzcheung.xime.rime.RimeEngine.getInstance().currentSchemeCodes(state.currentSchemaId, handwritingCandidates)
                     }
                 }.value
-            } else remember(handwritingCandidates, handwritingChinese, hanziPinyinRevision) {
-                if (handwritingChinese) com.kingzcheung.xime.handwriting.HanziPinyin.comments(handwritingCandidates) else emptyList()
+            } else remember(handwritingCandidates, handwritingChinese, handwritingJapanese, hanziPinyinRevision, japaneseKanjiRevision) {
+                when {
+                    handwritingChinese -> com.kingzcheung.xime.handwriting.HanziPinyin.comments(handwritingCandidates)
+                    handwritingJapanese -> com.kingzcheung.xime.handwriting.JapaneseKanjiReadings.comments(handwritingCandidates)
+                    else -> emptyList()
+                }
             }
 
             if (state.showQuickSendForm && state.ocrDraft) {
@@ -1858,9 +1866,18 @@ fun KeyboardView(
             }
             // 释义 / 辅助码模式只换显示用注释；点选仍按索引回到原候选数据（九键靠其中的拼音定位）。
             val glossRevision = CandidateGlossary.revision
+            val japaneseDictRevision = com.kingzcheung.xime.gloss.JapaneseDictionary.revision
             val auxCommentRevision = com.kingzcheung.xime.rime.AuxCodeComments.revision
             val auxCommentActive = com.kingzcheung.xime.rime.AuxCodeComments.isActive
             val glossChinese = !state.isAsciiMode && state.inputProfile.language == InputLanguage.CHINESE
+            val glossJapanese = !state.isAsciiMode && state.inputProfile.language == InputLanguage.JAPANESE &&
+                com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseCandidateReadingsEnabled(handwritingContext)
+            LaunchedEffect(glossJapanese) {
+                if (glossJapanese) {
+                    com.kingzcheung.xime.gloss.JapaneseDictionary.load(handwritingContext)
+                    com.kingzcheung.xime.handwriting.JapaneseKanjiReadings.load(handwritingContext)
+                }
+            }
             // 按住 Shift（屏幕键、物理键或九键长按“下一项”）时有英文的候选中英对调，此时点选上屏英文。
             val shiftModeNow by viewModel.shiftMode.collectAsStateWithLifecycle()
             val glossSwap = glossChinese &&
@@ -1871,7 +1888,8 @@ fun KeyboardView(
                 cs.calculatorCandidates, handwritingCandidates, handwritingComments, showHandwritingCandidates,
                 railExpanded, expandedDataMode, isHandwritingPage, cs.smsVerificationCode, cs.clipboardImage, cs.clipboardExtractedCount,
                 cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
-                hardwareCandidateHighlight, glossRevision, auxCommentRevision, auxCommentActive, glossChinese, glossSwap,
+                hardwareCandidateHighlight, glossRevision, japaneseDictRevision, japaneseKanjiRevision,
+                auxCommentRevision, auxCommentActive, glossChinese, glossJapanese, glossSwap,
                 liveGlide, englishGlide, sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
                 strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.isDeletionRecovery,
             ) {
@@ -1931,6 +1949,7 @@ fun KeyboardView(
                         glossSwap -> CandidateGlossary.swapped(barTexts, barComments)
                         glossChinese && auxCommentActive -> barTexts to com.kingzcheung.xime.rime.AuxCodeComments.annotate(barTexts, barComments)
                         glossChinese -> barTexts to CandidateGlossary.annotate(barTexts, barComments)
+                        glossJapanese -> barTexts to com.kingzcheung.xime.gloss.JapaneseDictionary.annotate(barTexts, barComments)
                         else -> barTexts to barComments
                     }
                     if (strokeActive && !cs.isComposing && cs.associationCandidates.isNotEmpty() && visibleAssociations.isEmpty())
@@ -2059,7 +2078,7 @@ fun KeyboardView(
                 glidePreviewText = glideCandidatePreview.value,
                 isGlidePreview = liveGlide != null || englishGlide != null,
                 directEnglishInput = state.isAsciiMode || state.inputProfile.typesLettersDirectly,
-                handwritingReadings = handwritingChinese,
+                handwritingReadings = handwritingChinese || handwritingJapanese,
                 auxCodeShown = auxBarChipShown,
                 auxCodeOpen = cs.auxCodeOpen,
                 onAuxCode = {
@@ -2433,7 +2452,10 @@ fun KeyboardView(
                 val expandedGlossRevision = CandidateGlossary.revision
                 val expandedAuxRevision = com.kingzcheung.xime.rime.AuxCodeComments.revision
                 val expandedAuxActive = com.kingzcheung.xime.rime.AuxCodeComments.isActive
-                val currentEntries = remember(allExpanded, singleCharFilter, visibleBarCandidates, glossExpanded, expandedGlossRevision, expandedAuxRevision, expandedAuxActive, strokeCode, strokeTable, strokeActive) {
+                val glossExpandedJapanese = !state.isAsciiMode && state.inputProfile.language == InputLanguage.JAPANESE &&
+                    com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseCandidateReadingsEnabled(handwritingContext)
+                val expandedJaRevision = com.kingzcheung.xime.gloss.JapaneseDictionary.revision
+                val currentEntries = remember(allExpanded, singleCharFilter, visibleBarCandidates, glossExpanded, glossExpandedJapanese, expandedGlossRevision, expandedJaRevision, japaneseKanjiRevision, expandedAuxRevision, expandedAuxActive, strokeCode, strokeTable, strokeActive) {
                     ExpandedCandidatePager.filterIndices(allExpanded, singleCharFilter).filter { gi ->
                         !strokeActive || strokeTable!!.matches(allExpanded[gi].text, strokeCode)
                     }.map { gi ->
@@ -2442,6 +2464,7 @@ fun KeyboardView(
                             when {
                                 glossExpanded && expandedAuxActive -> com.kingzcheung.xime.rime.AuxCodeComments.annotate(allExpanded[gi].text, comment)
                                 glossExpanded -> CandidateGlossary.annotate(allExpanded[gi].text, comment)
+                                glossExpandedJapanese -> com.kingzcheung.xime.gloss.JapaneseDictionary.annotate(listOf(allExpanded[gi].text), listOf(comment)).first()
                                 else -> comment
                             }, gi)
                     }.let { entries ->

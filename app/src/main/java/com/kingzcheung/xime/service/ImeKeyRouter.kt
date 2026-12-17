@@ -2184,6 +2184,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (service.japaneseInputController.handleKey(key, isShifted)) return@command
             val state = service.uiState.value
             val candState = service.candidateState.value
+            if (routeDirectJapaneseRomaji(state, key, isShifted)) return@command
             var needsUIUpdate = false
             var pendingResult: com.kingzcheung.xime.rime.RimeProcessResult? = null
             var committedText: String? = null
@@ -3116,6 +3117,70 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     /** 韩语两벌식编辑器会话；只在主线程（[withEditor]）里改，别处只看它在不在拼（省掉每次退格切到主线程）。 */
     private val hangul = HangulEditorSession()
+    /** 日语 26 键假名直出缓冲（不走 Rime 汉字转换）；随输入会话自动重置。 */
+    private val directJapaneseRomaji = com.kingzcheung.xime.rime.JapaneseDirectKana.DirectRomajiSession()
+    private var directJapaneseRomajiSession = Long.MIN_VALUE
+
+    private suspend fun flushDirectJapaneseRomaji() {
+        if (!directJapaneseRomaji.hasPending) return
+        val flushed = directJapaneseRomaji.flushAll()
+        withEditor {
+            if (flushed.isNotEmpty()) service.commitText(flushed)
+            else service.currentInputConnection?.finishComposingText()
+        }
+    }
+
+    private suspend fun routeDirectJapaneseRomaji(state: InputUIState, key: String, isShifted: Boolean): Boolean {
+        if (directJapaneseRomajiSession != state.inputSessionId) {
+            directJapaneseRomaji.reset()
+            directJapaneseRomajiSession = state.inputSessionId
+        }
+        val active = JapaneseTyping.usesKanaCase(state.currentSchemaId, state.isAsciiMode) &&
+            SettingsPreferences.isJapaneseDirectKanaEnabled(service)
+        if (!active) {
+            if (directJapaneseRomaji.hasPending) flushDirectJapaneseRomaji()
+            return false
+        }
+        val ch = key.singleOrNull()
+        val isRomajiChar = ch != null && (ch in 'a'..'z' || ch in 'A'..'Z' || ch == '-')
+        if (!isRomajiChar) {
+            if (key == "clear_composition" || key == "clear_all") {
+                if (directJapaneseRomaji.hasPending) {
+                    directJapaneseRomaji.reset()
+                    withEditor { service.currentInputConnection?.setComposingText("", 1) }
+                }
+            } else if (directJapaneseRomaji.hasPending && key != "delete") {
+                flushDirectJapaneseRomaji()
+            }
+            return false
+        }
+        val katakana = isShifted || SettingsPreferences.isJapaneseDirectKanaKatakana(service)
+        val step = directJapaneseRomaji.feed(ch!!, katakana, com.kingzcheung.xime.rime.japaneseLIsLongVowel)
+        withEditor {
+            val ic = service.currentInputConnection
+            if (step.committed.isNotEmpty()) {
+                service.commitText(step.committed)
+            }
+            if (step.pending.isNotEmpty()) {
+                ic?.setComposingText(step.pending, 1)
+            } else {
+                ic?.finishComposingText()
+            }
+        }
+        return true
+    }
+
+    private suspend fun deleteDirectJapaneseRomaji(): Boolean {
+        if (!directJapaneseRomaji.hasPending) return false
+        if (!directJapaneseRomaji.backspace()) return false
+        val remaining = directJapaneseRomaji.pending
+        withEditor {
+            val ic = service.currentInputConnection
+            if (remaining.isNotEmpty()) ic?.setComposingText(remaining, 1)
+            else ic?.setComposingText("", 1)
+        }
+        return true
+    }
     /** 当前韩语音节是否位于宿主 InputConnection 组合区。 */
     internal val isHangulComposingSpanActive: Boolean get() = hangul.inComposingSpan
     /** 越南语 Telex 正在打的词按下的原样字母，见 [VietnameseTelex]。 */
@@ -3540,6 +3605,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.candidateState.value = CandidateState()
                 service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             }
+            return
+        }
+        if (deleteDirectJapaneseRomaji()) {
+            hold?.allowsDeletion(imeContent = true)
             return
         }
         if (service.japaneseInputController.deleteKana()) {

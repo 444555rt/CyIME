@@ -180,3 +180,27 @@ Built-in character decomposition data for plugin-core (chaizi_data.tsv.gz) combi
 - Supplemental Ideographic Description Sequences from BabelStone IDS by Andrew West
   (https://www.babelstone.co.uk/CJK/IDS.TXT), permitted for personal or commercial use
   without restriction.
+
+================================================================================
+Japanese handwriting visual templates, kanji readings, and offline dictionary
+================================================================================
+
+handwriting/japanese_visual_v1.bin and handwriting/japanese_shinjitai_och.* are built
+by tools/handwriting_training/build_japanese_handwriting_v2.py from:
+- KanjiVG (r20260714), Copyright (C) 2009-2026 Ulrich Apel, Creative Commons
+  Attribution-Share Alike 3.0 Unported (CC BY-SA 3.0): https://kanjivg.tagaini.net/
+- KANJIDIC2 (Electronic Dictionary Research and Development Group, EDRDG),
+  Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
+  https://www.edrdg.org/wiki/index.php/KANJIDIC_Project
+
+handwriting/japanese_kanji_readings.tsv (Japanese kanji readings, stroke counts, and
+meanings) is built from KANJIDIC2 (EDRDG, CC BY-SA 4.0).
+
+gloss/japanese_core_dict.tsv.gz (offline Japanese word readings) is built by
+tools/dictionaries/japanese/build_japanese_core_dict.py from JMdict via rime-jaroomaji
+(EDRDG, CC BY-SA 4.0): https://www.edrdg.org/jmdict/j_jmdict.html
+
+CyInk-Ja optional Japanese neural handwriting models (handwriting-japanese-neural,
+not bundled in the base APK) are trained on stroke trajectories from KanjiVG (CC BY-SA 3.0),
+AnimCJK (Arphic Public License), Make Me a Hanzi (Arphic Public License), CyIME community
+handwriting contributions (CC0-1.0), and Japanese frequency priors from KANJIDIC2 / JMdict.

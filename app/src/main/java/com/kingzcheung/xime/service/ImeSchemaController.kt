@@ -377,6 +377,35 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             val profile = com.kingzcheung.xime.settings.InputProfiles.current(profileId)
             if (profile.scheme != com.kingzcheung.xime.settings.InputScheme.KANA ||
                 profile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) return@postRimeJob
+            // 假名输入直出模式（类似 MOJi 查词/纯假名输入）：跳过 Rime 汉字转换，单键立即上屏平/片假名。
+            if (SettingsPreferences.isJapaneseDirectKanaEnabled(service)) {
+                if (service.rimeEngine.getInput().isNotEmpty()) {
+                    service.rimeEngine.clearComposition()
+                }
+                japaneseKanaComposer.reset()
+                when (action) {
+                    is JapaneseKanaAction.Input -> {
+                        val kana = com.kingzcheung.xime.rime.JapaneseDirectKana.romajiToKana(
+                            action.romaji,
+                            katakana = SettingsPreferences.isJapaneseDirectKanaKatakana(service),
+                        ) ?: return@postRimeJob
+                        withContext(Dispatchers.Main) {
+                            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession) return@withContext
+                            service.commitText(kana)
+                        }
+                    }
+                    JapaneseKanaAction.Modify -> {
+                        withContext(Dispatchers.Main) {
+                            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession) return@withContext
+                            val last = runCatching { original.getTextBeforeCursor(1, 0) }.getOrNull()?.firstOrNull() ?: return@withContext
+                            val next = com.kingzcheung.xime.rime.JapaneseDirectKana.cycleKanaModifier(last) ?: return@withContext
+                            original.deleteSurroundingText(1, 0)
+                            service.commitText(next.toString())
+                        }
+                    }
+                }
+                return@postRimeJob
+            }
             if (japaneseKanaSession != inputSession) {
                 japaneseKanaComposer.reset()
                 japaneseKanaSession = inputSession
