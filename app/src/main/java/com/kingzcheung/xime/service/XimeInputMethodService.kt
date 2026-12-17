@@ -678,6 +678,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var glassPreeditFillRight = false
     /** 生效时固定卡片上沿在窗口里的 y：Compose 的玻璃底色按它渐隐，和下面的细条模糊对齐。 */
     private val glassTopFeatherTop = mutableStateOf<Float?>(null)
+    /** 固定卡片在 Compose 根（keyboardContainer）内的范围，不受状态栏显隐导致的窗口上沿伸缩影响。 */
+    private val fixedCardRootState = mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    private var activeNavigationStripCard: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>? = null
+    private var cardBoundsAnchorOrigin: androidx.compose.ui.unit.IntOffset? = null
+    private var handwritingFooterAnchorOrigin: androidx.compose.ui.unit.IntOffset? = null
+    private var splitGapAnchorOrigin: androidx.compose.ui.unit.IntOffset? = null
+    private var shiftingSplitGapOrigin = false
 
     /** The keyboard view's place in the IME window; blur bounds are measured relative to it. */
     private fun glassAnchorOrigin(): androidx.compose.ui.unit.IntOffset? {
@@ -750,6 +757,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     private fun onSplitGapChanged() {
+        if (!shiftingSplitGapOrigin && splitGapAnchorOrigin == null) splitGapAnchorOrigin = glassAnchorOrigin()
         updateKeyboardGlass()
         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
     }
@@ -760,10 +768,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 全屏手写底下那块按键（含底部留白）在窗口里的位置；导航栏那条照它的宽度接下去，和平时的键盘卡片一样。 */
     private val handwritingFooterCard = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     private val handwritingGlassRegionReporter: (android.graphics.Rect?) -> Unit = { bounds ->
+        val origin = glassAnchorOrigin()
+        handwritingFooterAnchorOrigin = if (bounds == null) null else origin
         handwritingFooterCard.value = bounds?.let {
             androidx.compose.ui.geometry.Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat())
         }
-        val origin = glassAnchorOrigin()
         if (handwritingGlassControls != bounds || handwritingGlassControlsOrigin != origin) {
             // 全屏手写报给应用的顶线跟着这块按键的顶边走（computeImeInsets）：顶边变了再排一次版，让系统重算。
             val topChanged = handwritingGlassControls?.top != bounds?.top
@@ -772,6 +781,19 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             handwritingGlassControlsOrigin = origin
             updateKeyboardGlass()
         }
+    }
+
+    /** 固定卡片下方的系统导航区矩形；非分体且直角底边时与键盘模糊合并为同一窗口，避免底部独立模糊层与接缝 (#1053)。 */
+    private var navigationGlassStrip: android.graphics.Rect? = null
+    private var navigationGlassStripOrigin: androidx.compose.ui.unit.IntOffset? = null
+
+    private fun updateNavigationGlassStrip(bounds: android.graphics.Rect?) {
+        val next = bounds?.takeUnless { it.isEmpty }?.let { android.graphics.Rect(it) }
+        val origin = if (next == null) null else glassAnchorOrigin()
+        if (navigationGlassStrip == next && navigationGlassStripOrigin == origin) return
+        navigationGlassStrip = next
+        navigationGlassStripOrigin = origin
+        updateKeyboardGlass()
     }
 
     /** 分体时模糊分三块：上方工具栏整宽，左右两半各一块，中缝保持清晰。 */
@@ -789,12 +811,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // All pieces below come from the card's measurement, so they share its anchor origin.
         val origin = if (handwriting) handwritingGlassControlsOrigin else keyboardGlassCardOrigin
         val hole = card?.let { splitKeyboardGap.hole(it.bottom.toFloat()) }
+        val allowNavStrip = !keyboardOffScreen && !uiState.value.isFloatingMode && !SettingsPreferences.roundedKeyboardBottom(this)
         if (card == null || hole == null) {
-            updateTopGlass(card, origin, splitJoinedBottom = false)
+            val merged = if (card != null && allowNavStrip) {
+                mergeFlushNavigationBlur(card, origin, navigationGlassStrip, navigationGlassStripOrigin)
+            } else null
+            updateTopGlass(merged ?: card, origin, splitJoinedBottom = false)
+            updateGlassSurface("navigation", if (merged != null || !allowNavStrip) null else navigationGlassStrip,
+                if (merged != null || !allowNavStrip) null else navigationGlassStripOrigin)
             updateGlassSurface("keyboard-left", null)
             updateGlassSurface("keyboard-right", null)
             return
         }
+        updateGlassSurface("navigation", if (allowNavStrip) navigationGlassStrip else null,
+            if (allowNavStrip) navigationGlassStripOrigin else null)
         val top = hole.top.roundToInt().coerceIn(card.top, card.bottom)
         val hasTopStrip = top > card.top
         val density = resources.displayMetrics.density
@@ -825,7 +855,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 拖着悬浮窗时先收起渐隐细条（6 个模糊小窗口），只挪整块那一个；停稳后放回（见 floatingWindowMoving）。
         val bands = if (glassTopFeatherOn && rect != null && !floatingWindowMoving) com.kingzcheung.xime.ui.theme.glassTopFeatherBands(
             rect.left, rect.top, rect.right, rect.bottom, featherPx) else emptyList()
-        glassTopFeatherTop.value = if (bands.isEmpty()) null else rect!!.top.toFloat()
+        val featherShiftY = if (bands.isEmpty()) 0 else blurAnchorShift(origin, glassAnchorOrigin()).y
+        glassTopFeatherTop.value = if (bands.isEmpty()) null else (rect!!.top + featherShiftY).toFloat()
         val roundedTop = bands.isEmpty() && (uiState.value.isFloatingMode || SettingsPreferences.roundedKeyboardTop(this))
         val roundedBottom = !splitJoinedBottom && (uiState.value.isFloatingMode || SettingsPreferences.roundedKeyboardBottom(this))
         val topRadii = if (rect != null && (splitJoinedBottom || (roundedTop && (glassPreeditFillLeft || glassPreeditFillRight)) || (roundedTop != roundedBottom))) {
@@ -913,6 +944,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             glassSurfaceBounds.clear()
             glassSurfaceOrigins.clear()
             glassSurfaceCornerRadii.clear()
+            navigationGlassStrip = null
+            navigationGlassStripOrigin = null
             glassBlurWindows.values.forEach { it.setRegion(null) }
         }
         glassConfig = config.normalized()
@@ -1550,7 +1583,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 }
                 // 卡片顶角由 Compose 跟着改；模糊窗的圆角要在这里重新配一次。
                 SettingsPreferences.KEY_ROUNDED_KEYBOARD_TOP, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK -> updateKeyboardGlass()
-                SettingsPreferences.KEY_VISUAL_STYLE, SettingsPreferences.KEY_ROUNDED_KEYBOARD_BOTTOM,
+                SettingsPreferences.KEY_ROUNDED_KEYBOARD_BOTTOM -> {
+                    com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this@XimeInputMethodService)
+                    loadDarkModePreference()
+                    applyWindowBackground()
+                    updateKeyboardGlass()
+                }
+                SettingsPreferences.KEY_VISUAL_STYLE,
                 com.kingzcheung.xime.settings.FrostedGlassPreferences.KEY_ENABLED,
                 "dark_mode", "keyboard_theme", "show_bottom_buttons", "keyboard_height_dp", "keyboard_height_dp_landscape", "keyboard_bottom_padding_dp", "keyboard_opacity",
                 "keyboard_opacity_landscape", "floating_keyboard_opacity", "floating_keyboard_opacity_landscape",
@@ -2824,6 +2863,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onCreateInputView(): View {
         fixedCardBounds = null
+        fixedCardRootState.value = null
+        activeNavigationStripCard = null
+        cardBoundsAnchorOrigin = null
+        splitGapAnchorOrigin = null
         fixedSideControlBounds = emptyList()
         navigationUnderlay.setCard(null)
         keyboardContainer = VoiceKeyboardContainer(
@@ -2867,7 +2910,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         keyboardContainer.clipChildren = false
 
         updateKeyboardBottomInsets(window.window?.decorView?.rootWindowInsets)
-        keyboardContainer.observeKeyboardBottomInsets(window.window, ::updateKeyboardBottomInsets)
+        keyboardContainer.observeKeyboardBottomInsets(window.window, ::updateKeyboardBottomInsets, ::syncKeyboardWindowOrigin)
 
         val composeView = ComposeView(this).apply {
             isFocusable = true
@@ -2922,7 +2965,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         else -> "fixed"
                     })
                     if (state.isCompact || state.voiceCollapsed || state.isFloatingMode || roundedKeyboardBottom) {
-                        updateGlassSurface("navigation", null)
+                        updateNavigationGlassStrip(null)
                     }
                 }
                 SyncGlassPreeditState(keyboardPrefs, state, softTopEdge, roundedKeyboardTop, handwritingExpanded)
@@ -3070,7 +3113,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val rootTheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getRenderingScheme(state.themeId)
                 val contentHeight = if (state.showKeyboardResize) state.resizePreviewHeightDp else floatingCardContentHeight + overlayPanelExtra
                 val navigationStripCard = remember(state.isFloatingMode, state.isCompact, state.voiceCollapsed, state.showKeyboardResize) {
-                    mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+                    fixedCardRootState.value = null
+                    mutableStateOf<androidx.compose.ui.geometry.Rect?>(null).also { activeNavigationStripCard = it }
                 }
                 // 动态背景（主题与外观 › 背景图片）：只动图片背景；游戏、系统省电、系统关了动画时不动，键盘收起时停。
                 val backgroundMotionSettings = com.kingzcheung.xime.ui.theme.rememberBackgroundMotionSettings()
@@ -3103,7 +3147,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         modifier = Modifier.fillMaxSize(),
                         clipboardInMotion = clipboardExpansion?.isInMotion == true,
                         topFeather = glassTopFeatherTop,
-                        fixedCard = navigationStripCard.takeUnless { state.showKeyboardResize || handwritingExpanded },
+                        fixedCard = fixedCardRootState.takeUnless { state.showKeyboardResize || handwritingExpanded },
+                        fixedCardInRoot = true,
                         motion = backgroundMotion,
                         gifRunning = backgroundMotionWindowShown.value && !state.isCompact && !state.voiceCollapsed,
                     ) {
@@ -3586,7 +3631,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 height = activeBottomDp.dp,
                                 card = stripCard(),
                                 followCard = !filledSides,
-                                onBounds = { updateGlassSurface("navigation", it) },
+                                onBounds = { updateNavigationGlassStrip(it) },
                                 surface = Modifier
                                     .graphicsLayer { alpha = keyboardLayerOpacity }
                                     .keyboardBackgroundBelowCard(rootTheme.keyboardBackground, isDark, keyboardBgColor,
@@ -3954,46 +3999,26 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 // 语义与按键按下反馈完全一致（模式/时长/振幅走同一配置）
                                 onHapticFeedback = { feedbackManager.hapticFeedback(hapticView) },
                                 onCardPositioned = { left: Int, top: Int, right: Int, bottom: Int ->
-                                    // 毛玻璃窗口只能是直角矩形，盖不住转过的卡片；转着时不放玻璃。
-                                    keyboardGlassCard = if (state.isFloatingMode && com.kingzcheung.xime.ui.keyboard
-                                            .isFloatingRotated(state.floatingRotation)) null
-                                        else android.graphics.Rect(left, top, right, bottom)
-                                    keyboardGlassCardOrigin = glassAnchorOrigin()
-                                    updateKeyboardGlass()
-                                    if (!state.isFloatingMode) navigationStripCard.value = androidx.compose.ui.geometry.Rect(
-                                        left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
-                                    val cardHeightPx = bottom - top
-                                    if (!handwritingExpanded && !state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
-                                        val bounds = android.graphics.Rect(left, top, right, bottom)
-                                        navigationUnderlay.setCard(bounds)
-                                        if (fixedCardBounds != bounds) {
-                                            fixedCardBounds = bounds
-                                            keyboardContainer.requestLayout()
-                                            // 用户抬高的部分在卡片内，卡片外只留系统栏。
-                                            checkFixedKeyboardBottom(bottom, activeBottomDp)
-                                        }
-                                    }
-                                    if (!handwritingExpanded && state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
-                                        currentEffectiveKeyboardHeight = (cardHeightPx / density.density).roundToInt()
-                                        currentFloatingCardHeightDp = currentEffectiveKeyboardHeight
-                                        currentFloatingCardWidthDp = ((right - left) / density.density).roundToInt()
-                                        val bounds = android.graphics.Rect(left, top, right, bottom)
-                                        if (floatingCardBounds != bounds) {
-                                            floatingCardBounds = bounds
-                                            // 拖动中不每帧重算触摸区（这一下手势已经归卡片），停稳时 highRefreshVote 补一次。
-                                            if (!floatingWindowMoving) keyboardContainer.requestLayout()
-                                        }
-                                    }
+                                    onKeyboardCardPositioned(
+                                        state = state,
+                                        handwritingExpanded = handwritingExpanded,
+                                        activeBottomDp = activeBottomDp,
+                                        densityScale = density.density,
+                                        navigationStripCard = navigationStripCard,
+                                        left = left, top = top, right = right, bottom = bottom,
+                                    )
                                 },
                                 onCornerHandlesPositioned = { rects ->
                                     if (floatingCornerHandleBounds != rects) {
                                         floatingCornerHandleBounds = rects
+                                        cardBoundsAnchorOrigin = glassAnchorOrigin()
                                         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
                                     }
                                 },
                                 onSideControlsPositioned = { rects ->
                                     if (fixedSideControlBounds != rects) {
                                         fixedSideControlBounds = rects
+                                        cardBoundsAnchorOrigin = glassAnchorOrigin()
                                         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
                                     }
                                 },
@@ -4017,6 +4042,101 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         applyWindowBackground()
 
         return keyboardContainer
+    }
+
+    private fun onKeyboardCardPositioned(
+        state: InputUIState,
+        handwritingExpanded: Boolean,
+        activeBottomDp: Int,
+        densityScale: Float,
+        navigationStripCard: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ) {
+        val anchor = glassAnchorOrigin()
+        // 毛玻璃窗口只能是直角矩形，盖不住转过的卡片；转着时不放玻璃。
+        keyboardGlassCard = if (state.isFloatingMode && com.kingzcheung.xime.ui.keyboard
+                .isFloatingRotated(state.floatingRotation)) null
+            else android.graphics.Rect(left, top, right, bottom)
+        keyboardGlassCardOrigin = anchor
+        cardBoundsAnchorOrigin = anchor
+        activeNavigationStripCard = navigationStripCard
+        if (!state.isFloatingMode) {
+            val windowRect = androidx.compose.ui.geometry.Rect(
+                left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+            navigationStripCard.value = windowRect
+            fixedCardRootState.value = if (anchor == null) windowRect
+                else windowRect.translate(-anchor.x.toFloat(), -anchor.y.toFloat())
+        }
+        updateKeyboardGlass()
+        val cardHeightPx = bottom - top
+        if (!handwritingExpanded && !state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
+            val bounds = android.graphics.Rect(left, top, right, bottom)
+            navigationUnderlay.setCard(bounds)
+            if (fixedCardBounds != bounds) {
+                fixedCardBounds = bounds
+                keyboardContainer.requestLayout()
+                // 用户抬高的部分在卡片内，卡片外只留系统栏。
+                checkFixedKeyboardBottom(bottom, activeBottomDp)
+            }
+        }
+        if (!handwritingExpanded && state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
+            currentEffectiveKeyboardHeight = (cardHeightPx / densityScale).roundToInt()
+            currentFloatingCardHeightDp = currentEffectiveKeyboardHeight
+            currentFloatingCardWidthDp = ((right - left) / densityScale).roundToInt()
+            val bounds = android.graphics.Rect(left, top, right, bottom)
+            if (floatingCardBounds != bounds) {
+                floatingCardBounds = bounds
+                // 拖动中不每帧重算触摸区（这一下手势已经归卡片），停稳时 highRefreshVote 补一次。
+                if (!floatingWindowMoving) keyboardContainer.requestLayout()
+            }
+        }
+    }
+
+    /**
+     * 状态栏显隐或挖孔避让变动会让输入法窗口上沿/左沿伸缩（如浏览器全屏视频后挂小窗 #1154），
+     * 但键盘留在屏幕原处不动，ComposeView.getLocationOnScreen 未变，Compose 不会重发未重排节点的回调。
+     * 按 keyboardContainer 在窗口内的实时位移同步平移窗口坐标缓存，触摸区、导航底衬、分体中缝与柔化上沿立即对齐。
+     */
+    private fun syncKeyboardWindowOrigin() {
+        val now = glassAnchorOrigin() ?: return
+        val cardShift = blurAnchorShift(cardBoundsAnchorOrigin, now)
+        cardBoundsAnchorOrigin = now
+        if (cardShift != androidx.compose.ui.unit.IntOffset.Zero) {
+            val dx = cardShift.x
+            val dy = cardShift.y
+            fixedCardBounds?.offset(dx, dy)
+            navigationUnderlay.setCard(fixedCardBounds)
+            floatingCardBounds?.offset(dx, dy)
+            if (floatingCornerHandleBounds.isNotEmpty()) {
+                floatingCornerHandleBounds = floatingCornerHandleBounds.map { android.graphics.Rect(it).apply { offset(dx, dy) } }
+            }
+            if (fixedSideControlBounds.isNotEmpty()) {
+                fixedSideControlBounds = fixedSideControlBounds.map { android.graphics.Rect(it).apply { offset(dx, dy) } }
+            }
+            activeNavigationStripCard?.let { state ->
+                state.value = state.value?.translate(dx.toFloat(), dy.toFloat())
+            }
+            if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
+        }
+        val hwShift = blurAnchorShift(handwritingFooterAnchorOrigin, now)
+        handwritingFooterAnchorOrigin = now
+        if (hwShift != androidx.compose.ui.unit.IntOffset.Zero) {
+            handwritingFooterCard.value = handwritingFooterCard.value?.translate(hwShift.x.toFloat(), hwShift.y.toFloat())
+        }
+        val splitShift = blurAnchorShift(splitGapAnchorOrigin, now)
+        splitGapAnchorOrigin = now
+        if (splitShift != androidx.compose.ui.unit.IntOffset.Zero) {
+            shiftingSplitGapOrigin = true
+            try {
+                splitKeyboardGap.shiftWindowOrigin(splitShift.x.toFloat(), splitShift.y.toFloat())
+            } finally {
+                shiftingSplitGapOrigin = false
+            }
+        }
+        updateKeyboardGlass()
     }
 
     override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
@@ -4447,6 +4567,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal fun refreshKeyboardGeometry() {
         floatingCardBounds = null
         fixedCardBounds = null
+        fixedCardRootState.value = null
+        cardBoundsAnchorOrigin = null
         fixedSideControlBounds = emptyList()
         clearHardwareSurfaceBounds()
         currentResolvedKeyboardSize = null
@@ -7079,6 +7201,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         glassBlurWindows.clear()
         glassSurfaceBounds.clear()
         glassSurfaceOrigins.clear()
+        navigationGlassStrip = null
+        navigationGlassStripOrigin = null
         hardwareInputManager.unregisterInputDeviceListener(hardwareInputListener)
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
