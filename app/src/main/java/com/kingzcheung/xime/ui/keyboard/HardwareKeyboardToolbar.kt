@@ -298,9 +298,8 @@ internal fun HardwareKeyboardToolbar(
         val languageMenuActive = LocalSuppressCursorMove.current
         val touchSlop = LocalViewConfiguration.current.touchSlop
         val gap = with(density) { 12.dp.roundToPx() }
-        val editor = editorBounds?.takeIf {
-            (it.right - it.left) * (it.bottom - it.top) < constraints.maxWidth.toFloat() * constraints.maxHeight * 0.6f
-        } ?: cursorAnchor?.let { HardwareCursorAnchor(it.left - gap * 3, it.top, it.right + gap * 3, it.bottom) }
+        val editor = hardwareToolbarAvoidArea(editorBounds, cursorAnchor,
+            constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), gap * 3f)
         val exclusion = editor?.let { HardwareCandidateExclusion(
             (it.left - hostScreenOrigin.x).roundToInt(), (it.top - hostScreenOrigin.y).roundToInt(),
             (it.right - hostScreenOrigin.x).roundToInt(), (it.bottom - hostScreenOrigin.y).roundToInt()) }

@@ -1959,11 +1959,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     hardwareEvent.isShiftPressed, hardwareEvent.isCtrlPressed, hardwareEvent.isAltPressed,
                     hardwareEvent.isMetaPressed) != null) {
                 if (service.rimeEngine.readQueuedInput()?.isNotEmpty() == true) {
-                    processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, hardwareEvent.keyCode))
+                    processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, hardwareEvent.keyCode), associationDigits = true)
                     hardwareNavigation.releasePress(HardwareCandidateKey.DIGIT)
                 } else {
                     // 前面的键已经把字上屏了：出着联想就选第 N 个联想，没选中时 Shift+数字照旧打标点（ZhuyinKeys.chordSelects）。
-                    val picked = processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, hardwareEvent.keyCode))
+                    val picked = processHardwareCandidateKey(KeyEvent(KeyEvent.ACTION_DOWN, hardwareEvent.keyCode), associationDigits = true)
                     hardwareNavigation.releasePress(HardwareCandidateKey.DIGIT)
                     if (ZhuyinKeys.chordTypesPunctuation(picked, hardwareEvent.isShiftPressed)) {
                         keyCodeToKey(hardwareEvent.keyCode, true)?.let { routeZhuyinPunctuation(it) }
@@ -2913,7 +2913,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     /** Returns false when the key should continue through ordinary input handling. */
-    private suspend fun processHardwareCandidateKey(event: KeyEvent, pageAtBoundary: Boolean = false): Boolean {
+    private suspend fun processHardwareCandidateKey(event: KeyEvent, pageAtBoundary: Boolean = false,
+        associationDigits: Boolean = false): Boolean {
         val key = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> HardwareCandidateKey.LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> HardwareCandidateKey.RIGHT
@@ -3001,7 +3002,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 空格上屏 Tab/方向键移到的高亮（只在组词时；联想不读高亮），见 physicalCandidateDecision 的说明。
         else physicalCandidateDecision(key, snapshot, engineHasInput, digitIndex,
             highlighted = if (key == HardwareCandidateKey.SPACE && !snapshot.presentation.association)
-                hardwareNavigation.selectedIndex(snapshot) else null)
+                hardwareNavigation.selectedIndex(snapshot) else null, associationDigits = associationDigits)
         if (com.kingzcheung.xime.BuildConfig.DEBUG) {
             Log.d("HardwareNavigation", "key=$key decision=$decision engineInput=$engineHasInput " +
                 "words=${snapshot.words.size} compact=${service.uiState.value.isCompact} " +

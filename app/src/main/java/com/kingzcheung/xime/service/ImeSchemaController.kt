@@ -156,7 +156,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }
         // All engine changes remain in the key-processing FIFO, including native-language pairs.
         if (fromLanguage != InputLanguage.ENGLISH && !service.editorInputPolicy.scoped) {
-            InputModes.rememberMode(service, currentSchema, nativeLanguage)
+            InputModes.rememberMode(service, service.hardwareLetterSchema.chosenFor(currentSchema), nativeLanguage)
         }
         if (fromLanguage != InputLanguage.ENGLISH && target == InputLanguage.ENGLISH) nativeBeforeEnglish = fromLanguage
         if (changesSchema) {
@@ -210,8 +210,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     t9RightCandidateSelectedCount = 0, t9SelectedCandidatePinyin = "")
                 service.sessionController.updateSchemaName()
             }
-            if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, service.rimeEngine.getCurrentSchema(),
-                com.kingzcheung.xime.settings.InputModes.languageOf(service.rimeEngine.getCurrentSchema(), service.uiState.value.schemas))
+            // 实体键盘临时换上的 26 键方案不写进设置，写回他选的布局（他 12-17）。
+            val savedSchema = service.hardwareLetterSchema.chosenFor(service.rimeEngine.getCurrentSchema())
+            if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, savedSchema,
+                com.kingzcheung.xime.settings.InputModes.languageOf(savedSchema, service.uiState.value.schemas))
             service.updateUI()
             // 主线程直接权威下发键盘布局切换（与 rime 状态一致），
             // 不依赖 Compose LaunchedEffect 侦测 uiState 后再异步 dispatch（部分机型调度延迟导致 UI 不更新）。

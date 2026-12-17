@@ -1298,6 +1298,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     internal val schemaController = ImeSchemaController(this)
 
+    /** 浮条下用实体键盘打字时，合并键布局换成同方案的 26 键方案（他 12-17）。 */
+    internal val hardwareLetterSchema = HardwareLetterSchemaSwitch(this)
+
     /** 键盘弹出着（onStartInputView 到 onFinishInputView 之间），给拔笔自动手写判断能不能马上切。 */
     private var penInputViewActive = false
 
@@ -3172,6 +3175,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             val hardwareWindow = if (hardwareExample) 0 else keyRouter.hardwareWindowStart(cand)
                             // 只打了大写字母（N、AGENTS）时数字原样接在后面上屏（#528），按了选不中，就不画编号。
                             val hardwareNumbers = !hardwareEnglish && !compositionIsAllCapitals(cand.inputText)
+                            // 上屏后的联想按数字不选（数字照字面打，他 12-16），不画编号；注音 Shift/Ctrl+数字照旧选联想，留着编号。
+                            val zhuyinAssociationDigits = !state.isAsciiMode &&
+                                state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.ZHUYIN
                             com.kingzcheung.xime.gloss.CandidateGlossary.revision // 词典加载完成后重组
                             com.kingzcheung.xime.rime.AuxCodeComments.revision
                             val hardwareGlosses = !hardwareEnglish &&
@@ -3344,7 +3350,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     forgetNotice = state.forgetUndoMessage,
                                     onUndoForget = callbacks.onUndoForget.takeIf { CandidateForgetUndo.canUndo.value },
                                     // 英文直接输入的补全不编号：数字、空格照字面打（hello123），按了选不中（#526），和工具条一样。
-                                    showNumberLabels = hardwareNumbers,
+                                    showNumberLabels = hardwareNumbers && (!hardwareCandidates.association || zhuyinAssociationDigits),
                                     surface = hardwareSurface,
                                     onPreeditBoundsChanged = { updateHardwarePreeditBounds(it) },
                                     onBoundsChanged = { updateHardwareSurfaceBounds(toolbar = false, it) },
@@ -3430,7 +3436,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                         selectHardwareCandidate,
                                         null,
                                         null,
-                                        showNumberLabels = hardwareNumbers,
+                                        showNumberLabels = hardwareNumbers && (!hardwareCandidates.association || zhuyinAssociationDigits),
                                         commentsAreGlosses = false,
                                         onShown = { words, count -> keyRouter.reportHardwareShown(words, count) },
                                         onCandidateLongPress = openHardwareCandidateMenu,
@@ -4491,12 +4497,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private val hardwareCandidateNavigationKeys = mutableSetOf<Int>()
     /** Shift 加数字或空格已用来选候选（上屏英文）的键，松开时一并吞掉。 */
     private val glossShiftKeys = mutableSetOf<Int>()
+    /** 由 CyIME 自己粘图的 Ctrl+V：抬起也收下，不再交给应用。 */
+    private val imagePasteKeys = mutableSetOf<Int>()
     /** 实体键盘 Ctrl+回车、Shift+回车按下时已处理，抬起也不再交给应用。 */
     private val ctrlEnterKeys = mutableSetOf<Int>()
     /** Rime switcher/hotkeys（如 F4、Ctrl+反引号）按下时已处理，抬起一并吞掉，不漏给应用。 */
     private val switcherHotkeyKeys = mutableSetOf<Int>()
     /** 实体键盘 Shift+Delete / Shift+Backspace 删除高亮候选时按住不连发。 */
     private val hardwareForgetCandidateKeys = mutableSetOf<Int>()
+    /** 实体键盘普通打字/符号/翻页键在 onKeyDown 已消费时，配对吞掉 onKeyUp，避免悬空 ACTION_UP 漏给宿主输入框（#1160）。 */
+    private val hardwareTypingKeys = mutableSetOf<Int>()
     private val clipboardKeyboard = com.kingzcheung.xime.clipboard.ClipboardKeyboardNavigation {
         keyboardViewModel.leaveClipboard()
         if (clipboardRestoreCompact) collapseScreenKeyboardToHardwareToolbar()
@@ -4705,6 +4715,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (keyCode == KeyEvent.KEYCODE_BACK) return true
             return if (event?.isSystem == true) super.onKeyDown(keyCode, event) else true
         }
+        // 应用发完消息把文字框临时换成 TYPE_NULL 的那一两秒：打字键先存着，框回来再交给它（他 12-17：「r案后」）。
+        if (event != null && !hardwareGamePassthrough && hardwareNoEditorPassthrough && nullEditorKeyHold.hold(KeyEvent(event),
+                keyCode, down = true, isHeldTypingKey(keyCode, event.isCtrlPressed, event.isAltPressed, event.isMetaPressed),
+                android.os.SystemClock.uptimeMillis())) return true
         if (hardwareGamePassthrough || hardwareNoEditorPassthrough) return super.onKeyDown(keyCode, event)
         if (gamepadInput.onKeyDown(keyCode, event)) return true
         // 记下用实体键盘打字的应用，设置 › 物理键盘 里给这个应用单独开直通（#265）。
@@ -4753,7 +4767,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         // 没接实体键盘时的 Ctrl+字母（XposedEdge 等手势工具的复制、粘贴、全选、撤销）：交给应用，不打成字母（用户 11-21）。
         if (passesInjectedShortcutToApp(hasHardwareKeyboard, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed)) {
-            if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount) &&
+            if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount, e.isShiftPressed) &&
                 !isTerminalEditor()) hideClipboardSuggestionsAfterPaste()
             return super.onKeyDown(keyCode, event)
         }
@@ -4785,6 +4799,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         e.deviceId, e.scanCode, e.flags, e.source)
                     if (!isInputViewShown && currentInputConnection != null) requestShowSelf(0)
                     keyRouter.handleKeyPress(symbol, shift, hardwareEvent = symbolEvent)
+                    hardwareTypingKeys += keyCode
                     return true
                 }
             }
@@ -4829,9 +4844,25 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 return true
             }
             val continuingCandidatePress = e.repeatCount > 0 && hardwareCandidateNavigationKeys.contains(keyCode)
+            // 实体键盘 Ctrl+V：剪贴板栏正提示着一张图（刚截的图、刚复制的图，比剪贴板里的文字新）时粘这张图，
+            // 和点剪贴板栏上的图同一条路（他 12-16：Ctrl+V 粘不了截图）。截图本来不在系统剪贴板里，交给应用只会粘旧文字。
+            if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount, e.isShiftPressed) &&
+                !isTerminalEditor()) {
+                val image = hardwarePasteImage()
+                if (image != null) {
+                    pasteImageFromShortcut(image)
+                    imagePasteKeys += keyCode
+                    return true
+                }
+                if (!e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed) {
+                    hideClipboardSuggestionsAfterPaste()
+                    return super.onKeyDown(keyCode, event)
+                }
+            }
+            if (imagePasteKeys.contains(keyCode) && e.repeatCount > 0) return true
             if ((e.isCtrlPressed || e.isAltPressed || e.isMetaPressed) && !continuingCandidatePress && !isHardwareArrow(keyCode)) {
                 // 实体键盘 Ctrl+V 交给应用粘贴，剪贴板胶囊跟着收起；终端里 Ctrl+V 是终端自己的键，不算粘贴。
-                if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount) &&
+                if (isHardwarePasteShortcut(keyCode, e.isCtrlPressed, e.isAltPressed, e.isMetaPressed, e.repeatCount, e.isShiftPressed) &&
                     !isTerminalEditor()) hideClipboardSuggestionsAfterPaste()
                 return super.onKeyDown(keyCode, event)
             }
@@ -4880,6 +4911,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (zhuyinHardwareKey(keyCode, e)) {
                 keyCodeToKey(keyCode, false)?.let { key ->
                     keyRouter.handleKeyPress(key, false, hardwareEvent = KeyEvent(e))
+                    hardwareTypingKeys += keyCode
                     return true
                 }
             }
@@ -4887,6 +4919,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (keyRouter.auxCode.takesHardwareDigit(keyCode, e)) {
                 keyCodeToKey(keyCode, false)?.let { key ->
                     keyRouter.handleKeyPress(key, false, hardwareEvent = KeyEvent(e))
+                    hardwareTypingKeys += keyCode
                     return true
                 }
             }
@@ -4924,6 +4957,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     // UI candidates may still be empty during rapid physical input.
                     keyRouter.handleKeyPress(symbol, e.isShiftPressed, hardwarePageDirection = pageDirection)
                 }
+                hardwareTypingKeys += keyCode
                 return true
             }
         }
@@ -4939,7 +4973,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val isShifted = e.isShiftPressed != capsLetter
         val key = keyCodeToKey(keyCode, isShifted)
         if (key != null) {
+            // 屏幕上是九键、14 键这类合并键布局：先换成 26 键方案再收这个字母（他 12-17，enter 打成「恩桃儿」）。
+            if (keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) hardwareLetterSchema.ensureForHardwareLetter()
             keyRouter.handleKeyPress(key, isShifted, hardwareEvent = if (hasHardwareKeyboard) KeyEvent(e) else null)
+            hardwareTypingKeys += keyCode
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -4961,6 +4998,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             }
             return if (event?.isSystem == true) super.onKeyUp(keyCode, event) else true
         }
+        if (event != null && !hardwareGamePassthrough && hardwareNoEditorPassthrough && nullEditorKeyHold.hold(KeyEvent(event),
+                keyCode, down = false, typingKey = true, now = android.os.SystemClock.uptimeMillis())) return true
         if (hardwareGamePassthrough || hardwareNoEditorPassthrough) return super.onKeyUp(keyCode, event)
         event?.let { hardwareCapsLockState.value = it.isCapsLockOn }
         if (uiState.value.showQuickSendForm && keyCode in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)) return true
@@ -4974,20 +5013,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return true
         }
         if (glossShiftKeys.remove(keyCode)) return true
+        if (imagePasteKeys.remove(keyCode)) return true
         if (ctrlEnterKeys.remove(keyCode)) return true
         if (switcherHotkeyKeys.remove(keyCode)) return true
         if (hardwareForgetCandidateKeys.remove(keyCode)) return true
         val clipboardConsumed = clipboardNavigationKeys.remove(keyCode)
         val candidateConsumed = hardwareCandidateNavigationKeys.remove(keyCode)
+        val typingConsumed = hardwareTypingKeys.remove(keyCode)
         if (candidateConsumed) keyRouter.releaseHardwareCandidateKey(keyCode)
         if (hasHardwareKeyboard && event != null) {
             val shortcut = hardwareLanguageShortcuts.up(keyCode, event.eventTime, event.isCanceled, uiState.value.hardwareOptions)
             shortcut.switchMode?.let { switchHardwareLanguage(it) }
-            if (shortcut.consume || clipboardConsumed || candidateConsumed) return true
+            if (shortcut.consume || clipboardConsumed || candidateConsumed || typingConsumed) return true
             if ((keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
                 !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) return true
         }
-        if (clipboardConsumed || candidateConsumed) return true
+        if (clipboardConsumed || candidateConsumed || typingConsumed) return true
         // Back leaves clipboard search the way its X does: back to the clipboard, keyboard kept.
         if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.clipboardSearchVisible) {
             if (event?.isCanceled != true) closeClipboardSearch(openBoard = true)
@@ -5150,12 +5191,59 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 上一次开始输入时这个框要不要数字面板；只用来认出同一界面里数字框和文字框之间的切换（#333）。 */
     private var lastStartWantedNumberPanel: Boolean? = null
 
+    /** 文字框 → TYPE_NULL 那一跳里存下的实体键盘按键（见 [NullEditorKeyHold]）。只在主线程用。 */
+    private val nullEditorKeyHold = NullEditorKeyHold<KeyEvent>()
+    private val nullEditorHoldExpiry = Runnable {
+        val events = nullEditorKeyHold.expire(android.os.SystemClock.uptimeMillis())
+        if (events.isNotEmpty()) releaseHeldKeys(events, "expired")
+    }
+
+    /** 新输入框开始：存着的键回放、补发或丢掉；文字框刚换成 TYPE_NULL 时开窗口。只记个数，不记按了什么。 */
+    private fun resolveNullEditorKeyHold(attribute: EditorInfo?) {
+        val type = attribute?.inputType ?: android.text.InputType.TYPE_NULL
+        val wasHolding = nullEditorKeyHold.holdingPackage != null
+        val resolution = nullEditorKeyHold.editorStarted(attribute?.packageName,
+            textEditor = type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT,
+            nullEditor = type == android.text.InputType.TYPE_NULL,
+            excluded = !hasHardwareKeyboard || EditorInfoClassifier.isTerminalEditor(attribute),
+            now = android.os.SystemClock.uptimeMillis())
+        when (resolution) {
+            is NullEditorKeyHold.Resolution.Replay -> if (resolution.events.isNotEmpty()) {
+                FileLogger.w("InputLifecycle", "null editor keys replayed: n=${resolution.events.size}")
+                // 等这个框的 onStartInput 走完再交给正常的按键处理。
+                mainHandler.post {
+                    resolution.events.forEach { e ->
+                        if (e.action == KeyEvent.ACTION_DOWN) onKeyDown(e.keyCode, e) else onKeyUp(e.keyCode, e)
+                    }
+                }
+            }
+            is NullEditorKeyHold.Resolution.Release -> releaseHeldKeys(resolution.events, "late")
+            is NullEditorKeyHold.Resolution.Drop -> if (resolution.events.isNotEmpty())
+                FileLogger.w("InputLifecycle", "null editor keys dropped (other app): n=${resolution.events.size}")
+            NullEditorKeyHold.Resolution.None -> Unit
+        }
+        if (wasHolding && nullEditorKeyHold.holdingPackage == null) mainHandler.removeCallbacks(nullEditorHoldExpiry)
+        if (!wasHolding && nullEditorKeyHold.holdingPackage != null) {
+            mainHandler.removeCallbacks(nullEditorHoldExpiry)
+            mainHandler.postDelayed(nullEditorHoldExpiry, NullEditorKeyHold.WINDOW_MS)
+        }
+    }
+
+    /** 文字框没回来：照原样补发给应用，和以前直通时应用收到的一样。 */
+    private fun releaseHeldKeys(events: List<KeyEvent>, reason: String) {
+        if (events.isEmpty()) return
+        FileLogger.w("InputLifecycle", "null editor keys released ($reason): n=${events.size}")
+        val ic = currentInputConnection ?: return
+        events.forEach { ic.sendKeyEvent(it) }
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         endGlidePreview()
         super.onStartInput(attribute, restarting)
         keyRouter.selectedEnglishCompletion.clear()
         digitSeparatorGuess.reset()
         editorStartedAt = android.os.SystemClock.uptimeMillis()
+        resolveNullEditorKeyHold(attribute)
         val preview = KeyboardPanelLaunch.isPreview(attribute, packageName)
         val requestedTool = if (preview) KeyboardPanelLaunch.editorPanel(attribute) else null
         if ((preview || settingsPreviewEditor) && requestedTool != KeyboardPanelLaunch.Panel.RESIZE) cancelKeyboardResize()
@@ -5230,6 +5318,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         glossShiftKeys.clear()
         switcherHotkeyKeys.clear()
         hardwareForgetCandidateKeys.clear()
+        hardwareTypingKeys.clear()
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
         com.kingzcheung.xime.gloss.CandidateGlossary.t9NextHeld.value = false
         clipboardRestoreCompact = false
@@ -5943,6 +6032,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     isCompact = true, voiceCollapsed = false, handwritingExpanded = false, clipboardImagesExpanded = false,
                 )
             } else uiState.value = uiState.value.copy(isCompact = false)
+            // 浮条下实体键盘用 26 键方案，屏幕键盘放出来换回他选的布局（他 12-17）。
+            if (isCompact) hardwareLetterSchema.ensureForHardwareLetter() else hardwareLetterSchema.restoreForScreenKeyboard()
             refreshKeyboardGeometry()
             applyWindowBackground()
         }
@@ -6130,6 +6221,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         hardwareCandidateNavigationKeys.clear()
         glossShiftKeys.clear()
         hardwareForgetCandidateKeys.clear()
+        hardwareTypingKeys.clear()
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
         com.kingzcheung.xime.gloss.CandidateGlossary.t9NextHeld.value = false
         clipboardRestoreCompact = false
@@ -7584,6 +7676,45 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 粘贴的那条记作用过，回到这个输入框也不再出现，和点胶囊上屏一样（用户 11-08：粘贴后上面仍显示复制的内容）。
      * 30 秒内还复制过别的、没粘的那几条照旧留在候选栏。只在主线程调用。
      */
+    /**
+     * 实体键盘 Ctrl+V 该粘的图：剪贴板栏提示着的那张（刚截的图 1 分钟内、刚复制的图 5 分钟内），
+     * 而且系统剪贴板里没有比它新的别的内容（截图后又复制了文字，就粘文字，交给应用）。没有就返回 null。
+     */
+    private fun hardwarePasteImage(): com.kingzcheung.xime.clipboard.ClipboardImage? {
+        if (!::clipboardManager.isInitialized || uiState.value.inputTarget.isInternal) return null
+        if (!com.kingzcheung.xime.clipboard.clipboardShowsInCandidateBar(this)) return null
+        val image = clipboardManager.images.preview.value ?: return null
+        val clip = runCatching {
+            getSystemService(android.content.ClipboardManager::class.java)?.primaryClipDescription
+        }.getOrNull()
+        if (clip != null && !clip.hasMimeType("image/*") && clip.timestamp > image.timestamp) return null
+        return image
+    }
+
+    /** 和点剪贴板栏上的图同一条路；输入框不收图时图已放进系统剪贴板，再让应用按系统粘贴粘一次。 */
+    private fun pasteImageFromShortcut(image: com.kingzcheung.xime.clipboard.ClipboardImage) {
+        serviceScope.launch {
+            val accepted = runCatching { textCommit.pasteClipboardImage(image) }.getOrNull()
+            when (accepted) {
+                true -> {
+                    clipboardManager.images.clearPasteFailure()
+                    hideClipboardSuggestionsAfterPaste()
+                }
+                false -> {
+                    dismissPredictionsForPaste()
+                    val pasted = runCatching {
+                        currentInputConnection?.performContextMenuAction(android.R.id.paste) == true
+                    }.getOrDefault(false)
+                    if (pasted) {
+                        clipboardManager.images.clearPasteFailure()
+                        hideClipboardSuggestionsAfterPaste()
+                    }
+                }
+                null -> Unit
+            }
+        }
+    }
+
     internal fun hideClipboardSuggestionsAfterPaste() {
         val state = candidateState.value
         if (!state.isShowingRecentClipboard) return
