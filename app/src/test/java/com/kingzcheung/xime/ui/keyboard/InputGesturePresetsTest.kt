@@ -67,17 +67,25 @@ class InputGesturePresetsTest {
         assertTrue(CursorChoices.keyboardSwipe(t9Cursor))
         assertEquals(CursorGestureMode.KEYBOARD, t9Cursor.cursorGesture)
         assertEquals(SpaceHoldAction.CURSOR, CursorChoices.spaceHold(t9Cursor))
+        assertEquals(SpaceHoldAction.CURSOR, t9Cursor.effectiveSpaceHold)
+        assertEquals(SpaceHoldAction.CURSOR, t9Cursor.forSlideKeyboard(SlideKeyboard.T9).effectiveSpaceHold)
         // 长按空格换成语音：不碰九键的选择。
         val voice = CursorChoices.withSpaceHold(t9Cursor, SpaceHoldAction.VOICE_TOGGLE)
         assertEquals(SpaceHoldAction.VOICE_TOGGLE, CursorChoices.spaceHold(voice))
+        assertEquals(SpaceHoldAction.VOICE_TOGGLE, voice.forSlideKeyboard(SlideKeyboard.T9).effectiveSpaceHold)
         assertTrue(KeySlide.CURSOR in voice.keySlides.t9)
         // 从「移动光标」换成连续空格：不再顺带打开整个键盘移光标（那会占掉所有键盘的滑动）。
         val repeat = CursorChoices.withSpaceHold(base, SpaceHoldAction.REPEAT)
         assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(repeat))
         assertEquals(CursorGestureMode.NONE, repeat.cursorGesture)
-        // 总开关：开 = 每个键盘都加上移动光标，角标照旧；关 = 拿掉光标。合并键的选字母被光标挤掉了，不会自己回来。
+        // 总开关：开 = 每个键盘都加上移动光标，角标照旧；开着总开关再把长按空格改回「移动光标」，每个键盘上长按空格都生效而非卡在连续空格。
         val all = CursorChoices.withKeyboardSwipe(repeat, true)
         assertTrue(SlideKeyboard.entries.all { all.keySlides[it] == setOf(KeySlide.CORNER, KeySlide.CURSOR) })
+        val backToCursor = CursorChoices.withSpaceHold(all, SpaceHoldAction.CURSOR)
+        assertEquals(SpaceHoldAction.CURSOR, CursorChoices.spaceHold(backToCursor))
+        for (kb in SlideKeyboard.entries + null) {
+            assertEquals("kb=$kb", SpaceHoldAction.CURSOR, backToCursor.forSlideKeyboard(kb).effectiveSpaceHold)
+        }
         val none = CursorChoices.withKeyboardSwipe(all, false)
         assertEquals(KeySlides().set(SlideKeyboard.MERGED, setOf(KeySlide.CORNER)), none.keySlides)
         assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(none))
