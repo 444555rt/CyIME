@@ -164,7 +164,7 @@ class CornerModeMigrationTest {
     }
 
     @Test fun `saving the keyboard view copy keeps the stored values`() {
-        val stored = KeyboardInputPreferences(cornerModes = CornerModes.all(CornerMode.SWIPE_LONG), letterLongPressMenu = false)
+        val stored = KeyboardInputPreferences(cornerSettings = CornerSettings(modes = CornerModes.all(CornerMode.SWIPE_LONG)), letterLongPressMenu = false)
         val view = stored.forSlideKeyboard(SlideKeyboard.CHINESE_LETTERS).copy(slideView = true)
         assertEquals(SymbolInputMode.LONG_PRESS, view.symbolInputMode)
         val app = ApplicationProvider.getApplicationContext<Application>()

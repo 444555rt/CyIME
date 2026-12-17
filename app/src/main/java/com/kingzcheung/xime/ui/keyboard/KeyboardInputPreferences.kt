@@ -344,8 +344,6 @@ data class KeyboardInputPreferences(
      * 键盘滑动光标）是它的「任一键盘开着」的写出形式；键盘上用的是 [forSlideKeyboard] 换算出的那一份。
      */
     val keySlides: KeySlides = KeySlides(),
-    /** 只在键盘上用的换算结果里为真：这个键盘的滑动给了别的功能，角标改为长按弹出（不存盘）。 */
-    val cornersOnLongPress: Boolean = false,
     /** 只在键盘上用的换算结果里为真（[forSlideKeyboard]）：存盘时不拿它的滑动开关，免得把别的键盘的选择改掉。 */
     val slideView: Boolean = false,
     /** 键盘滑动 › 笔画辅助（12-08，默认关）：打拼音时在键盘上划横竖撇点折实时筛候选字，角标改为长按。 */
@@ -370,19 +368,11 @@ data class KeyboardInputPreferences(
      * 12-18 起没有总开关了：存着的那份里恒为真；键盘上用的那份（[forSlideKeyboard]）里是这个键盘的「输入角标」开没开。
      */
     val cornerSymbolInput: Boolean = true,
-    /** 每个键盘的角标方式（12-18，见 [CornerMode]）。 */
-    val cornerModes: CornerModes = CornerModes(),
     /**
-     * 「仅长按」的长按也带字母气泡（他 12-18 选「保留气泡」）：原来全局选「滑动＋字母气泡」、某个键盘又是「关」的老用户，
-     * 那个键盘长按一直是气泡＋角标，迁成「仅长按」后照旧。迁移时照原来的气泡开关定，新用户为假；设置页的卡和试一下照实画。
+     * 角标方式和键盘上换算出的几项收成一个参数（[CornerSettings]，12-18）：这个类构造参数已经 140 多个，
+     * 正式包 R8 生成的构造、copy 超过 256 个寄存器就会 VerifyError 闪退（打包门禁拦过一次），新加的角标设置不再单独占参数。
      */
-    val longOnlyBubble: Boolean = false,
-    /** 数字、符号、注音、笔画键盘这些没有「键上手势」的页出不出角标：照原来的「上下滑输入符号」总开关，换算后不再改（12-18）。 */
-    val otherPagesCorners: Boolean = true,
-    /** 只在键盘上用的那份里为真（四类键盘）：上下滑没有动作的方向滑出键松手按手指下的键（KeyButton 的 slideTaps）。 */
-    val vacantSlideTaps: Boolean = false,
-    /** 只在键盘上用的那份里有：被 [forSlideKeyboard] 按当前键盘改掉之前存着的三项，存盘时写回它们。 */
-    val slideStored: StoredCornerFields? = null,
+    val cornerSettings: CornerSettings = CornerSettings(),
     /** 九键拂动选字母（左上右下），数字改为长按。 */
     val t9FlickLetters: Boolean = false,
     val t9GlideTyping: Boolean = false,
@@ -423,6 +413,13 @@ data class KeyboardInputPreferences(
     internal val preeditOnTopLine: Boolean get() = showCodeInCandidateBar && preeditStyle != SettingsPreferences.PREEDIT_STYLE_BUBBLE
     /** 删除键实际是否「上滑清空、下滑撤回」：跟「反转上下滑方向」走，「删除键单独反向」打开再对调一次。 */
     val deleteSwipeReversed: Boolean get() = reverseDeleteSwipe
+    /** 每个键盘的角标方式（[CornerSettings.modes]）。 */
+    val cornerModes: CornerModes get() = cornerSettings.modes
+    val longOnlyBubble: Boolean get() = cornerSettings.longOnlyBubble
+    val otherPagesCorners: Boolean get() = cornerSettings.otherPagesCorners
+    val cornersOnLongPress: Boolean get() = cornerSettings.cornersOnLongPress
+    val vacantSlideTaps: Boolean get() = cornerSettings.vacantSlideTaps
+    val slideStored: StoredCornerFields? get() = cornerSettings.slideStored
     /** 删除键上下滑清空、撤回的触发距离（dp）。 */
     val clearSwipeDistanceDp: Float get() = CLEAR_SWIPE_BASE_DP * normalizeClearSwipePercent(clearSwipePercent) / 100f
     val effectiveSpaceHold: SpaceHoldAction get() = when (cursorGesture) {
@@ -698,8 +695,8 @@ data class KeyboardInputPreferences(
             val modes = SlideKeyboard.entries.fold(CornerModes()) { acc, kb ->
                 CornerMode.fromName(prefs.getString(CornerModes.prefKey(kb), null))?.let { acc.set(kb, it) } ?: acc
             }
-            return copy(cornerModes = modes, otherPagesCorners = prefs.getBoolean(OTHER_PAGES_CORNERS_KEY, true), cornerSymbolInput = true,
-                longOnlyBubble = prefs.getBoolean(LONG_ONLY_BUBBLE_KEY, false))
+            return copy(cornerSettings = cornerSettings.copy(modes = modes, otherPagesCorners = prefs.getBoolean(OTHER_PAGES_CORNERS_KEY, true),
+                longOnlyBubble = prefs.getBoolean(LONG_ONLY_BUBBLE_KEY, false)), cornerSymbolInput = true)
         }
 
         /**
@@ -920,7 +917,8 @@ data class KeyboardInputPreferences(
     fun save(context: Context) {
         // 键盘上用的换算结果（[forSlideKeyboard]）只代表当前那一个键盘：滑动开关不拿它的，按存着的选择写。
         // 设置页、新手页、工具栏只改了旧开关的：按「新打开的说了算」换算进 [keySlides]，旧开关再按选择写齐。
-        val base = if (slideView) copy(cornersOnLongPress = false, slideView = false, vacantSlideTaps = false, slideStored = null,
+        val base = if (slideView) copy(slideView = false,
+            cornerSettings = cornerSettings.copy(cornersOnLongPress = false, vacantSlideTaps = false, slideStored = null),
             cornerSymbolInput = slideStored?.cornerSymbolInput ?: cornerSymbolInput,
             symbolInputMode = slideStored?.symbolInputMode ?: symbolInputMode,
             letterLongPressMenu = slideStored?.letterLongPressMenu ?: letterLongPressMenu).withLegacyFromSlides() else this

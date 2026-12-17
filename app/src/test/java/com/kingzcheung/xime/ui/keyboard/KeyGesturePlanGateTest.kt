@@ -105,7 +105,7 @@ class KeyGesturePlanGateTest {
 
     /** 存着的一份（设置页那份）：照设置页改法写好再交给键盘。 */
     private fun stored(keyboard: SlideKeyboard, set: SlideSet, mode: CornerMode, longOnlyBubble: Boolean, reverse: Boolean) =
-        KeyboardInputPreferences(keySlides = KeySlides().set(keyboard, set), longOnlyBubble = longOnlyBubble,
+        KeyboardInputPreferences(keySlides = KeySlides().set(keyboard, set), cornerSettings = CornerSettings(longOnlyBubble = longOnlyBubble),
             reverseSymbolSwipe = reverse).withCornerMode(keyboard, mode).withLegacyFromSlides()
 
     /** 键盘这一刻挂着的手势触发一遍，换成和 [KeyGesturePlan] 一样的写法。 */

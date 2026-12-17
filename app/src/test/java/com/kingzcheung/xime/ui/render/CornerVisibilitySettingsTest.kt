@@ -51,7 +51,7 @@ class CornerVisibilitySettingsTest {
         AppFonts.initialize(rule.activity)
         SettingsPreferences.setSwipeUpHintsEnabled(rule.activity, false)
         SettingsPreferences.setSwipeDownHintsEnabled(rule.activity, true)
-        KeyboardInputPreferences(cornerModes = com.kingzcheung.xime.ui.keyboard.CornerModes.all(com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG),
+        KeyboardInputPreferences(cornerSettings = com.kingzcheung.xime.ui.keyboard.CornerSettings(modes = com.kingzcheung.xime.ui.keyboard.CornerModes.all(com.kingzcheung.xime.ui.keyboard.CornerMode.SWIPE_LONG)),
             reverseSymbolSwipe = true).save(rule.activity)
         rule.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {

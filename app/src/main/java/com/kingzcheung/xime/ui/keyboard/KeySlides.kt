@@ -422,8 +422,8 @@ internal fun KeyboardInputPreferences.migrateCornerModes(setsStored: Boolean): K
             }
         }
     }
-    return copy(keySlides = slides, cornerModes = modes, otherPagesCorners = cornerSymbolInput, cornerSymbolInput = true,
-        longOnlyBubble = letterLongPressMenu,
+    return copy(keySlides = slides, cornerSymbolInput = true,
+        cornerSettings = cornerSettings.copy(modes = modes, otherPagesCorners = cornerSymbolInput, longOnlyBubble = letterLongPressMenu),
         reverseDeleteSwipe = reverseSymbolSwipe != reverseDeleteSwipe)
 }
 
@@ -461,11 +461,11 @@ fun KeyboardInputPreferences.toggleKeySlideCard(keyboard: SlideKeyboard, slide: 
 
 /** 「角标输入方式」：只改 [keyboard] 这一个键盘（12-18 每个键盘单独存）。 */
 fun KeyboardInputPreferences.withCornerMode(keyboard: SlideKeyboard, mode: CornerMode): KeyboardInputPreferences =
-    copy(cornerModes = cornerModes.set(keyboard, mode))
+    copy(cornerSettings = cornerSettings.copy(modes = cornerModes.set(keyboard, mode)))
 
 /** 新手页那一题（滑动 / 滑动＋气泡 / 长按）：四个键盘一起改。 */
 fun KeyboardInputPreferences.withCornerModeAll(mode: CornerMode): KeyboardInputPreferences =
-    copy(cornerModes = CornerModes.all(mode))
+    copy(cornerSettings = cornerSettings.copy(modes = CornerModes.all(mode)))
 
 /**
  * 别处的单项开关（「拂动选字母」「中文滑行」「打拼音时划笔画」「左右滑移动光标」……）：开 = 这个键盘加上它（冲突的关掉）；
@@ -486,6 +486,28 @@ fun KeyboardInputPreferences.effectiveCornerMode(keyboard: SlideKeyboard): Corne
 
 /** 存盘时恢复存着的那几项（键盘上用的那份把它们按当前键盘改过，[forSlideKeyboard]）。 */
 data class StoredCornerFields(val cornerSymbolInput: Boolean, val symbolInputMode: SymbolInputMode, val letterLongPressMenu: Boolean)
+
+/**
+ * 角标相关的几项（[KeyboardInputPreferences.cornerSettings]）：存着的是 [modes]、[longOnlyBubble]、[otherPagesCorners]；
+ * 后三项只在键盘上用的那份（[forSlideKeyboard]）里有值，不存盘。
+ */
+data class CornerSettings(
+    /** 每个键盘的角标方式（12-18，见 [CornerMode]）。 */
+    val modes: CornerModes = CornerModes(),
+    /**
+     * 「仅长按」的长按也带字母气泡（他 12-18 选「保留气泡」）：原来全局选「滑动＋字母气泡」、某个键盘又是「关」的老用户，
+     * 那个键盘长按一直是气泡＋角标，迁成「仅长按」后照旧。迁移时照原来的气泡开关定，新用户为假；设置页的卡和试一下照实画。
+     */
+    val longOnlyBubble: Boolean = false,
+    /** 数字、符号、注音、笔画键盘这些没有「键上手势」的页出不出角标：照原来的「上下滑输入符号」总开关，换算后不再改（12-18）。 */
+    val otherPagesCorners: Boolean = true,
+    /** 只在键盘上用的换算结果里为真：这个键盘角标「仅长按」，长按弹出两格（不存盘）。 */
+    val cornersOnLongPress: Boolean = false,
+    /** 只在键盘上用的那份里为真（四类键盘）：上下滑没有动作的方向滑出键松手按手指下的键（KeyButton 的 slideTaps）。 */
+    val vacantSlideTaps: Boolean = false,
+    /** 只在键盘上用的那份里有：被 [forSlideKeyboard] 按当前键盘改掉之前存着的三项，存盘时写回它们。 */
+    val slideStored: StoredCornerFields? = null,
+)
 
 /**
  * 键盘上用的那一份：只留 [keyboard] 这类键盘开着的那几样，其余滑动开关全关；角标照这个键盘的「输入角标」和 [CornerMode]：
@@ -522,10 +544,9 @@ fun KeyboardInputPreferences.forSlideKeyboard(keyboard: SlideKeyboard?): Keyboar
         // 输入角标关着时气泡照旧（气泡不是角标，原来关总开关的人长按照样弹气泡）；「仅长按」带不带气泡看 longOnlyBubble。
         letterLongPressMenu = if (mode == null) stored.letterLongPressMenu
             else mode == CornerMode.SWIPE_BUBBLE || mode == CornerMode.LONG_ONLY && longOnlyBubble,
-        cornersOnLongPress = corner && mode == CornerMode.LONG_ONLY,
         // 四类键盘上上下滑没有动作的方向不吞按键：滑出键松手按手指下的键（KeyButton 的 slideTaps，12-18）。
-        vacantSlideTaps = keyboard != null,
-        slideStored = stored,
+        cornerSettings = cornerSettings.copy(cornersOnLongPress = corner && mode == CornerMode.LONG_ONLY,
+            vacantSlideTaps = keyboard != null, slideStored = stored),
         keySlideMode = null,
     )
 }
