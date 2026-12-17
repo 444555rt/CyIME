@@ -377,11 +377,13 @@ fun SwipeableKeyButton(
     val letterSwipeLayout = letterSwipeAvailable(LocalFourteenKeyLayout.current,
         customLayout?.mergedGroups?.isNotEmpty() == true)
     val mergedLetterSwipeActive = letterSwipeLayout && inputPreferences.fourteenLetterSwipeActive
-    // 笔画辅助接没接管只影响打字键，而角标已经固定长按（cornersOnLongPress，选了笔画筛选就是）时也不影响：这两种情况都不读它。
-    // 读了就会在每个词的第一个字母、每次上屏时把 26 个字母键全部重组一遍，画出来却一模一样（12-15 平板 20261622）。
-    val liveStrokeSlide = if (isTypingKey && !inputPreferences.cornersOnLongPress) LocalStrokeAssistSlideActive.current else null
-    val strokeSlideOwnsDrag = if (liveStrokeSlide != null) (liveStrokeSlide && isTypingKey)
-        else (inputPreferences.strokeAssistSlideActive && !inputActions.englishLetters && !mergedLetterSwipeActive && isTypingKey)
+    val strokeOn = inputPreferences.strokeAssistSlideActive && !inputActions.englishLetters && !mergedLetterSwipeActive && isTypingKey
+    // 角标和笔画一起开（12-17 自由组合）：打拼音时那一笔由外层笔画手势在 Initial 阶段先接走（keyboardStrokeAssistGesture，
+    // 20dp 起），键自己不用知道在不在打拼音——上下滑照旧给角标，长按另外弹出上下两个角标，打拼音时也出得了符号。
+    // 不读 LocalStrokeAssistSlideActive：它跟着「在不在组词」变，读了每个词首、每次上屏整排字母键重组（12-15 平板 20261622，
+    // KeysStayPutWhenComposingStartsTest 每种组合都过）。
+    val strokeKeepsCorners = strokeOn && !inputPreferences.cornersOnLongPress
+    val strokeSlideOwnsDrag = strokeOn && inputPreferences.cornersOnLongPress
     // 这个键盘的键上滑动给了别的功能（笔画筛选、键盘手写、移动光标、关…，见 KeySlides）：打字键的角标一律改为长按弹出，
     // 空闲和打拼音时一样，不再「空闲出角标、打字时筛笔画」（他 12-13）。
     val nonCornerSlide = letterGlideOwnsDrag || t9GlideOwnsDrag || flick != null || strokeSlideOwnsDrag ||
@@ -636,7 +638,16 @@ fun SwipeableKeyButton(
             downPreviewText = if (downMenuLabel != null || boundMenuCorners.second != null) null else adapted.downPreviewText,
             blockUpSwipe = adapted.blockUpSwipe || upMenuLabel != null || boundMenuCorners.first != null,
             blockDownSwipe = adapted.blockDownSwipe || downMenuLabel != null || boundMenuCorners.second != null,
-        ) else adapted
+        )
+        // 角标 + 笔画：上下滑留给角标，长按再给一份上下两格（打拼音时上下滑归笔画，只剩长按出符号）。
+        else if (strokeKeepsCorners && adapted.longPressItems.isEmpty() && adapted.onLongPress == null)
+            adapted.withGlideCornerMenu(
+                menuUpper.takeIf { cornerSymbols || boundMenuCorners.first != null },
+                menuLower.takeIf { cornerSymbols || boundMenuCorners.second != null },
+                inputPreferences.symbolLongPressMs,
+            ).copy(onUp = adapted.onUp, onDown = adapted.onDown,
+                blockUpSwipe = adapted.blockUpSwipe, blockDownSwipe = adapted.blockDownSwipe)
+        else adapted
     }.let {
         if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.reverseSymbolSwipe) else it
     }

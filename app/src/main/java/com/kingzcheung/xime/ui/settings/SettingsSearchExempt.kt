@@ -45,6 +45,8 @@ internal object SettingsSearchExempt {
         "LayoutDisplaySettingsScreen.kt: keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE)" to
             { listOf(keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE)) },
         "GlidePractice.kt: mode.switchTitle" to { GlideContributeMode.entries.map { it.switchTitle } },
+        "KeySlideCards.kt: keyboard.searchKey()" to
+            { com.kingzcheung.xime.ui.keyboard.SlideKeyboard.entries.map { it.searchKey() } },
     )
 
     /** 标题是拼出来的、故意不进搜索的行 → 理由。 */

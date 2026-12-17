@@ -12,7 +12,7 @@ import com.kingzcheung.xime.settings.TapCode
  * 每个功能占的手势和时机（冲突就是同一个时机抢同一种手势，见 [SlideKeyboard.compatible]）：
  * - 角标：上下滑，任何时候。
  * - 光标：左右横扫（[keyboardSwipeHorizontal]，过 [KEYBOARD_SWIPE_CURSOR_START_DP]），任何时候。
- * - 笔画：任意方向短划，只在打拼音时（KeyboardView 的 strokeSlideOn）；那时角标改长按（KeyButton 的 liveStrokeSlide）。
+ * - 笔画：任意方向短划，只在打拼音时（KeyboardView 的 strokeSlideOn，外层先接走）；和角标一起开时长按另给上下两格（KeyButton 的 strokeKeepsCorners）。
  * - 手写：任意形状，只在没打拼音时起笔（[KeyboardInk.canStart]）。
  * - 滑行：一笔划过几个键，任何时候。
  * - 选字母：合并键左右短滑出左右字母；九键上下左右拂出字母。都是打字本身，任何时候。
@@ -389,8 +389,8 @@ fun KeyboardInputPreferences.toggleKeySlide(keyboard: SlideKeyboard, slide: KeyS
 
 /**
  * 键盘上用的那一份：只留 [keyboard] 这类键盘开着的那几样，其余滑动开关全关。没开角标的键盘角标改为长按弹出
- * （[KeyboardInputPreferences.cornersOnLongPress]）；开着角标又开着笔画时，角标只在打拼音时让给笔画（KeyButton 读
- * LocalStrokeAssistSlideActive），平时照样上下滑；开着角标又开着光标时上下滑归角标、左右横扫归光标（KeyboardView 的
+ * （[KeyboardInputPreferences.cornersOnLongPress]）；开着角标又开着笔画时，打拼音那一笔由外层笔画手势先接走，
+ * 平时照样上下滑出角标，长按另给上下两格（KeyButton 的 strokeKeepsCorners，不读在不在组词）；开着角标又开着光标时上下滑归角标、左右横扫归光标（KeyboardView 的
  * keyboardSwipeCursor 只认横向）。null（数字、符号页、注音、假名……）时所有键上滑动功能都关，角标照存着的方式。
  * 按键代码只读这一份，所以换键盘自动换规则，键盘之间不会互相锁。
  */
