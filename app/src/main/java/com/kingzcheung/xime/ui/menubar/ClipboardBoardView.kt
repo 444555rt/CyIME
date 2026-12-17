@@ -269,6 +269,7 @@ internal fun ConnectedClipboardBoard(
             prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
         },
         groups = groups, initialTabKey = targetTab,
+        phrasesMissingGroup = phrases && showControls && groups.groups.isEmpty(),
         initialPosition = resume,
         newCopyAt = pendingCopy.takeIf { normalBoard && targetTab == null },
         onCopyLocated = manager::acknowledgeBoardCopy,
@@ -449,6 +450,8 @@ internal fun ClipboardBoardView(
     groups: ClipboardGroupState = ClipboardGroupState(),
     /** Tab key to open on instead of 全部 / 图片 (back from the add / edit form). */
     initialTabKey: String? = null,
+    /** 工具栏点「常用语」打开但用户尚未建任何分组时，在「全部」顶上给一行新建分组提示（#1135）。 */
+    phrasesMissingGroup: Boolean = false,
     initialPosition: ClipboardBoardPosition? = null,
     newCopyAt: Long? = null,
     onCopyLocated: (Long) -> Unit = {},
@@ -933,6 +936,12 @@ internal fun ClipboardBoardView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalItemSpacing = 6.dp) {
                     if (incognito) item(key = "incognito", span = StaggeredGridItemSpan.FullLine) {
                         ClipboardIncognitoNotice(onIncognitoOff)
+                    }
+                    if (phrasesMissingGroup && searchQuery == null && groups.groups.isEmpty() &&
+                        (tab as? ClipboardTab.Category)?.filter == ClipboardFilter.ALL) {
+                        item(key = "phrases-no-group", span = StaggeredGridItemSpan.FullLine) {
+                            ClipboardPhrasesNoGroupNotice(onManageGroups?.let { manage -> { manage(null) } })
+                        }
                     }
                     if (full) item(key = "full", span = StaggeredGridItemSpan.FullLine) {
                         Text("固定和分组的记录占满了剪贴板，新复制的内容存不下。删掉一些后恢复。",
