@@ -302,9 +302,15 @@ object SchemaManager {
             FileLogger.i(TAG, "installPackageFromMarketDir: schemas before install: $before")
 
             var declaredOrder = emptyList<String>()
+            var packagePunctuation: String? = null
             val ok = installFromMarketToRime(context, packageId, staged) { defaults ->
                 topLevelSection(defaults, "schema_list")?.let { section ->
                     declaredOrder = runCatching { readEnabledSchemaList(section) }.getOrNull().orEmpty()
+                }
+                // 包里的 default.yaml 不覆盖 CyIME 的；只抽出它的标点表，包里方案的标点从它读（PackageDefaults）。
+                // CyIME 自己的内置方案集（builtin）就该用 CyIME 的标点，不另存。
+                if (packageId != SchemaManifestManager.BUILTIN_PACKAGE_ID) {
+                    packagePunctuation = runCatching { PackageDefaults.extract(defaults) }.getOrNull()
                 }
             }
             if (!ok) {
@@ -341,7 +347,10 @@ object SchemaManager {
                     unreadableFiles.any { File(getRimeDir(context), it).exists() })) {
                 return@withContext InstallFromDirResult(false, failureReason = parseFailures.joinToString("\n"))
             }
-            val installTargets = targetFiles - unreadableFiles.toSet()
+            val punctuationFile = packagePunctuation?.let { text ->
+                PackageDefaults.fileName(packageId).also { File(staged, it).writeText(text) }
+            }
+            val installTargets = targetFiles - unreadableFiles.toSet() + listOfNotNull(punctuationFile)
             val installedFiles = SchemaManifestManager.installStagedFiles(
                 context, packageId, displayName, version, fromMarket, staged, installTargets,
                 overwriteUserConfig = overwriteUserConfig,
@@ -396,6 +405,9 @@ object SchemaManager {
                 LanguagePreferences.enableForSchema(context, firstSchema)
             }
 
+            // 包的标点补丁跟着新装的方案写好（没变不写），接下来的部署就带上。
+            runCatching { PackageDefaults.sync(context) }
+                .onFailure { FileLogger.e(TAG, "installPackageFromMarketDir: package punctuation failed", it) }
             FileLogger.i(TAG, "installPackageFromMarketDir: success for $packageId, firstSchema=$firstSchema")
             InstallFromDirResult(success = true, newSchemaIds = newIds, unresolvedDeps = unresolved,
                 parseFailures = parseFailures, resourcesOnly = definitions.isEmpty(), keptExistingFiles = keptExisting)
@@ -638,6 +650,8 @@ object SchemaManager {
         return base == "default.yaml" ||
                base == "xime.yaml" ||
                base == "custom_phrase.txt" ||
+               // 包标点表的另存文件只由 CyIME 在导入时生成（PackageDefaults），包自己带的不收。
+               PackageDefaults.isPackageDefaultsFile(base) ||
                name.startsWith(".registry")
     }
 
@@ -1175,6 +1189,9 @@ object SchemaManager {
         val result = SchemaManifestManager.uninstallWithManifest(context, packageId)
         if (!result.success) return result
         SettingsPreferences.removeInstalledMarketId(context, packageId)
+        // 包的标点表随包删了：去掉指向它的补丁；同一方案还在别的包里的，改指那个包的。
+        runCatching { PackageDefaults.sync(context) }
+            .onFailure { FileLogger.e(TAG, "uninstallPackage: package punctuation failed", it) }
         val available = discoverSchemas(context).map { it.schemaId }.toSet()
         val previous = getEnabledSchemas(context)
         val remaining = previous.filter { it in available }

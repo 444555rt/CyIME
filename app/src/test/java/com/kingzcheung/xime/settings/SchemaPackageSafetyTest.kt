@@ -332,4 +332,33 @@ class SchemaPackageSafetyTest {
         assertEquals("my skin", File(rime, "xime.custom.yaml").readText())
         assertEquals(listOf("a.dict.yaml"), installed)
     }
+
+    // #1139：包里的 default.yaml 不覆盖 CyIME 的，只抽出标点表另存成包自己的文件，包里方案从它读；随包卸载。
+    @Test fun packagePunctuationIsKeptBesideAndRemovedWithThePackage() = runBlocking {
+        val defaults = "schema_list:\n  - schema: lince\nswitcher:\n  hotkeys: [F4]\npunctuator:\n  half_shape:\n    '/' : '/'\n"
+        val schema = "schema:\n  schema_id: lince\n  name: L\npunctuator:\n  half_shape:\n    __include: default:/punctuator/half_shape\n"
+        write("default.yaml", "ours")
+        zipPackage("import_full", "lince.schema.yaml" to schema, "default.yaml" to defaults,
+            // 包自己带的同名文件不收：这个名字只给 CyIME 抽出来的标点表用。
+            PackageDefaults.fileName("import_other") to "punctuator:\n  half_shape:\n    '/' : 'X'\n")
+        val result = SchemaManager.installPackageFromMarketDir(context, "import_full", "lince", switchEnabled = false)
+        assertTrue(result.failureReason, result.success)
+        assertEquals("ours", File(rime, "default.yaml").readText())
+        assertFalse(File(rime, PackageDefaults.fileName("import_other")).exists())
+        val kept = File(rime, PackageDefaults.fileName("import_full"))
+        assertEquals(PackageDefaults.extract(defaults), kept.readText())
+        assertFalse(kept.readText().contains("switcher"))
+        assertTrue(SchemaManifestManager.loadManifest(context, "import_full")!!.getJSONObject("files").has(kept.name))
+        val custom = File(rime, "lince.custom.yaml")
+        assertTrue(custom.readText().contains("${kept.name.removeSuffix(".yaml")}:/punctuator/half_shape"))
+        assertTrue(uninstall("import_full").success)
+        assertFalse(kept.exists())
+        PackageDefaults.sync(context)
+        assertFalse("卸载后不留指向已删文件的补丁", custom.exists() && custom.readText().contains(PackageDefaults.START))
+        // 只有方案列表、没有标点的 default.yaml（CyIME 专用包就是这样）不另存。
+        zipPackage("import_list", "other.schema.yaml" to "schema:\n  schema_id: other\n  name: O\n",
+            "default.yaml" to "schema_list:\n  - schema: other\n")
+        assertTrue(SchemaManager.installPackageFromMarketDir(context, "import_list", "other", switchEnabled = false).success)
+        assertFalse(File(rime, PackageDefaults.fileName("import_list")).exists())
+    }
 }
