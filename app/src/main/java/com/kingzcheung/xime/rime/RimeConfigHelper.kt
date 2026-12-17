@@ -23,6 +23,7 @@ object RimeConfigHelper {
     private const val ASSETS_RIME_DIR = "rime"
     /** app 固定的 default.custom.yaml 模板（assets 根，与 xime.yaml 并列，不随 submodule 分发）。 */
     private const val ASSETS_DEFAULT_CUSTOM = "default.custom.yaml"
+    /** 旧模板方案选单热键补 F4、Control+grave 的一次性标记；值沿用 1.16.13 内部包写过的键，跑过的设备不再重跑。 */
     private const val PREF_DEFAULT_CUSTOM_MIGRATED_V1 = "default_custom_slash_hotkeys_v1"
     private const val BUFFER_SIZE = 8192
 
@@ -1119,7 +1120,6 @@ object RimeConfigHelper {
             var content = target.readText()
             var changed = false
             if (!prefs.getBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, false)) {
-                migrateLegacySlashPunctuation(content)?.let { content = it; changed = true }
                 migrateLegacySwitcherHotkeys(content)?.let { content = it; changed = true }
                 prefs.edit().putBoolean(PREF_DEFAULT_CUSTOM_MIGRATED_V1, true).apply()
             }
@@ -1133,60 +1133,7 @@ object RimeConfigHelper {
     }
 
     /**
-     * 一次性迁移旧版 default.custom.yaml 模板遗留的半角斜杠映射：
-     * 仅在 `punctuator/half_shape` 中同时存在 `"\\": {commit: "、"}` 时，把旧模板的
-     * `"/": {commit: "、"}` 修正为 `"/": {commit: "/"}`，避免导入原版 rime_ice 等方案后打 `/` 出 `、`。
-     * 用户自己改成列表/其他值或非旧模板格式时不动，返回 null。
-     */
-    internal fun migrateLegacySlashPunctuation(text: String): String? {
-        val sep = if (text.contains("\r\n")) "\r\n" else "\n"
-        val lines = text.lines().toMutableList()
-        var inPunctuator = false
-        var punctuatorIndent = -1
-        var inHalfShape = false
-        var halfShapeIndent = -1
-        var slashIdx = -1
-        var hasBackslashDunhao = false
-        val slashPattern = Regex("""^(\s*)"/"\s*:\s*\{\s*commit\s*:\s*"、"\s*\}(\s*(?:#.*)?)$""")
-        val backslashPattern = Regex("""^\s*"\\\\"\s*:\s*\{\s*commit\s*:\s*"、"\s*\}\s*(?:#.*)?$""")
-
-        for (i in lines.indices) {
-            val line = lines[i]
-            val trimmed = line.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-            val indent = line.takeWhile { it == ' ' }.length
-            if (inPunctuator && indent <= punctuatorIndent) {
-                inPunctuator = false
-                inHalfShape = false
-            }
-            if (!inPunctuator) {
-                if (trimmed == "punctuator:") {
-                    inPunctuator = true
-                    punctuatorIndent = indent
-                }
-                continue
-            }
-            if (inHalfShape && indent <= halfShapeIndent) {
-                inHalfShape = false
-            }
-            if (!inHalfShape) {
-                if (trimmed.startsWith("half_shape:")) {
-                    inHalfShape = true
-                    halfShapeIndent = indent
-                }
-                continue
-            }
-            if (slashIdx < 0 && slashPattern.matches(line)) slashIdx = i
-            if (backslashPattern.matches(line)) hasBackslashDunhao = true
-        }
-        if (slashIdx < 0 || !hasBackslashDunhao) return null
-        val match = slashPattern.matchEntire(lines[slashIdx]) ?: return null
-        lines[slashIdx] = """${match.groupValues[1]}"/": {commit: "/"}${match.groupValues[2]}"""
-        return lines.joinToString(sep)
-    }
-
-    /**
-     * 一次性迁移旧版 default.custom.yaml 模板遗留的 `switcher/hotkeys`：
+     * 一次性迁移旧版 default.custom.yaml 模板遗留的 `switcher/hotkeys`（#1121）：
      * 仅当 `hotkeys` 列表完全等于旧模板的 `["Control+0", "Shift+Control+0"]`（说明用户未手工改过）时，
      * 补入 Rime 标准默认热键 `F4` 与 `Control+grave`；用户自行改过的列表原样保留。
      */
