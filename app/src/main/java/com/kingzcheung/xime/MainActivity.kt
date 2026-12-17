@@ -63,8 +63,12 @@ class MainActivity : ComponentActivity() {
         com.kingzcheung.xime.platform.ImeEnableRecovery.handleRestoreShortcut(this, intent)
         // 键盘菜单「设置」带的是首页（main），回到设置首页；长按跳转带具体页面。没带页面的不动导航。
         // 插件授权页：冷启动走 initialPluginId，已打开时直接进该插件的详情页；面板里的「设置」直接进设置页。
+        val stylusSettingsRoute = if (intent.action == ACTION_STYLUS_HANDWRITING_SETTINGS) {
+            com.kingzcheung.xime.ui.settings.SettingsRoutes.Handwriting
+        } else null
         (intent.getStringExtra("open_plugin_id")?.let { pluginLaunchRoute(it, intent.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false)) }
-            ?: intent.getStringExtra("open_fragment"))?.let { route ->
+            ?: intent.getStringExtra("open_fragment")
+            ?: stylusSettingsRoute)?.let { route ->
             settingsNavigationRequest = SettingsNavigationRequest(
                 route, (settingsNavigationRequest?.id ?: 0) + 1,
             )
@@ -73,6 +77,7 @@ class MainActivity : ComponentActivity() {
     
     companion object {
         private const val TAG = "MainActivity"
+        private const val ACTION_STYLUS_HANDWRITING_SETTINGS = "android.view.inputmethod.action.STYLUS_HANDWRITING_SETTINGS"
         /** A real permission dialog takes the user longer than this to answer. */
         private const val NO_DIALOG_MS = 500L
 
@@ -201,6 +206,9 @@ class MainActivity : ComponentActivity() {
         }
         
         val openFragment = intent?.getStringExtra("open_fragment")
+            ?: if (intent?.action == ACTION_STYLUS_HANDWRITING_SETTINGS) {
+                com.kingzcheung.xime.ui.settings.SettingsRoutes.Handwriting
+            } else null
         val openPluginId = intent?.getStringExtra("open_plugin_id")
         val openPluginSettings = intent?.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false) == true
         // 启动广告彩蛋（默认关）：只在正常打开设置时放，分享文件、跳到具体页面时不挡。

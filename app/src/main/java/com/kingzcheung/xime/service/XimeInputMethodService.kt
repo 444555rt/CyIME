@@ -1356,23 +1356,44 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             override val enabled: Boolean get() = SettingsPreferences.getPrefsPublic(this@XimeInputMethodService)
                 .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.STYLUS_FIELD_HANDWRITING_KEY, true)
             override fun fieldAllowsInk() = penTextField(currentInputEditorInfo)
+            override fun inputTypeAllowsInk(inputType: Int) = penInputTypeAllowsInk(inputType) && !editorInputPolicy.locksNativeInput
+            override fun activeLanguage(): com.kingzcheung.xime.settings.InputLanguage =
+                if (uiState.value.isAsciiMode) com.kingzcheung.xime.settings.InputLanguage.ENGLISH else uiState.value.inputProfile.language
             override val pauseMs: Long get() = (SettingsPreferences.getPrefsPublic(this@XimeInputMethodService)
                 .getFloat("handwriting_pause_seconds_v2", 0.5f).coerceIn(0.1f, 2.5f) * 1000).toLong()
             @RequiresApi(33) override fun window(): android.view.Window? = stylusHandwritingWindow
+            override fun requestEditorLayout() { requestStylusEditorLayout() }
+            override fun editorSnapshot(): StylusEditorSnapshot = buildStylusEditorSnapshot()
+            override suspend fun performGesture(plan: StylusGesturePlan): Boolean = performStylusGesturePlan(plan)
+            override suspend fun performInsertTextGesture(point: ScreenPoint, text: String): Boolean =
+                performStylusInsertText(point, text)
             override fun commit(text: String) { currentInputConnection?.commitText(text, 1) }
             @RequiresApi(33) override fun finish() { finishStylusHandwriting() }
+            @RequiresApi(33) override fun finishConnectionless(text: CharSequence) {
+                if (com.kingzcheung.xime.platform.AndroidPlatform.connectionlessStylusHandwriting) {
+                    finishConnectionlessStylusHandwriting(text)
+                } else {
+                    finishStylusHandwriting()
+                }
+            }
         })
     }
 
-    /** 能用笔写字的输入框：普通文字框，不是密码、号码、日期，也不是被锁成只能打英文的框。 */
+    /** 能用笔写字的输入框：普通文字框，不是密码、号码、日期，没显式禁手写，也不是被锁成只能打英文的框。 */
     private fun penTextField(info: EditorInfo?): Boolean {
-        val type = info?.inputType ?: return false
+        val editor = info ?: return false
+        if (com.kingzcheung.xime.platform.AndroidPlatform.connectionlessStylusHandwriting && !editor.isStylusHandwritingEnabled) {
+            return false
+        }
+        return penInputTypeAllowsInk(editor.inputType) && !editorInputPolicy.locksNativeInput
+    }
+
+    private fun penInputTypeAllowsInk(type: Int): Boolean {
         if (type and android.text.InputType.TYPE_MASK_CLASS != android.text.InputType.TYPE_CLASS_TEXT) return false
         val variation = type and android.text.InputType.TYPE_MASK_VARIATION
-        if (variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) return false
-        return !editorInputPolicy.locksNativeInput
+        return variation != android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD &&
+            variation != android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD &&
+            variation != android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
     }
 
     /** 系统告诉我们输入框是用什么点开的（Android 14 起；在 onStartInput 之后、onStartInputView 之前）。 */
@@ -1402,12 +1423,130 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         return started
     }
 
+    @RequiresApi(35)
+    override fun onStartConnectionlessStylusHandwriting(
+        inputType: Int,
+        cursorAnchorInfo: CursorAnchorInfo?,
+    ): Boolean {
+        if (directBootLocked) return false
+        val started = stylusFieldInk?.startConnectionless(inputType, cursorAnchorInfo) == true
+        FileLogger.w(TAG, "stylus connectionless handwriting start=$started")
+        return started
+    }
+
     @RequiresApi(33)
     override fun onFinishStylusHandwriting() {
         super.onFinishStylusHandwriting()
         if (directBootLocked) return
         stylusFieldInk?.finished()
     }
+
+    private fun requestStylusEditorLayout() {
+        val connection = currentInputConnection ?: return
+        runCatching {
+            when {
+                AndroidPlatform.cursorAnchorLines -> connection.requestCursorUpdates(
+                    InputConnection.CURSOR_UPDATE_IMMEDIATE,
+                    InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS or
+                        InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                        InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
+                        InputConnection.CURSOR_UPDATE_FILTER_VISIBLE_LINE_BOUNDS,
+                )
+                AndroidPlatform.cursorAnchorFilter -> connection.requestCursorUpdates(
+                    InputConnection.CURSOR_UPDATE_IMMEDIATE,
+                    InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS or
+                        InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                        InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS,
+                )
+                else -> connection.requestCursorUpdates(InputConnection.CURSOR_UPDATE_IMMEDIATE)
+            }
+        }
+    }
+
+    private fun buildStylusEditorSnapshot(): StylusEditorSnapshot {
+        if (!AndroidPlatform.handwritingGestures) return StylusEditorSnapshot()
+        val supported = StylusGestureFrameworkBridge.supportedKinds(currentInputEditorInfo)
+        if (supported.isEmpty()) return StylusEditorSnapshot()
+        val anchor = stylusFieldInk?.latestAnchorInfo
+        val visibleLines = if (anchor != null && AndroidPlatform.cursorAnchorLines) {
+            runCatching { StylusGestureFrameworkBridge.visibleLinesOnScreen(anchor) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val caret = anchor?.let { runCatching { resolveHardwareCursorAnchor(it) }.getOrNull() }
+            ?.let { ScreenRect(it.left, it.top, it.right, it.bottom) }
+        val editorBounds = anchor?.let { runCatching { resolveHardwareEditorBounds(it) }.getOrNull() }
+            ?.let { ScreenRect(it.left, it.top, it.right, it.bottom) }
+        val ic = currentInputConnection
+        val before = runCatching { ic?.getTextBeforeCursor(32, 0) }.getOrNull()
+        val after = runCatching { ic?.getTextAfterCursor(32, 0) }.getOrNull()
+        val hasText = visibleLines.isNotEmpty() || !before.isNullOrEmpty() || !after.isNullOrEmpty()
+        return StylusEditorSnapshot(
+            supported = supported,
+            visibleLines = visibleLines,
+            caret = caret,
+            editorBounds = editorBounds,
+            hasExistingText = hasText,
+            hasTextAfterCursor = !after.isNullOrEmpty(),
+        )
+    }
+
+    private suspend fun performStylusGesturePlan(plan: StylusGesturePlan): Boolean {
+        if (!AndroidPlatform.handwritingGestures) return false
+        val ic = currentInputConnection ?: return false
+        val primary = StylusGestureFrameworkBridge.buildGesture(plan) ?: return false
+        if (executeFrameworkHandwritingGesture(ic, primary) == InputConnection.HANDWRITING_GESTURE_RESULT_SUCCESS) {
+            requestStylusEditorLayout()
+            return true
+        }
+        if (plan is StylusGesturePlan.RemoveSpace && plan.fallbackJoinPoint != null) {
+            val fallback = StylusGestureFrameworkBridge.buildGesture(StylusGesturePlan.JoinOrSplit(plan.fallbackJoinPoint))
+                ?: return false
+            if (executeFrameworkHandwritingGesture(ic, fallback) == InputConnection.HANDWRITING_GESTURE_RESULT_SUCCESS) {
+                requestStylusEditorLayout()
+                return true
+            }
+        }
+        return false
+    }
+
+    private suspend fun performStylusInsertText(point: ScreenPoint, text: String): Boolean {
+        if (!AndroidPlatform.handwritingGestures || text.isEmpty()) return false
+        val ic = currentInputConnection ?: return false
+        val gesture = StylusGestureFrameworkBridge.buildGesture(
+            StylusGesturePlan.InsertHandwrittenText(point),
+            insertedText = text,
+        ) ?: return false
+        if (executeFrameworkHandwritingGesture(ic, gesture) == InputConnection.HANDWRITING_GESTURE_RESULT_SUCCESS) {
+            StylusGestureFrameworkBridge.applyWordSpaceBalanceIfNeeded(ic, text)
+            requestStylusEditorLayout()
+            return true
+        }
+        return false
+    }
+
+    @RequiresApi(34)
+    private suspend fun executeFrameworkHandwritingGesture(
+        connection: InputConnection,
+        gesture: android.view.inputmethod.HandwritingGesture,
+    ): Int = kotlinx.coroutines.withTimeoutOrNull(400L) {
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+            val launched = runCatching {
+                connection.performHandwritingGesture(
+                    gesture,
+                    androidx.core.content.ContextCompat.getMainExecutor(this@XimeInputMethodService),
+                ) { code ->
+                    if (done.compareAndSet(false, true) && cont.isActive) {
+                        cont.resume(code) {}
+                    }
+                }
+            }.isSuccess
+            if (!launched && done.compareAndSet(false, true) && cont.isActive) {
+                cont.resume(InputConnection.HANDWRITING_GESTURE_RESULT_FAILED) {}
+            }
+        }
+    } ?: InputConnection.HANDWRITING_GESTURE_RESULT_UNKNOWN
     internal val japaneseInputController = JapaneseInputController(this)
 
     internal val textCommit = ImeTextCommit(this)
@@ -5511,6 +5650,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onStartInput(attribute, restarting)
         keyRouter.selectedEnglishCompletion.clear()
         digitSeparatorGuess.reset()
+        if (!restarting) stylusFieldInk?.onStartInput()
         editorStartedAt = android.os.SystemClock.uptimeMillis()
         resolveNullEditorKeyHold(attribute)
         val preview = KeyboardPanelLaunch.isPreview(attribute, packageName)
@@ -6087,6 +6227,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo) {
         if (directBootLocked) return
+        stylusFieldInk?.onCursorAnchorInfo(info)
         if (cursorLinePending) {
             cursorLinePending = false
             val ic = currentInputConnection

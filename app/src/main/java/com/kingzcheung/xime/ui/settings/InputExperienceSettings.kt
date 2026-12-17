@@ -514,7 +514,7 @@ internal fun InputExperienceSettings(
                 settings = settings.copy(penAutoHandwriting = it); settings.save(context)
             }
             PenSwitchRow("输入框上直接用笔写",
-                "不弹键盘，用笔在输入框上写字，停笔后直接上屏。" + stylusFieldStatus(context),
+                "不弹键盘，用笔在输入框上写字，停笔后直接上屏；支持横划或涂抹删字、竖线分词合词、∨ 插入空格或补字、⌒ 合词、圈选。" + stylusFieldStatus(context),
                 settings.stylusFieldHandwriting, "stylus-field-handwriting") {
                 settings = settings.copy(stylusFieldHandwriting = it); settings.save(context)
             }

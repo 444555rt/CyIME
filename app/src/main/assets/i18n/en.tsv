@@ -5572,3 +5572,4 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 开\n关	Opt
 内置预设	Built-in presets
 我的预设	My presets
+不弹键盘，用笔在输入框上写字，停笔后直接上屏；支持横划或涂抹删字、竖线分词合词、∨ 插入空格或补字、⌒ 合词、圈选。	Write directly in text fields with a stylus without opening the keyboard; supports strikethrough/scribble delete, vertical split/join, ∨ insert space or text, ⌒ join, and circle select.
