@@ -19,11 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.SchemaManager
+import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.KeyGesturePlan
 import com.kingzcheung.xime.ui.keyboard.KeyGestureSample
@@ -31,18 +34,32 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyOutcome
 import com.kingzcheung.xime.ui.keyboard.KeySlide
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
+import com.kingzcheung.xime.ui.keyboard.SlideLayout
+import com.kingzcheung.xime.ui.keyboard.defaultSchema
 import com.kingzcheung.xime.ui.keyboard.keyGestureSample
 import com.kingzcheung.xime.ui.keyboard.label
 import com.kingzcheung.xime.ui.keyboard.planKeyGestures
+import com.kingzcheung.xime.ui.keyboard.shownLayout
 
 /**
  * 设置页画「这个键按下、上滑、下滑、长按各出什么」的地方（他 12-18）：字全由 [planKeyGestures] 算，不手写。
  * 键面画真键（[keyGestureSample]）：上方角标在右上、下方角标在左下，和键盘上一样。
  */
 @Composable
-internal fun rememberKeyGestureSample(keyboard: SlideKeyboard): KeyGestureSample {
+internal fun rememberKeyGestureSample(keyboard: SlideKeyboard, schemaId: String = keyboard.defaultSchema): KeyGestureSample {
     val version by KeysConfigHelper.configVersion.collectAsState()
-    return remember(keyboard, version) { keyGestureSample(keyboard) }
+    return remember(keyboard, schemaId, version) { keyGestureSample(keyboard, schemaId) }
+}
+
+/** 这类键盘拿哪个布局举例、列哪几样手势：看正在用的和启用着的方案（[shownLayout]）。 */
+@Composable
+internal fun rememberSlideLayout(keyboard: SlideKeyboard): SlideLayout {
+    val context = LocalContext.current
+    val version by KeysConfigHelper.configVersion.collectAsState()
+    return remember(keyboard, version) {
+        keyboard.shownLayout(SettingsPreferences.getCurrentSchema(context),
+            runCatching { SchemaManager.getEnabledSchemas(context) }.getOrDefault(emptyList()))
+    }
 }
 
 /**

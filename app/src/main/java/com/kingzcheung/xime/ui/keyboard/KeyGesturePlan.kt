@@ -2,7 +2,12 @@ package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.settings.FourteenKeySymbols
+import com.kingzcheung.xime.settings.GestureDef
+import com.kingzcheung.xime.settings.InputModes
+import com.kingzcheung.xime.settings.InputProfiles
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.LayoutFeatures
+import com.kingzcheung.xime.settings.MergedKeySymbols
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 
 /**
@@ -51,7 +56,7 @@ data class KeyGesturePlan(
 
 /**
  * 设置页拿来举例的那个真键。[upper]/[lower] 是上屏的字（和键面上画的一样），[bubble] 是这个键的字母气泡
- * （开「滑动＋字母气泡」或滑行时长按弹的那一排，第一个是默认），[flick] 是九键拂动左、上、右、下四个方向的字母。
+ * （开「滑动＋字母气泡」或滑行时长按弹的那一排，先后和键盘上一样），[flick] 是九键拂动左、上、右、下四个方向的字母。
  */
 data class KeyGestureSample(
     val label: String,
@@ -61,7 +66,14 @@ data class KeyGestureSample(
     val bubble: List<String> = emptyList(),
     val bubbleDefault: String? = null,
     val flick: List<String?> = emptyList(),
+    /** 左右滑出的两个字母；布局不支持左右滑选字母的双字母键（内置 17/18 键）是 null。 */
     val pair: Pair<String, String>? = null,
+    /** 键上有两个字母：整键拖动不归滑行、键上手写。 */
+    val twoLetters: Boolean = pair != null,
+    /** 长按打的是这个语言自己的字母（德语 ü、韩语 ㅃ，[com.kingzcheung.xime.settings.BaseInput.longPress]）：总是先出它们。 */
+    val letterLongPress: Boolean = false,
+    /** 键在键盘右半边：长按那一排从右往左排。 */
+    val rightHalf: Boolean = false,
 )
 
 /**
@@ -106,7 +118,7 @@ private fun SlideSet.verticalFeature(keyboard: SlideKeyboard, composing: Boolean
 
 /**
  * 存着的设置（设置页那份）下，[keyboard] 上的 [key] 四个手势各出什么。[composing]：正在打拼音（笔画只在这时接手）。
- * 和 KeyButton 同一套判断（[keySwipeRoute] → 角标方式 → 方向对调），只看普通打字键：自定义按键动作、外语变音键、
+ * 和 KeyButton 同一套判断（[keySwipeRoute] → 角标方式 → 方向对调），只看普通打字键：自定义按键动作、
  * 空格两侧的标点不在这里。
  */
 fun KeyboardInputPreferences.planKeyGestures(
@@ -114,11 +126,23 @@ fun KeyboardInputPreferences.planKeyGestures(
     key: KeyGestureSample,
     composing: Boolean = false,
 ): KeyGesturePlan {
+    val plan = planLeftToRight(keyboard, key, composing)
+    val menu = plan.longPress
+    // 右半边的键往左展开（KeyboardKeyMetrics.longPressMenuOrder）；九键那一排固定先后。
+    return if (!key.rightHalf || keyboard == SlideKeyboard.T9 || menu !is KeyOutcome.Popup) plan
+        else plan.copy(longPress = menu.copy(items = menu.items.reversed()))
+}
+
+private fun KeyboardInputPreferences.planLeftToRight(
+    keyboard: SlideKeyboard,
+    key: KeyGestureSample,
+    composing: Boolean,
+): KeyGesturePlan {
     val kp = forSlideKeyboard(keyboard)
     val slides = keySlides[keyboard]
     val english = keyboard == SlideKeyboard.OTHER_LETTERS
     val t9 = keyboard == SlideKeyboard.T9
-    val singleLetter = !t9 && key.pair == null
+    val singleLetter = !t9 && !key.twoLetters
     // KeyboardLayout 的 LocalLetterGlide：这个键盘开着滑行或键盘手写（字母键都打开长按气泡）；单个字母键的拖动才归它。
     val localLetterGlide = !t9 && (english && kp.glideTyping || keyboard == SlideKeyboard.CHINESE_LETTERS && kp.chineseGlideTyping ||
         !english && kp.keyboardHandwriting)
@@ -138,7 +162,7 @@ fun KeyboardInputPreferences.planKeyGestures(
     val strokeTakes = composing && strokeOn
     val feature = slides.verticalFeature(keyboard, composing)
     // 字母气泡：开「滑动＋字母气泡」或这个键盘开着滑行（26 键滑行时 LocalLetterGlide 也打开气泡；九键滑行另有一排）。
-    val bubbleShown = key.bubble.isNotEmpty() && (kp.letterLongPressMenu || localLetterGlide || t9Glide)
+    val bubbleShown = key.bubble.isNotEmpty() && (kp.letterLongPressMenu || localLetterGlide || t9Glide || key.letterLongPress)
     val bubble = if (bubbleShown) key.bubble else emptyList()
     val bubbleDefault = key.bubbleDefault ?: bubble.firstOrNull()
     // 「无」不吞按键（KeyButton 的 slideTaps，12-18）：没有动作的上下方向滑出键松手按手指下的键。
@@ -174,7 +198,8 @@ fun KeyboardInputPreferences.planKeyGestures(
         }
         val menuCorners = if (corners) listOfNotNull(upper, lower?.takeIf { it != upper }) else emptyList()
         val longPress = when {
-            t9Glide && bubble.isNotEmpty() -> {
+            // 长按本来就打字的键：角标排在字母后面，默认还是字母。
+            (t9Glide || key.letterLongPress) && bubble.isNotEmpty() -> {
                 val items = (bubble + menuCorners).distinct()
                 KeyOutcome.Popup(items, bubbleDefault ?: items.first())
             }
@@ -201,7 +226,10 @@ fun KeyboardInputPreferences.planKeyGestures(
     var topSlot: KeyOutcome = upper?.let { KeyOutcome.Commit(it) } ?: KeyOutcome.None
     val bottomSlot: KeyOutcome = lower?.let { KeyOutcome.Commit(it) } ?: KeyOutcome.None
     var longPress: KeyOutcome = KeyOutcome.None
-    if (longPressInput && upper != null) {
+    if (key.letterLongPress) {
+        // 长按本来就打字的键：三种滑动方式都一样，上下滑照出角标，长按只出字母。
+        longPress = KeyOutcome.Popup(bubble, bubbleDefault ?: bubble.first())
+    } else if (longPressInput && upper != null) {
         longPress = KeyOutcome.Commit(upper)
         topSlot = KeyOutcome.None
     } else if (!longPressInput && bubble.isNotEmpty()) {
@@ -226,36 +254,51 @@ fun KeyboardInputPreferences.planKeyGestures(
 const val SLIDE_TAP = "按松手处的键"
 
 /**
- * 设置页举例用的真键（他 12-18：26 键 w、九键 2、14 键 qw）。角标取键盘现在用的那一套（含自定义）；
- * 读不到（配置还没载入）时用预设。
+ * 设置页举例用的真键（他 12-18）：从 [schemaId] 那个布局的键盘上取（不用先切过去），角标是键盘现在用的那一套（含自定义）；
+ * 读不到（配置还没载入）时用预设。26 键用 w，合并键用第一个双字母键（14 键 qw、17/18 键和自建十八键 we），九键用 2，
+ * 没有 w 的键盘（俄语、韩语）用第一个上下角标都有的键。
  */
-fun keyGestureSample(keyboard: SlideKeyboard): KeyGestureSample = when (keyboard) {
-    SlideKeyboard.CHINESE_LETTERS, SlideKeyboard.OTHER_LETTERS -> {
-        val ascii = keyboard == SlideKeyboard.OTHER_LETTERS
-        val gesture = runCatching { KeysConfigHelper.getKeyGesture("w", ascii) }.getOrNull()
-        val upper = runCatching { symbolInputValue(KeysConfigHelper.getSwipeUpCommitValue("w", ascii),
-            KeysConfigHelper.getSwipeUpAction("w", ascii)) }.getOrNull()
-            ?: QwertySwipeSymbols.up(ascii)["w"]
-        val lower = gesture?.swipeDown?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action) }
-            ?: QwertySwipeSymbols.down(ascii)["w"]
-        val bubble = gesture?.longPress?.values?.map { it.label }?.filter { it.isNotEmpty() }.orEmpty()
-            .ifEmpty { listOf("w", "W") }
-        KeyGestureSample("w", "w", upper, lower, bubble, bubbleDefault = "w")
-    }
-    SlideKeyboard.MERGED -> {
-        val gesture = runCatching { KeysConfigHelper.getKeyGesture("qw", false) }.getOrNull()
-            ?.takeIf { it.swipeUp != null || it.swipeDown != null }
-        val upper = gesture?.swipeUp?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action) } ?: FourteenKeySymbols.up["qw"]
-        val lower = gesture?.swipeDown?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action) } ?: FourteenKeySymbols.down["qw"]
-        KeyGestureSample("qw", "q", upper, lower, listOf("q", "w", "Q", "W"), bubbleDefault = "q", pair = "q" to "w")
-    }
-    SlideKeyboard.T9 -> {
+fun keyGestureSample(keyboard: SlideKeyboard, schemaId: String = keyboard.defaultSchema): KeyGestureSample {
+    if (keyboard == SlideKeyboard.T9) {
         val gesture = runCatching { KeysConfigHelper.getT9KeyGesture("2") }.getOrNull()
         val upper = gesture?.swipeUp?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action ?: GestureAction.COMMIT) } ?: "2"
         val lower = gesture?.swipeDown?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action) }
-        KeyGestureSample("ABC", "2", upper, lower, t9LongPressMenu(listOf("a", "b", "c"), "2"), bubbleDefault = "2",
+        return KeyGestureSample("ABC", "2", upper, lower, t9LongPressMenu(listOf("a", "b", "c"), "2"), bubbleDefault = "2",
             flick = listOf("A", "B", "C", null))
     }
+    val ascii = schemaId == InputModes.ENGLISH
+    val profile = InputProfiles.current(schemaId)
+    val merged = keyboard == SlideKeyboard.MERGED
+    val rows = runCatching { KeysConfigHelper.getKeyRows(schemaId, ascii) }.getOrNull().orEmpty()
+        .takeIf { r -> r.isNotEmpty() && (!merged || r.any { row -> row.any { it.length > 1 } }) }
+        ?: if (merged) FourteenKeySymbols.rows else QwertySwipeSymbols.rows.map { row -> row.map { it.toString() } }
+    val cells = rows.flatten().filter { it.isNotEmpty() && it != ";" }
+    fun gesture(key: String) = runCatching { KeysConfigHelper.previewKeyGesture(schemaId, key, ascii) }.getOrNull()
+        ?.takeIf { it.swipeUp != null || it.swipeDown != null }
+    fun corner(def: GestureDef?) = def?.let { symbolInputValue(it.value.ifEmpty { it.label }, it.action) }
+    fun hasBoth(key: String) = gesture(key)?.let { corner(it.swipeUp) != null && corner(it.swipeDown) != null } == true
+    val key = if (merged) cells.filter { it.length > 1 }.let { pairs -> pairs.firstOrNull { !inRightHalf(rows, it) } ?: pairs.first() }
+        else "w".takeIf { it in cells } ?: cells.firstOrNull(::hasBoth) ?: cells.first()
+    val config = gesture(key)
+    val upper = if (config != null) corner(config.swipeUp) else if (merged) MergedKeySymbols.up(cells)[key] else QwertySwipeSymbols.up(ascii)[key]
+    val lower = if (config != null) corner(config.swipeDown) else if (merged) MergedKeySymbols.down(cells)[key] else QwertySwipeSymbols.down(ascii)[key]
+    val labels = if (config == null) key.map { it.toString() } + key.map { it.uppercase() }
+        else config.longPress?.takeIf { it.display == "bubble" }?.values?.map { it.label }?.filter { it.isNotEmpty() }.orEmpty()
+    val letterLongPress = !ascii && labels.isNotEmpty() && LayoutFeatures.baseInput(profile).longPress
+    // 键盘上大写排在手指底下（默认项），其余往后排：同一个 [letterMenuCenterItems]。
+    val lead = if (letterLongPress) emptyList() else letterMenuCenterItems(key, labels, false, "")
+    return KeyGestureSample(config?.tap?.label?.takeIf { it.isNotEmpty() } ?: key,
+        config?.tap?.value?.takeIf { it.isNotEmpty() } ?: key.take(1), upper, lower, (lead + labels).distinct(),
+        bubbleDefault = lead.firstOrNull() ?: labels.firstOrNull(),
+        pair = if (key.length == 2 && KeySlide.KEY_LETTERS in keyboard.featuresOn(profile, ascii)) key.take(1) to key.drop(1) else null,
+        twoLetters = key.length > 1, letterLongPress = letterLongPress, rightHalf = inRightHalf(rows, key))
+}
+
+/** 这个键的中心在不在键盘右半边（双字母键按两格宽算）：在的话长按那一排往左展开，默认项在最右。 */
+private fun inRightHalf(rows: List<List<String>>, key: String): Boolean {
+    val row = rows.firstOrNull { key in it } ?: return false
+    val before = row.takeWhile { it != key }.sumOf { it.length }
+    return (before + key.length / 2f) / row.sumOf { it.length } > 0.5f
 }
 
 /** 门禁测试用：每个打字键把最后挂上的手势报出来（键名、手势）。平时为 null。 */

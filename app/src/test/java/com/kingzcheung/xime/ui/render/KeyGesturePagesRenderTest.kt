@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.*
 import com.kingzcheung.xime.ui.settings.*
 import org.junit.Assert.assertEquals
@@ -90,5 +91,27 @@ class KeyGesturePagesRenderTest {
         rule.onNodeWithTag("key-gesture-t9:KEY_LETTERS").assertExists()
         rule.onNodeWithText("拂动选字母").assertExists()
         shot("key-gesture-page-t9")
+    }
+
+    /** 12-18：正在用内置 17 键时，合并键那一页拿 17 键自己的键举例，不列它做不到的「左右滑选字母」。 */
+    @Test fun seventeenKeyPageShowsItsOwnKeyAndHidesLetterSlide() {
+        KeysConfigHelper.loadConfig(rule.activity)
+        AppFonts.initialize(rule.activity)
+        KeyboardInputPreferences().save(rule.activity)
+        SettingsPreferences.setCurrentSchema(rule.activity, "pinyin_17jian")
+        rule.setContent {
+            MaterialTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { KeyGestureSettingsSections() }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("gesture-keyboard:MERGED").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(listOf("we", "2", "@"), texts("corner-mode-plan-merged:SWIPE").take(3))
+        rule.onNodeWithTag("key-gesture-merged:CORNER").assertExists()
+        rule.onNodeWithTag("key-gesture-merged:KEY_LETTERS").assertDoesNotExist()
+        shot("key-gesture-page-17")
     }
 }

@@ -1,7 +1,11 @@
 package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.settings.InputLanguage
+import com.kingzcheung.xime.settings.InputModes
 import com.kingzcheung.xime.settings.InputProfile
+import com.kingzcheung.xime.settings.InputProfiles
+import com.kingzcheung.xime.settings.LayoutFeature
+import com.kingzcheung.xime.settings.LayoutFeatures
 import com.kingzcheung.xime.settings.LayoutTraits
 import com.kingzcheung.xime.settings.TapCode
 
@@ -143,6 +147,62 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
             }
         }
     }
+}
+
+/**
+ * 这类键盘的选项里，[profile] 的布局真能用的那几样（12-18）：由布局自己声明（[LayoutFeatures]），不看布局名字。
+ * 只管布局做不做得到；输入方案不归那个功能管的（五笔没有笔画筛选）照旧列着。
+ */
+fun SlideKeyboard.featuresOn(profile: InputProfile, asciiMode: Boolean): List<KeySlide> {
+    val traits = LayoutTraits.of(profile.layout)
+    fun can(feature: LayoutFeature) = LayoutFeatures.decide(feature, profile.scheme, traits).let { it.supported || !it.schemeApplies }
+    return features.filter { slide ->
+        when (slide) {
+            KeySlide.CORNER -> can(LayoutFeature.KEY_CORNERS)
+            KeySlide.CURSOR -> can(LayoutFeature.KEY_CURSOR)
+            KeySlide.KEY_LETTERS -> can(LayoutFeature.KEY_LETTER_SLIDE)
+            KeySlide.STROKE -> can(LayoutFeature.KEY_SLIDE_STROKE)
+            KeySlide.HANDWRITING -> can(LayoutFeature.KEYBOARD_HANDWRITING)
+            // 九键有自己的滑行；英文滑行只在英文直接输入的单字母键盘上（KeyboardLayout 的 englishGlide）。
+            KeySlide.GLIDE -> when (this) {
+                SlideKeyboard.T9 -> true
+                SlideKeyboard.OTHER_LETTERS -> asciiMode && traits.oneKeyPerLetter
+                else -> can(LayoutFeature.CHINESE_GLIDE)
+            }
+            KeySlide.OFF -> false
+        }
+    }
+}
+
+/**
+ * 设置页讲某类键盘时用哪个布局举例（12-18 他「角标示意图必须使用当前布局的真实按键数据」）。
+ * [features] 是举例的这个布局能用的；[offered] 是用户启用的这类布局里至少一个能用的，页面列这几样。
+ */
+data class SlideLayout(val schemaId: String, val features: List<KeySlide>, val offered: List<KeySlide>)
+
+/** 没启用这类布局时拿哪个方案举例。 */
+val SlideKeyboard.defaultSchema: String get() = when (this) {
+    SlideKeyboard.CHINESE_LETTERS -> "rime_ice"
+    SlideKeyboard.MERGED -> "pinyin_14jian"
+    SlideKeyboard.T9 -> "t9_pinyin"
+    SlideKeyboard.OTHER_LETTERS -> InputModes.ENGLISH
+}
+
+/** 正在用的布局（[currentSchema]）属于这类就用它，否则用 [defaultSchema]（启用着的话），再否则是启用着的第一个。 */
+fun SlideKeyboard.shownLayout(currentSchema: String, enabledSchemas: List<String>): SlideLayout {
+    val enabled = (enabledSchemas + currentSchema + InputModes.ENGLISH).filter { it.isNotBlank() }.distinct()
+    val mine = (listOf(currentSchema, defaultSchema).filter { it in enabled } + enabled).distinct()
+        .map { it to InputProfiles.current(it) }
+        .filter { (id, profile) -> SlideKeyboard.of(profile, id == InputModes.ENGLISH, true) == this }
+        .ifEmpty { listOf(defaultSchema to InputProfiles.current(defaultSchema)) }
+        .map { (id, profile) -> id to featuresOn(profile, id == InputModes.ENGLISH) }
+    return SlideLayout(mine.first().first, mine.first().second, features.filter { f -> mine.any { f in it.second } })
+}
+
+/** 只留 [supported] 里的键上手势：布局做不到的存着也不起作用，设置页照键盘上真的会发生的画。 */
+fun KeyboardInputPreferences.limitedTo(keyboard: SlideKeyboard, supported: List<KeySlide>): KeyboardInputPreferences {
+    val set = keySlides[keyboard]
+    return if (set.all { it in supported }) this else copy(keySlides = keySlides.set(keyboard, set.filter { it in supported }.toSet()))
 }
 
 /** 四类键盘各自开着的那一组。 */

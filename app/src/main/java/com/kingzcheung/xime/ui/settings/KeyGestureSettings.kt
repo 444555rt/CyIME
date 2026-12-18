@@ -47,12 +47,14 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.CornerMode
 import com.kingzcheung.xime.ui.keyboard.KeyGesturePlan
+import com.kingzcheung.xime.ui.keyboard.KeyGestureSample
 import com.kingzcheung.xime.ui.keyboard.KeyOutcome
 import com.kingzcheung.xime.ui.keyboard.KeySlide
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.effectiveCornerMode
 import com.kingzcheung.xime.ui.keyboard.label
+import com.kingzcheung.xime.ui.keyboard.limitedTo
 import com.kingzcheung.xime.ui.keyboard.planKeyGestures
 import com.kingzcheung.xime.ui.keyboard.normalizeSymbolLongPressSeconds
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
@@ -76,6 +78,10 @@ internal fun KeyGestureSettingsSections(
     LaunchedEffect(saved) { settings = saved }
     var keyboardName by rememberSaveable { mutableStateOf(initialKeyboard.name) }
     val keyboard = SlideKeyboard.valueOf(keyboardName)
+    val layout = rememberSlideLayout(keyboard)
+    val sample = rememberKeyGestureSample(keyboard, layout.schemaId)
+    // 画的是举例那个布局上真的会发生的；改设置仍改存着的那份。
+    val shown = settings.limitedTo(keyboard, layout.features)
     var note by remember(keyboard) { mutableStateOf<String?>(null) }
     fun change(next: KeyboardInputPreferences) { settings = next; next.save(context) }
 
@@ -94,12 +100,12 @@ internal fun KeyGestureSettingsSections(
 
         SettingsSection(title = "键上手势") {
             val on = settings.keySlides[keyboard]
-            keyboard.features.forEachIndexed { index, slide ->
+            layout.offered.forEachIndexed { index, slide ->
                 if (index > 0) HorizontalDivider()
                 val title = slide.labelOn(keyboard)
                 GestureSwitchRow(title, slide.gestureSubtitle(keyboard), slide in on,
                     "key-gesture-${keyboard.name.lowercase()}:${slide.name}") { turnOn ->
-                    val closed = if (turnOn) keyboard.conflicts(on, slide) else emptyList()
+                    val closed = if (turnOn) keyboard.conflicts(on, slide).filter { it in layout.offered } else emptyList()
                     note = if (closed.isEmpty()) null
                         else "已关掉" + closed.joinToString("、") { "「${it.labelOn(keyboard)}」" } + "：和「$title」不能同时开"
                     change(settings.toggleKeySlide(keyboard, slide, turnOn))
@@ -112,17 +118,17 @@ internal fun KeyGestureSettingsSections(
         }
 
         SettingsSection(title = "角标输入方式") {
-            CornerModeCards(settings, keyboard) { change(settings.withCornerMode(keyboard, it)) }
+            CornerModeCards(shown, keyboard, sample) { change(settings.withCornerMode(keyboard, it)) }
         }
 
         SettingsSection(title = "所有键盘共用") {
-            SharedGestureSettings(settings, onChange = { settings = it }, onCommit = { settings.save(context) })
+            SharedGestureSettings(settings, onChange = { settings = it }, onCommit = { settings.save(context) }, keySample = sample)
             HorizontalDivider()
             trailing()
         }
 
         SettingsSection(title = "试一下") {
-            TryKey(settings, keyboard)
+            TryKey(shown, keyboard, sample)
         }
     }
 }
@@ -183,8 +189,8 @@ internal fun KeyboardInputPreferences.cornerOccupier(keyboard: SlideKeyboard): K
  * 「仅长按」标「现在临时用」（画的是现在键盘上真的出什么）。
  */
 @Composable
-private fun CornerModeCards(settings: KeyboardInputPreferences, keyboard: SlideKeyboard, onPick: (CornerMode) -> Unit) {
-    val sample = rememberKeyGestureSample(keyboard)
+private fun CornerModeCards(settings: KeyboardInputPreferences, keyboard: SlideKeyboard, sample: KeyGestureSample,
+                            onPick: (CornerMode) -> Unit) {
     val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
     val cornerOn = KeySlide.CORNER in settings.keySlides[keyboard]
     val occupier = settings.cornerOccupier(keyboard)
@@ -246,13 +252,15 @@ internal fun SharedGestureSettings(
     onCommit: () -> Unit,
     /** 自定义按键页传这一套里 A 键的真实符号（键名、上方、下方）。 */
     cornerSample: Triple<String, String, String>? = null,
+    /** 「按键与手势」页传上面选着的键盘的真键；没传用 26 键的 w。 */
+    keySample: KeyGestureSample? = null,
     withSliders: Boolean = true,
 ) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.settingsSearchAnchor("角标滑动方向", bleed = 16.dp, bleedVertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("角标滑动方向", style = MaterialTheme.typography.titleSmall)
-            val real = rememberKeyGestureSample(SlideKeyboard.CHINESE_LETTERS)
+            val real = keySample ?: rememberKeyGestureSample(SlideKeyboard.CHINESE_LETTERS)
             val key = if (cornerSample == null) real else real.copy(label = cornerSample.first,
                 upper = cornerSample.second.ifEmpty { null }, lower = cornerSample.third.ifEmpty { null })
             Row(Modifier.fillMaxWidth().choiceCardRowHeight(112.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -317,8 +325,7 @@ private fun DirectionIllustration(label: String, upper: String?, lower: String?,
  * 都由 [planKeyGestures] 算（和键盘、卡片同一个函数）。
  */
 @Composable
-private fun TryKey(settings: KeyboardInputPreferences, keyboard: SlideKeyboard) {
-    val sample = rememberKeyGestureSample(keyboard)
+private fun TryKey(settings: KeyboardInputPreferences, keyboard: SlideKeyboard, sample: KeyGestureSample) {
     val plan = settings.planKeyGestures(keyboard, sample)
     val sides = sideOutcome(settings, keyboard, plan)
     var last by remember(keyboard, settings) { mutableStateOf<String?>(null) }
