@@ -5577,3 +5577,13 @@ Qwen3-ASR 0.6B · 录音和字幕精修	Qwen3-ASR 0.6B · Refines recordings and
 长按出上角标，滑动出下角标	Long-press for the top hint, swipe for the bottom hint
 角标长按输入	Long-press types the hints
 「上下滑输入符号」关着，不输入角标	“Swipe up/down for symbols” is off; hints are not typed
+「{0}」可以用上自带的标点	“{0}” can use its own punctuation
+这个包是以前导入的，当时没有存下它自带的标点表。重新安装一次，包里的方案就用它自己的标点；碰到你改过的配置会先问你。	This package was imported before CyIME kept a package's own punctuation table. Reinstall it once and its schemes will use their own punctuation; you'll be asked first if it touches settings you changed.
+重新安装	Reinstall
+不再提示	Don't remind me
+包里 default.yaml 自带的标点表没有用上（{0}），包里方案的标点照 CyIME 的	The punctuation table in the package's default.yaml wasn't used ({0}); its schemes use CyIME's punctuation
+标点表超过 64 KB	the table is larger than 64 KB
+标点表引用了别的配置	the table references other configuration
+标点表读不出来	the table can't be read
+标点表里没有 half_shape / full_shape	the table has no half_shape or full_shape
+{0} 的标点表	{0}'s punctuation table

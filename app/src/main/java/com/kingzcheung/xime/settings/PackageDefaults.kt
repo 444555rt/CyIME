@@ -45,42 +45,97 @@ object PackageDefaults {
         '/' !in name && name.startsWith(PREFIX) && name.endsWith(".yaml")
 
     /** 包 default.yaml 里能另存的部分：只要 punctuator 段，且得自成一体。返回要写的文件内容；不能存时 null。 */
-    fun extract(defaultsText: String): String? {
-        val section = SchemaManager.topLevelSection(defaultsText.trimStart('\uFEFF'), "punctuator") ?: return null
-        if (section.toByteArray().size > MAX_BYTES || REFERENCE.containsMatchIn(section)) return null
-        val table = punctuatorOf(section) ?: return null
-        if (SHAPES.none { table.child(it) is YamlMap }) return null
-        return "# CyIME 从方案包的 default.yaml 抽出的标点表，只给这个包的方案用；随包卸载。\n" + section.trimEnd() + "\n"
+    fun extract(defaultsText: String): String? = inspect(defaultsText).first
+
+    /**
+     * 包 default.yaml 里有标点表、却没法用的原因（给导入结果看）；能用或者根本没写标点表时 null。
+     * 没写标点表的包（CyIME 专用猞猁包就是）本来就照 CyIME 的标点，不算问题，不提示。
+     */
+    fun rejectReason(defaultsText: String): String? = inspect(defaultsText).second
+
+    private fun inspect(defaultsText: String): Pair<String?, String?> {
+        val section = SchemaManager.topLevelSection(defaultsText.trimStart('\uFEFF'), "punctuator") ?: return null to null
+        if (section.toByteArray().size > MAX_BYTES) return null to "标点表超过 64 KB"
+        if (REFERENCE.containsMatchIn(section)) return null to "标点表引用了别的配置"
+        val table = punctuatorOf(section) ?: return null to "标点表读不出来"
+        if (SHAPES.none { table.child(it) is YamlMap }) return null to "标点表里没有 half_shape / full_shape"
+        return ("# CyIME 从方案包的 default.yaml 抽出的标点表，只给这个包的方案用；随包卸载。\n" + section.trimEnd() + "\n") to null
     }
 
-    /** 本轮要写的一个方案：它的标点表改从哪份文件（Rime 名字 [configId]）读，文件内容 [text]。 */
-    internal class Source(val configId: String, val text: String)
+    /** 导入结果里的一句：包自带的标点表没用上、为什么、现在用的是什么。 */
+    fun rejectNote(reason: String): String = "包里 default.yaml 自带的标点表没有用上（$reason），包里方案的标点照 CyIME 的"
+
+    /** 本轮要写的一个方案：它的标点表改从包 [packageId] 的哪份文件（Rime 名字 [configId]）读，文件内容 [text]。 */
+    internal class Source(val packageId: String, val configId: String, val text: String)
 
     /**
      * 方案 id → 它所属的包另存的标点表。按已安装包的清单找：清单里有 [fileName] 的包，它的根目录方案都归它。
-     * 两个包都带同一个方案时以后装的为准（installedAt，同一秒再看清单文件时间）。
+     * 两个包都带同一个方案时以后装的为准（installedAt，同一秒再看清单文件时间）；不同的标点表导入时已经当冲突问过（[conflicts]）。
+     * 内置方案集也带着的方案（文件一字不差、两边共用）不算包的，照旧用 CyIME 的标点。
      * 文件不在、读不出、内容不对（[extract] 不过）的跳过：这个方案照旧读 CyIME 的 default。
      */
     internal fun bySchema(context: Context, rimeDir: File): Map<String, Source> {
-        val manifests = SchemaManifestManager.getManifestsDir(context).listFiles().orEmpty()
-            .filter { it.isFile && it.name.endsWith(".json") && it.name != "${SchemaManifestManager.BUILTIN_PACKAGE_ID}.json" }
+        val all = SchemaManifestManager.getManifestsDir(context).listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".json") }
+        val builtinSchemas = all.firstOrNull { it.name == "${SchemaManifestManager.BUILTIN_PACKAGE_ID}.json" }
+            ?.let { runCatching { JSONObject(it.readText()).optJSONObject("files")?.keys()?.asSequence()?.toSet() }.getOrNull() }
+            .orEmpty()
+        val manifests = all.filter { it.name != "${SchemaManifestManager.BUILTIN_PACKAGE_ID}.json" }
             .mapNotNull { file -> runCatching { file to JSONObject(file.readText()) }.getOrNull() }
             .sortedWith(compareBy({ it.second.optString("installedAt") }, { it.first.lastModified() }, { it.first.name }))
         val result = linkedMapOf<String, Source>()
-        for ((_, manifest) in manifests) {
+        for ((file, manifest) in manifests) {
             val files = manifest.optJSONObject("files") ?: continue
             val names = files.keys().asSequence().toList()
             val defaults = names.firstOrNull(::isPackageDefaultsFile) ?: continue
             val text = runCatching { File(rimeDir, defaults).takeIf { it.isFile }?.readText() }.getOrNull() ?: continue
             // 只认 CyIME 自己抽出来的样子（[extract] 的结果原样）：被改过、混进别的段的不用。
             if (extract(text) != text) continue
-            val source = Source(defaults.removeSuffix(".yaml"), text)
+            val source = Source(file.name.removeSuffix(".json"), defaults.removeSuffix(".yaml"), text)
             for (name in names) {
-                if ('/' in name || !name.endsWith(".schema.yaml")) continue
+                if ('/' in name || !name.endsWith(".schema.yaml") || name in builtinSchemas) continue
                 result[name.removeSuffix(".schema.yaml")] = source
             }
         }
         return result
+    }
+
+    /**
+     * 导入包 [packageId] 前查：它带的方案 [schemaIds] 里，已经有别的包给了不同的标点表的，当成冲突列出来，
+     * 和同名文件冲突一起让用户确认，不静默换掉。确认装了以后这个方案用新包的表；卸载新包后改回原来那个包的（[sync]）。
+     * 新包没有可用的标点表时不算冲突：那个方案照旧用原来那个包的。
+     */
+    internal fun conflicts(context: Context, rimeDir: File, packageId: String, defaultsText: String?,
+                           schemaIds: Collection<String>): List<FileConflictInfo> {
+        val incoming = defaultsText?.let(::extract) ?: return emptyList()
+        val current = runCatching { bySchema(context, rimeDir) }.getOrElse { return emptyList() }
+        return schemaIds.mapNotNull { id ->
+            val source = current[id] ?: return@mapNotNull null
+            if (source.packageId == packageId || source.text == incoming) return@mapNotNull null
+            FileConflictInfo("$id 的标点表", sha256(source.text), sha256(incoming), listOf(source.packageId))
+        }
+    }
+
+    /**
+     * 以前导入、当时没存标点表的包：存着的压缩包里 default.yaml 有能用的标点表，而且包里有方案确实从 default 继承标点。
+     * 方案管理页据此给一次可关闭的提示（重新安装一次就用上）；只读这一个条目，不解压整个包。
+     */
+    internal fun packagesMissingPunctuation(context: Context, rimeDir: File = SchemaManager.getRimeDir(context)): List<String> {
+        val manifests = SchemaManifestManager.getManifestsDir(context).listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".json") && it.name != "${SchemaManifestManager.BUILTIN_PACKAGE_ID}.json" }
+        return manifests.sortedBy { it.name }.mapNotNull { file ->
+            val packageId = file.name.removeSuffix(".json")
+            val names = runCatching { JSONObject(file.readText()).optJSONObject("files")?.keys()?.asSequence()?.toList() }
+                .getOrNull() ?: return@mapNotNull null
+            if (names.any(::isPackageDefaultsFile)) return@mapNotNull null
+            val defaults = SchemaManager.readArchiveDefaults(context, packageId) ?: return@mapNotNull null
+            if (extract(defaults) == null) return@mapNotNull null
+            val inherits = names.any { name ->
+                '/' !in name && name.endsWith(".schema.yaml") && runCatching {
+                    punctuationParts(File(rimeDir, name).readText(), defaults, "x").isNotEmpty() }.getOrDefault(false)
+            }
+            packageId.takeIf { inherits }
+        }
     }
 
     /**
@@ -208,5 +263,7 @@ object PackageDefaults {
 
     private fun YamlMap.child(key: String): YamlNode? = entries.entries.firstOrNull { it.key.content == key }?.value
     private fun YamlMap.scalar(key: String): String? = (child(key) as? YamlScalar)?.content?.trim()
+    private fun sha256(text: String): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     private fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

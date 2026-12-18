@@ -361,4 +361,30 @@ class SchemaPackageSafetyTest {
         assertTrue(SchemaManager.installPackageFromMarketDir(context, "import_list", "other", switchEnabled = false).success)
         assertFalse(File(rime, PackageDefaults.fileName("import_list")).exists())
     }
+
+    // 同一个方案已经由别的包给了不同的标点表：导入时当冲突列出来，确认后才换；包自带的表用不上时导入结果写明原因。
+    @Test fun differentPackagePunctuationForTheSameSchemaIsAskedAndUnusableTablesAreExplained() = runBlocking {
+        val schema = "schema:\n  schema_id: lince\n  name: L\npunctuator:\n  half_shape:\n    __include: default:/punctuator/half_shape\n"
+        zipPackage("import_a", "lince.schema.yaml" to schema, "default.yaml" to "punctuator:\n  half_shape:\n    '/' : '/'\n")
+        assertTrue(SchemaManager.installPackageFromMarketDir(context, "import_a", "a", switchEnabled = false).success)
+        zipPackage("import_b", "lince.schema.yaml" to schema, "default.yaml" to "punctuator:\n  half_shape:\n    '/' : '÷'\n")
+        val asked = SchemaManager.installPackageFromMarketDir(context, "import_b", "b", switchEnabled = false)
+        assertFalse(asked.success)
+        assertEquals(listOf("lince 的标点表"), asked.conflicts.map { it.fileName })
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_a:"))
+        val replaced = SchemaManager.installPackageFromMarketDir(context, "import_b", "b", switchEnabled = false,
+            replaceConflictingFiles = true)
+        assertTrue(replaced.failureReason, replaced.success)
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_b:"))
+        // 卸载后改回原来那个包的。
+        assertTrue(uninstall("import_b").success)
+        PackageDefaults.sync(context)
+        assertTrue(File(rime, "lince.custom.yaml").readText().contains("cyime_pkgdefault_import_a:"))
+
+        zipPackage("import_ref", "other.schema.yaml" to schema.replace("lince", "other"),
+            "default.yaml" to "punctuator:\n  half_shape:\n    __include: elsewhere:/x\n")
+        val explained = SchemaManager.installPackageFromMarketDir(context, "import_ref", "ref", switchEnabled = false)
+        assertTrue(explained.failureReason, explained.success)
+        assertEquals(listOf(PackageDefaults.rejectNote("标点表引用了别的配置")), explained.notes)
+    }
 }

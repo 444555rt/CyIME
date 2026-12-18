@@ -192,4 +192,65 @@ class PackageDefaultsTest {
         assertFalse(PackageDefaults.sync(context, rime))
         assertNull(custom())
     }
+
+    @Test fun unusableTablesSayWhyAndPackagesWithoutATableSayNothing() {
+        assertEquals("标点表引用了别的配置", PackageDefaults.rejectReason("punctuator:\n  half_shape:\n    __include: other:/x\n"))
+        assertEquals("标点表超过 64 KB", PackageDefaults.rejectReason(
+            "punctuator:\n  half_shape:\n" + (0 until 8000).joinToString("") { "    \"k$it\": \"v$it\"\n" }))
+        assertEquals("标点表读不出来", PackageDefaults.rejectReason("punctuator:\n  half_shape: {\"/\": [\n"))
+        assertNull("CyIME 专用包只写方案列表：本来就用 CyIME 的标点，不提示", PackageDefaults.rejectReason("schema_list:\n  - schema: lince\n"))
+        assertNull(PackageDefaults.rejectReason(packageDefaults))
+    }
+
+    @Test fun userBeatsSchemaBeatsPackageBeatsCyime() {
+        // 方案同层自己改了 ?，用户在 custom.yaml 也改了 ?：用户的留着，方案那个键不再写；其余用包的表，包没有的回落到 CyIME。
+        val schema = lince.replace("    __include: default:/punctuator/half_shape  # 从 default.yaml 导入配置\n",
+            "    __include: default:/punctuator/half_shape\n    '?': {commit: 'SCHEMA'}\n    '[': 'SCHEMA'\n")
+        installPackage("import_a", packageDefaults, "lince" to schema)
+        write("lince.custom.yaml", "patch:\n  \"punctuator/half_shape/?\": \"USER\"\n")
+        PackageDefaults.sync(context, rime)
+        val text = custom()!!
+        assertTrue(text.contains("\"punctuator/half_shape/?\": \"USER\""))
+        assertFalse(text.contains("\"punctuator/half_shape/?\": {\"commit\": \"SCHEMA\"}"))
+        assertTrue(text.contains("\"punctuator/half_shape/[\": \"SCHEMA\""))
+        assertTrue(text.contains("cyime_pkgdefault_import_a:/punctuator/half_shape"))
+    }
+
+    @Test fun anotherPackageWithADifferentTableIsAConflictNotASilentSwitch() {
+        installPackage("import_a", packageDefaults, "lince" to lince)
+        val other = packageDefaults.replace("'/' : '/'", "'/' : '÷'")
+        val conflicts = PackageDefaults.conflicts(context, rime, "import_b", other, listOf("lince", "unrelated"))
+        assertEquals(listOf("lince 的标点表"), conflicts.map { it.fileName })
+        assertEquals(listOf("import_a"), conflicts.single().claimedBy)
+        assertTrue(PackageDefaults.conflicts(context, rime, "import_b", packageDefaults, listOf("lince")).isEmpty())
+        assertTrue("新包没有可用的表：照旧用原来那个包的，不算冲突",
+            PackageDefaults.conflicts(context, rime, "import_b", "schema_list: []\n", listOf("lince")).isEmpty())
+        assertTrue("重新安装同一个包不算冲突", PackageDefaults.conflicts(context, rime, "import_a", other, listOf("lince")).isEmpty())
+    }
+
+    @Test fun schemasSharedWithTheBuiltinSetKeepCyimePunctuation() {
+        installPackage("import_a", packageDefaults, "rime_ice" to lince.replace("lince", "rime_ice"))
+        File(SchemaManifestManager.getManifestsDir(context), "builtin.json")
+            .writeText(JSONObject().put("files", JSONObject().put("rime_ice.schema.yaml", JSONObject())).toString())
+        assertFalse(PackageDefaults.sync(context, rime))
+        assertNull(custom("rime_ice"))
+    }
+
+    @Test fun oldImportsWithATableInTheirStoredArchiveAreFound() {
+        installPackage("import_old", null, "lince" to lince)
+        val market = SchemaManager.getMarketDir(context, "import_old").apply { mkdirs() }
+        java.util.zip.ZipOutputStream(File(market, "rime-lince-main.zip").outputStream()).use { zip ->
+            for ((name, text) in listOf("rime-lince-main/lince.schema.yaml" to lince, "rime-lince-main/default.yaml" to packageDefaults)) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry()
+            }
+        }
+        assertEquals(listOf("import_old"), PackageDefaults.packagesMissingPunctuation(context, rime))
+        // 包里只有方案列表（CyIME 专用包）：不提示。
+        File(market, "rime-lince-main.zip").delete()
+        java.util.zip.ZipOutputStream(File(market, "cyime.zip").outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("lince.schema.yaml")); zip.write(lince.toByteArray()); zip.closeEntry()
+            zip.putNextEntry(java.util.zip.ZipEntry("default.yaml")); zip.write("schema_list:\n  - schema: lince\n".toByteArray()); zip.closeEntry()
+        }
+        assertTrue(PackageDefaults.packagesMissingPunctuation(context, rime).isEmpty())
+    }
 }

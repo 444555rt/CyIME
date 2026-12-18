@@ -243,6 +243,8 @@ object SchemaManager {
         /** 包里有、但因为是已有的个人配置而保留原文件没覆盖的文件，要告诉用户。 */
         val keptExistingFiles: List<String> = emptyList(),
         val canInstallWithoutUserConfig: Boolean = false,
+        /** 装上了、但要告诉用户的事（包自带的标点表为什么没用上等），每条一行。 */
+        val notes: List<String> = emptyList(),
     )
 
     /**
@@ -280,10 +282,15 @@ object SchemaManager {
             val sha256Map = computeTargetSha256Map(context, packageId)
             FileLogger.i(TAG, "installPackageFromMarketDir: computed sha256 for ${sha256Map.size} files")
 
+            // 同一个方案已经由别的包给了不同的标点表：和同名文件一起让用户确认，不静默换（PackageDefaults.conflicts）。
+            val punctuationConflicts = if (packageId == SchemaManifestManager.BUILTIN_PACKAGE_ID) emptyList() else runCatching {
+                PackageDefaults.conflicts(context, getRimeDir(context), packageId, readArchiveDefaults(context, packageId),
+                    targetFiles.filter { '/' !in it && it.endsWith(".schema.yaml") }.map { it.removeSuffix(".schema.yaml") })
+            }.getOrDefault(emptyList())
             val conflicts = SchemaManifestManager.detectConflicts(
                 context, packageId, targetFiles, sha256Map,
                 overwriteUserConfig = overwriteUserConfig,
-            )
+            ) + punctuationConflicts
             if (conflicts.isNotEmpty() && !replaceConflictingFiles) {
                 val hasNonUserConfig = targetFiles.any {
                     !SchemaManifestManager.isProtectedSystemFile(it) && !SchemaManifestManager.isImportableUserConfig(it)
@@ -303,6 +310,7 @@ object SchemaManager {
 
             var declaredOrder = emptyList<String>()
             var packagePunctuation: String? = null
+            var packagePunctuationNote: String? = null
             val ok = installFromMarketToRime(context, packageId, staged) { defaults ->
                 topLevelSection(defaults, "schema_list")?.let { section ->
                     declaredOrder = runCatching { readEnabledSchemaList(section) }.getOrNull().orEmpty()
@@ -311,6 +319,8 @@ object SchemaManager {
                 // CyIME 自己的内置方案集（builtin）就该用 CyIME 的标点，不另存。
                 if (packageId != SchemaManifestManager.BUILTIN_PACKAGE_ID) {
                     packagePunctuation = runCatching { PackageDefaults.extract(defaults) }.getOrNull()
+                    packagePunctuationNote = runCatching { PackageDefaults.rejectReason(defaults) }.getOrNull()
+                        ?.let(PackageDefaults::rejectNote)
                 }
             }
             if (!ok) {
@@ -410,7 +420,8 @@ object SchemaManager {
                 .onFailure { FileLogger.e(TAG, "installPackageFromMarketDir: package punctuation failed", it) }
             FileLogger.i(TAG, "installPackageFromMarketDir: success for $packageId, firstSchema=$firstSchema")
             InstallFromDirResult(success = true, newSchemaIds = newIds, unresolvedDeps = unresolved,
-                parseFailures = parseFailures, resourcesOnly = definitions.isEmpty(), keptExistingFiles = keptExisting)
+                parseFailures = parseFailures, resourcesOnly = definitions.isEmpty(), keptExistingFiles = keptExisting,
+                notes = listOfNotNull(packagePunctuationNote))
         } catch (e: Exception) {
             FileLogger.e(TAG, "installPackageFromMarketDir: UNCAUGHT exception for $packageId", e)
             return@withContext InstallFromDirResult(success = false, failureReason = "安装异常: ${e.message}")
@@ -418,6 +429,50 @@ object SchemaManager {
             staged.deleteRecursively()
         }
       }
+    }
+
+    /**
+     * 存着的方案包（market/<包>/ 下的压缩包）里那份 default.yaml 的内容；没有、太大（超过 256 KB，同导入时）、读不出时 null。
+     * 不解压整个包，只读这一个条目：导入前查标点表冲突、方案管理页查老包能不能用上自带标点（[PackageDefaults]）。
+     */
+    internal fun readArchiveDefaults(context: Context, packageId: String): String? {
+        val files = getMarketDir(context, packageId).listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: return null
+        for (archive in files) {
+            val text = runCatching { readDefaultsEntry(archive) }.getOrNull()
+            if (text != null) return text
+        }
+        return null
+    }
+
+    private fun readDefaultsEntry(archive: File): String? {
+        val limit = 1L..262144L
+        return when {
+            archive.name.endsWith(".zip", ignoreCase = true) -> ZipFile(archive).use { zip ->
+                val entries = zip.entries().asSequence().filter { !it.isDirectory && !isAppleDouble(it.name) }.toList()
+                val baseDir = findSchemaBaseDir(entries.map { it.name })
+                val entry = entries.firstOrNull { archiveTarget(it.name, baseDir) == "default.yaml" && it.size in limit }
+                    ?: return null
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            }
+            archive.name.endsWith(".tar.gz", ignoreCase = true) || archive.name.endsWith(".tgz", ignoreCase = true) -> {
+                val all = mutableListOf<String>()
+                TarArchiveInputStream(GzipCompressorInputStream(archive.inputStream().buffered())).use { tar ->
+                    var e = tar.nextEntry
+                    while (e != null) { if (!e.isDirectory && !isAppleDouble(e.name)) all += e.name; e = tar.nextEntry }
+                }
+                val baseDir = findSchemaBaseDir(all)
+                TarArchiveInputStream(GzipCompressorInputStream(archive.inputStream().buffered())).use { tar ->
+                    var e = tar.nextEntry
+                    while (e != null) {
+                        if (!e.isDirectory && archiveTarget(e.name, baseDir) == "default.yaml" && e.size in limit)
+                            return tar.bufferedReader().readText()
+                        e = tar.nextEntry
+                    }
+                }
+                null
+            }
+            else -> null
+        }
     }
 
     /** 解析单个归档（或普通文件）将被释放到 rime/ 的目标文件名列表。 */

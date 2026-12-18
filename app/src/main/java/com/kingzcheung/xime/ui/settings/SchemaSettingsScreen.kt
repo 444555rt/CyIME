@@ -469,6 +469,22 @@ fun SchemaSettingsContent(
                 // 导入和从「扩展 › 方案」获取的方案包：卸载在这里；同名文件没确认的包留着，可以再装或删。
                 val packages = localUiState.packages.filterNot { it.packageId == "builtin" }
                 if (packages.isNotEmpty()) {
+                    // 以前导入、当时没存下自带标点表的包：一次性提示，不弹框，可以关；只有受影响的包才出现（#1139）。
+                    packages.filter { it.missingPunctuation && localUiState.installingId != it.packageId }.forEach { pkg ->
+                        item(key = "package-punctuation:${pkg.packageId}") {
+                            Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("package-punctuation-hint")) {
+                                Text("「${pkg.displayName}」可以用上自带的标点",
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Text("这个包是以前导入的，当时没有存下它自带的标点表。重新安装一次，包里的方案就用它自己的标点；碰到你改过的配置会先问你。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row {
+                                    TextButton(onClick = { localViewModel.installPackage(pkg) }) { Text("重新安装") }
+                                    TextButton(onClick = { localViewModel.dismissPunctuationHint(pkg) }) { Text("不再提示") }
+                                }
+                            }
+                        }
+                    }
                     item { SettingsGroupTitle("导入和下载的方案包", Modifier.padding(top = 8.dp)) }
                     itemsIndexed(packages, key = { _, pkg -> "package:${pkg.packageId}" }) { row, pkg ->
                         SettingsGroupRow(row, packages.size) {
