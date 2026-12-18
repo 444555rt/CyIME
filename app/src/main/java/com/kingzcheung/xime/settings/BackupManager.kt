@@ -481,7 +481,7 @@ object BackupManager {
                 else -> json
             }
             val removeKeys = if (replaceKeyPrefs && name == PREFS_NAME_SETTINGS && !replace) {
-                prefs.all.keys.filter(KeySettingsBackup::owns).toSet()
+                KeySettingsBackup.replacedKeys(prefs.all.keys, parsePrefs(data).keys)
             } else {
                 emptySet()
             }
