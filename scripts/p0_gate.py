@@ -293,6 +293,12 @@ class Gate:
         self.sh("am", "force-stop", PACKAGE)
         self.sh("am", "start", "-W", "-n", f"{PACKAGE}/com.kingzcheung.xime.MainActivity", timeout=60)
         time.sleep(2)
+        # 强行停止默认输入法后，三星系统会自己把默认切回三星键盘，后面的字就打不进本输入法；重新打开后再设一次。
+        self.sh("ime", "set", ime)
+        time.sleep(1)
+        current = self.sh("settings", "get", "secure", "default_input_method").strip()
+        if current != ime:
+            raise GateError(f"默认输入法没切到本输入法，现在是 {current}")
         field = self.find_edit_text()
         typed = ""
         for round_no in range(SHOW_HIDE_ROUNDS):
