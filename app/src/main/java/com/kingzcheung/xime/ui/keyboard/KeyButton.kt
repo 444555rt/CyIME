@@ -673,8 +673,10 @@ fun SwipeableKeyButton(
         else gestureActions.withLetterSwipes(letterGroup.lowercase(), bindings, inputActions.onLetterSwipeAction)
     val currentActions by rememberUpdatedState(effectiveActions.let { actions ->
         // 没有动作的方向滑出去以后交给键盘找手指下的键，松手按那个键（有动作的方向照旧出它的东西，见 slideTaps）。
+        // 合并键（qw）开着左右选字母时也一样（12-18 平板：仅长按下滑到 as 松手被吞）：左右有字母，sides 为假，
+        // 只有竖着滑出没有动作的上下边才算；九键拂动四个方向都有字母，不参与。
         val sides = slideTapSides && actions.onLeft == null && actions.onRight == null
-        if (!slideTaps || ctrlTargets == null || actions.freeDirection ||
+        if (!slideTaps || ctrlTargets == null || flick != null ||
             actions.onUp != null && actions.onDown != null && !sides) actions
         else actions.copy(
             slideOver = { p -> ctrlTargets.slideOver(Offset(slideOrigin[0] + p.x, slideOrigin[1] + p.y)) },

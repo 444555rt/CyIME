@@ -301,7 +301,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     val p = change.position
                     // 从没有动作的那一边出去才算（上边看 onUp、下边看 onDown，「无」被挡住的方向也算，12-18 不吞）；
                     // 左右两边看 slideSides，正在上下滑时不算。已经往有动作的方向滑过阈值的不改。
-                    if (slid || !actionSwipe && (p.y < 0f && actions.onUp == null || p.y > size.height && actions.onDown == null ||
+                    // 正在横着滑（合并键左右选字母）时斜着擦出上下边也不算，照旧选字母。
+                    if (slid || !actionSwipe && (verticalDrag != false && (p.y < 0f && actions.onUp == null || p.y > size.height && actions.onDown == null) ||
                         actions.slideSides && verticalDrag != true && (p.x < 0f || p.x > size.width))) {
                         slid = true
                         actions.slideOver.invoke(p)

@@ -142,8 +142,8 @@ fun KeyboardInputPreferences.planKeyGestures(
     val bubble = if (bubbleShown) key.bubble else emptyList()
     val bubbleDefault = key.bubbleDefault ?: bubble.firstOrNull()
     // 「无」不吞按键（KeyButton 的 slideTaps，12-18）：没有动作的上下方向滑出键松手按手指下的键。
-    // 合并键开着左右选字母时整个键走自由方向（freeDirection），不走「滑到哪个键」。
-    val slideTaps = !flick && !mergedLetters && !localLetterGlide && !kp.t9GlideTyping &&
+    // 合并键开着左右选字母时也算（左右照旧选字母，只有竖着滑出没有动作的上下边才按别的键）。
+    val slideTaps = !flick && !localLetterGlide && !kp.t9GlideTyping &&
         (kp.vacantSlideTaps || !corners && !route.nonCornerSlide && kp.cursorGesture != CursorGestureMode.KEYBOARD)
     fun KeyOutcome.orSlideTap(): KeyOutcome = if (slideTaps && this == KeyOutcome.None) KeyOutcome.Feature(SLIDE_TAP) else this
     fun KeyGesturePlan.withSlideTaps(): KeyGesturePlan = copy(up = up.orSlideTap(), down = down.orSlideTap())
